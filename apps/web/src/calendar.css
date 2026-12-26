@@ -1,0 +1,474 @@
+.fc :is(.fc-icon-chevron-left, .fc-icon-chevron-right, .fc-icon-x)::before {
+  /* FullCalendar's embedded icon font is blocked by the workspace font policy. */
+  content: '';
+  display: block;
+  width: 1em;
+  height: 1em;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m15 6-6 6 6 6' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+.fc .fc-icon-chevron-right::before {
+  transform: rotate(180deg);
+}
+.fc .fc-icon-x::before {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 6l12 12M18 6 6 18' stroke='black' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+.main:has(.calendarPage) {
+  height: calc(100dvh - var(--nav-height));
+  flex: none;
+  padding-bottom: 10px;
+}
+.main :is(.page, .detailTabs):has(.calendarPage),
+.main .calendarPage,
+.main .calendarPage .calendar {
+  flex: 1 1 0;
+}
+.detailTabs :is(.ant-tabs-body-holder, .ant-tabs-body, .ant-tabs-content-active):has(.calendarPage) {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+}
+.page.calendarPage {
+  gap: 0;
+  container-type: inline-size;
+}
+.main > .calendarPage > .toolbar:first-child {
+  margin-bottom: 0;
+  padding-block: 9px;
+}
+.calControls,
+.calContent {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.calControls {
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 7px 14px;
+  flex: none;
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  background: var(--paper);
+  border-radius: 12px 12px 0 0;
+}
+.calControls .ant-segmented {
+  background: var(--bg);
+  font-weight: 500;
+  font-size: 13px;
+}
+.calTitle .calendarProject {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  color: var(--muted);
+}
+.calRange {
+  gap: 1px;
+  margin-right: auto;
+}
+.calRange .ant-picker {
+  width: 230px;
+  padding-inline: 0 6px;
+  cursor: pointer;
+}
+.calendarPage:has(.fc-dayGridMonth-view) .calRange .ant-picker {
+  width: 175px;
+}
+.calRange .ant-picker input {
+  font-size: 17px;
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--ink);
+}
+.calRange .ant-picker-suffix {
+  color: var(--muted);
+}
+.calFilters {
+  width: min(260px, 75vw);
+}
+.calRange .ant-btn,
+.calPeople .ant-btn {
+  font-size: 13px;
+  color: var(--muted);
+  box-shadow: none;
+}
+.calPeople {
+  gap: 2px;
+}
+.calPeople .ant-select {
+  width: 160px;
+  font-size: 13px;
+}
+.calPeople .ant-select:hover {
+  background: var(--bg);
+}
+.calPeople .ant-select .ant-select-placeholder,
+.calPeople .ant-select-prefix {
+  color: var(--muted);
+}
+.calPeople .ant-btn-primary {
+  color: white;
+}
+.calPeople .layerMenu {
+  padding-inline: 9px;
+  color: var(--tone, var(--muted));
+}
+.calPeople .layerMenu:not(.calAll) {
+  background: color-mix(in srgb, var(--tone) 10%, var(--paper));
+}
+.calSummary {
+  max-height: 55dvh;
+  overflow: auto;
+  margin-block: 16px;
+  border-block: 1px solid var(--line);
+}
+.calSummary .listitem {
+  padding: 12px 6px;
+  text-align: left;
+}
+.calSummary time {
+  font-size: 13px;
+  font-weight: 600;
+  min-width: 48px;
+}
+.calSummary svg {
+  color: var(--tone);
+}
+.calSummary svg:last-child {
+  color: var(--muted);
+}
+.calSummary small {
+  font-weight: 400;
+}
+.calEvents {
+  --tone: var(--blue);
+}
+.calVisits {
+  --tone: var(--green);
+}
+.calTasks {
+  --tone: #955309;
+}
+.calProjects {
+  --tone: #6450ba;
+}
+.calMilestones {
+  --tone: #b73161;
+}
+.calActivities {
+  --tone: #08718c;
+}
+.calTimeaway {
+  --tone: var(--muted);
+}
+.calOncall {
+  --tone: #8d49a3;
+}
+.calendar .calOverlap,
+.calSummary .calOverlap {
+  --tone: light-dark(#984800, #ffbd70);
+}
+.calendar .fc .calOverlap:not(tr) {
+  border-inline-start: 3px solid var(--tone);
+}
+.dark .calTasks {
+  --tone: #ffc16e;
+}
+.dark .calProjects {
+  --tone: #baa8ff;
+}
+.dark .calMilestones {
+  --tone: #ff94bc;
+}
+.dark .calActivities {
+  --tone: #61daf5;
+}
+.dark .calOncall {
+  --tone: #eea6ff;
+}
+.calendarPage .calendar.surface {
+  padding: 0;
+  border-radius: 0 0 12px 12px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  container-type: size;
+  --fc-non-business-color: color-mix(in srgb, var(--muted) 5%, transparent);
+  --fc-neutral-bg-color: var(--bg);
+  --fc-list-event-hover-bg-color: var(--soft);
+}
+.calendarPage .fc:has(.fc-timeGridWeek-view) {
+  min-width: 845px;
+}
+.calendar .fc-daygrid-event:not(.calVisits) .calContent small {
+  display: none;
+}
+.calendar .fc .fc-scrollgrid,
+.calendar .fc .fc-list {
+  border: 0;
+}
+.calendar .fc-col-header-cell {
+  background: var(--bg);
+  font-size: 12px;
+  color: var(--muted);
+}
+.calendar .fc .fc-col-header-cell-cushion {
+  padding: 6px 0;
+}
+.calendar .fc .fc-daygrid-day-number {
+  font-weight: 500;
+  font-size: 13px;
+  padding: 1px 6px;
+  margin: 2px;
+}
+.calendar .fc-day-today .fc-daygrid-day-number {
+  border-radius: 7px;
+  color: white;
+  background: #85234e;
+}
+.calendar .fc .fc-daygrid-day:hover {
+  background: var(--soft);
+  cursor: pointer;
+}
+.calendar .fc .fc-more-link {
+  color: var(--blue);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 0 5px;
+  border-radius: 4px;
+}
+.calendar .fc .calItem:not(tr) {
+  border: 0;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--tone) 9%, var(--paper));
+  box-shadow: none;
+}
+.calendar .fc .calItem:hover {
+  filter: brightness(0.94);
+}
+.calendar .fc .calContent {
+  color: var(--tone);
+  align-items: flex-start;
+  font-size: 12px;
+  font-weight: 600;
+  gap: 4px;
+  padding: 3px 4px;
+  line-height: 16px;
+}
+.calContent span,
+.calContent small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.calContent small {
+  color: var(--tone);
+  font-weight: 400;
+  font-size: 11px;
+}
+.calContent svg {
+  width: 14px;
+  height: 15px;
+}
+.calContent b {
+  font-weight: 500;
+}
+.calendar .fc-list .calContent,
+.calendar .fc-timegrid-event .calContent {
+  font-size: 13px;
+  line-height: 1.4;
+  gap: 8px;
+}
+.calendar .fc-list .calContent span,
+.calendar .fc-list .calContent small,
+.calendar .fc-timegrid-event .calContent span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.calendar .fc-list .calContent small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.calendar .fc-timegrid-event {
+  container-type: inline-size;
+  overflow: hidden;
+}
+.calendar .fc-timegrid-event .calContent b {
+  display: block;
+  white-space: nowrap;
+  font-size: 11px;
+}
+.calendar .fc-timegrid-event .calContent small {
+  white-space: normal;
+}
+@container (max-width:105px) {
+  .calendar .fc-timegrid-event .calContent {
+    font-size: 11px;
+    line-height: 1.2;
+  }
+  .calendar .fc-timegrid-event .calContent span {
+    overflow-wrap: normal;
+  }
+  .calendar .fc-timegrid-event .calContent small {
+    white-space: nowrap;
+  }
+  .calendar .fc-timegrid-event .calContent svg,
+  .calendar .fc-timegrid-event .calContent b {
+    display: none;
+  }
+}
+.calendar .fc-list-event-graphic {
+  display: none;
+}
+.calendar .fc-daygrid-event-harness {
+  margin-bottom: 1px;
+}
+@container (max-height: 690px) {
+  .calendar .fc-daygrid-event .calContent small {
+    display: none;
+  }
+  .calendar .fc .fc-daygrid-event .calContent {
+    padding-block: 1px;
+  }
+}
+@media (max-height: 500px) {
+  .main > .workDetail:has(.calendarPage) > .toolbar:first-child {
+    flex-wrap: nowrap;
+    padding-block: 4px;
+  }
+  .workDetail:has(.calendarPage) .toolbar > .workTitle {
+    flex: 1 1 auto;
+  }
+  .workDetail:has(.calendarPage) .workTitle small {
+    display: none;
+  }
+  .workDetail:has(.calendarPage) .workTitle h1 {
+    font-size: 16px;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    overflow: hidden;
+  }
+  .detailTabs:has(.calendarPage) > .ant-tabs-nav {
+    margin-bottom: 4px;
+  }
+  .detailTabs .page:has(> .calendarPage) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 4px 12px;
+  }
+  .detailTabs .calendarPage {
+    grid-column: 1/-1;
+  }
+  .detailTabs .calControls {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-block: 3px;
+  }
+  .detailTabs .calRange {
+    flex: none;
+    width: auto;
+  }
+  .main > .calendarPage > .toolbar:first-child {
+    padding-block: 3px;
+  }
+  .calendar .fc .fc-col-header-cell-cushion {
+    padding: 2px 0;
+  }
+  .calControls .ant-btn,
+  .calControls .ant-select,
+  .calControls .ant-picker {
+    height: 30px;
+  }
+}
+@container (max-width:1050px) {
+  .calControls {
+    gap: 4px;
+    padding: 6px 10px;
+  }
+  .calPeople {
+    order: 3;
+    flex-basis: 100%;
+    border-top: 1px solid var(--line);
+    padding-top: 3px;
+  }
+  .calPeople .ant-select {
+    flex: 1;
+    max-width: 225px;
+    min-width: 0;
+  }
+  .calPeople > .ant-btn:last-child {
+    margin-left: auto;
+  }
+}
+@container (max-width:665px) {
+  .calRange .ant-picker input {
+    font-size: 14px;
+  }
+  .calControls > .ant-segmented,
+  .calRange {
+    width: 100%;
+  }
+  .calControls .ant-segmented-item {
+    flex: 1;
+  }
+  .calRange .ant-picker {
+    flex: 1;
+    min-width: 0;
+  }
+  .calPeople .layerMenu {
+    padding-inline: 3px;
+  }
+  .calPeople .ant-select-prefix {
+    display: none;
+  }
+  .calRange .ant-btn {
+    padding-inline: 8px;
+  }
+  .calRange .ant-picker-suffix {
+    display: none;
+  }
+}
+@media (max-width: 699px) {
+  .calendarPage .calTitle h1 {
+    flex: 1 0 auto;
+  }
+  .calTitle .calendarProject {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .calendarPage .calTitle .ant-btn {
+    padding-inline: 9px;
+  }
+  .calendar .fc .fc-list-event td {
+    padding: 8px;
+    font-size: 12px;
+    white-space: normal;
+  }
+  .calendar .fc-list-event-time {
+    width: 80px;
+  }
+  .calendar .fc .fc-daygrid-event .calContent {
+    padding: 1px;
+    gap: 0;
+    justify-content: center;
+  }
+  .calendar .fc-daygrid-event .calContent span {
+    position: absolute;
+    width: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .calendar .fc .fc-daygrid-day-number {
+    margin: 2px;
+  }
+  .calendar .fc .fc-daygrid-more-link {
+    font-size: 10px;
+    padding-inline: 1px;
+  }
+}

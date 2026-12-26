@@ -1,0 +1,1 @@
+ALTER TABLE `lab_entries` ADD `workspace` integer DEFAULT false NOT NULL;

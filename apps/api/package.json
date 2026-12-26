@@ -1,0 +1,29 @@
+{
+  "name": "api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node -e \"require('fs').mkdirSync('../web/dist',{recursive:true})\" && wrangler dev --local --test-scheduled --port 8787",
+    "bindings": "wrangler types",
+    "check": "wrangler deploy --env production --dry-run",
+    "test": "vitest run",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@block65/webcrypto-web-push": "2.0.0",
+    "@noble/hashes": "2.5.1",
+    "@ops/shared": "workspace:*",
+    "dayjs": "^1.11.23",
+    "drizzle-orm": "^0.45",
+    "hono": "^4",
+    "worker-mailer": "1.3.1",
+    "zod": "^4"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1",
+    "drizzle-kit": "^0.31",
+    "vite": "^8",
+    "vitest": "^4.1",
+    "wrangler": "^4.176.2"
+  }
+}

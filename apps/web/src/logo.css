@@ -1,0 +1,45 @@
+.workspaceLogo {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 16px;
+}
+.workspaceLogo .ant-space {
+  grid-column: 2;
+}
+.workspaceLogo > :only-child {
+  grid-column: 1 / -1;
+}
+.logoSamples {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-top: 12px;
+}
+.logoSamples img {
+  width: 100%;
+  min-width: 0;
+  height: 86px;
+  padding: 10px;
+  object-fit: contain;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+}
+.logoSamples img:last-child {
+  background: #35152d;
+}
+@media (max-width: 699px) {
+  .workspaceLogo {
+    column-gap: 10px;
+  }
+  .workspaceLogo .dropPrompt {
+    padding: 10px;
+  }
+  .workspaceLogo .dropPrompt .lucide {
+    display: none;
+  }
+  .workspaceLogo .ant-space {
+    grid-column: 1/-1;
+  }
+}

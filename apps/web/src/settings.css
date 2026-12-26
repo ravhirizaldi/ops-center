@@ -1,0 +1,115 @@
+.settingsPage {
+  max-width: 1140px;
+}
+.settingsLayout {
+  display: grid;
+  grid-template-columns: 216px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.settingsLayout nav {
+  position: sticky;
+  top: calc(var(--nav-height) + 80px);
+}
+.settingsLayout nav .ant-anchor-link {
+  padding-block: 10px;
+}
+.settingsLayout .ant-anchor-link-title .lucide {
+  margin-right: 10px;
+  vertical-align: -3px;
+}
+.settingsLayout .ant-anchor-link-active {
+  background: var(--soft);
+}
+.settingsForm {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+}
+.settingsSection {
+  max-width: 900px;
+  padding: 22px 24px;
+}
+.settingsSection p {
+  margin: 4px 0 16px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.settingsSection .fields {
+  gap: 16px 20px;
+  max-width: none;
+}
+.settingsSection .ant-form-item {
+  margin: 0;
+}
+.settingsSection .ant-input-number {
+  width: 100%;
+}
+.settingsSection .ant-form-item-label label,
+.preferenceRow {
+  font-size: 13px;
+  font-weight: 500;
+}
+.settingsSection .ant-checkbox-group {
+  gap: 8px 16px;
+}
+.preferenceRow {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding-block: 12px;
+  border-top: 1px solid var(--line);
+}
+.preferenceRow > .lucide {
+  color: var(--muted);
+}
+.preferenceRow > label {
+  cursor: pointer;
+}
+.preferenceRow > :last-child {
+  flex: none;
+  margin-left: auto;
+}
+.preferenceRow:last-child {
+  padding-bottom: 0;
+}
+.preferenceRow > span {
+  overflow-wrap: anywhere;
+}
+.preferenceRow small {
+  font-weight: 400;
+}
+.vapidSettings {
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.vapidSettings > span:first-of-type {
+  flex: 1 1 220px;
+}
+@media (max-width: 940px), (max-height: 500px) {
+  .settingsLayout {
+    display: block;
+  }
+  .settingsLayout nav {
+    display: none;
+  }
+}
+@media (max-width: 699px) {
+  .settingsSection {
+    padding: 16px;
+  }
+  .settingsPage > .toolbar h1 {
+    flex: 1;
+  }
+  .settingsPage > .toolbar .ant-btn {
+    padding-inline: 8px;
+  }
+  .preferenceRow {
+    gap: 8px;
+  }
+  .preferenceRow > .ant-btn {
+    font-size: 13px;
+    padding-inline: 8px;
+  }
+}

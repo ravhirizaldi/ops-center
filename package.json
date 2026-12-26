@@ -1,0 +1,33 @@
+{
+  "name": "ops-center",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.30.3",
+  "scripts": {
+    "dev": "pnpm db:migrate:local && pnpm --parallel --filter './apps/*' dev",
+    "build": "pnpm typecheck && pnpm --filter web build && pnpm --filter api check",
+    "typecheck": "pnpm --filter api bindings && pnpm -r typecheck",
+    "test": "pnpm --filter api test",
+    "e2e": "playwright test",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:generate": "pnpm --filter api exec drizzle-kit generate",
+    "db:migrate:local": "pnpm --filter api exec wrangler d1 migrations apply DB --local",
+    "db:migrate:remote": "pnpm --filter api exec wrangler d1 migrations apply DB --env production --remote",
+    "db:seed": "node scripts/seed.mjs",
+    "bootstrap": "node scripts/seed.mjs bootstrap",
+    "deploy": "pnpm build && pnpm --filter api exec wrangler deploy --env production"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10",
+    "@playwright/test": "^1",
+    "@types/node": "^22",
+    "eslint": "^10",
+    "fflate": "^0.8.4",
+    "prettier": "^3",
+    "typescript": "^6",
+    "typescript-eslint": "^8"
+  }
+}

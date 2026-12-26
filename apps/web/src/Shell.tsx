@@ -1,0 +1,825 @@
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { searchMenus, searchRecords, searchMore } from './workspaceSearch'
+import { PushPreference, requiresPush, restorePush } from './PushPreference'
+import { Link, Navigate, Route, Routes, useBlocker, useLocation, useNavigate } from 'react-router'
+import { App, Badge, Breadcrumb, Button, Drawer, Input, Layout, Menu, Modal, Tooltip } from 'antd'
+import { countText } from './Count'
+import { Dropdown } from './Pickers'
+import {
+  LayoutDashboard,
+  NotebookPen,
+  CalendarDays,
+  CalendarClock,
+  FlaskConical,
+  RefreshCw,
+  Users,
+  FolderKanban,
+  ListChecks,
+  ChartNoAxesGantt,
+  MapPin,
+  ClipboardCheck,
+  CalendarRange,
+  ChartColumn,
+  Contact,
+  Settings as Cog,
+  ShieldCheck,
+  ChartPie,
+  Bell,
+  Siren,
+  ChevronDown,
+  KeyRound,
+  LogOut,
+  PanelLeft,
+  Moon,
+  Plus,
+  Search,
+  Sun,
+  UserRound,
+  ArrowLeft,
+} from 'lucide-react'
+import { Loading, PageLoader, Retry, useFeedback } from './Feedback'
+import { useQuery } from '@tanstack/react-query'
+import {
+  allowed,
+  conflicts,
+  kinds,
+  labels,
+  parseRecord,
+  type Kind,
+  type Row,
+  type User,
+  type Settings,
+} from '@ops/shared'
+import {
+  api,
+  clearSession,
+  Context,
+  dayjs,
+  drafts,
+  currentStatus,
+  refresh,
+  titleOf,
+  useDelay,
+  useInbox,
+  useLive,
+  useUI,
+  workspaceQuery,
+  type Editor,
+  type DailyDraft,
+  type Ops,
+} from './store'
+import { Collection, MemberAvatar } from './Collection'
+import { directoryPath, directoryTabs, phoneDevice } from './navigation'
+import { PhoneNav, phoneSection } from './PhoneNav'
+import DailyEditor from './DailyEditor'
+const PhoneWork = lazy(() => import('./PhoneWork'))
+const EditDrawer = lazy(() => import('./Editor').then((m) => ({ default: m.EditDrawer })))
+const Password = lazy(() => import('./Editor').then((m) => ({ default: m.Password })))
+const Dashboard = lazy(() => import('./Dashboard').then((m) => ({ default: m.Dashboard })))
+const Feed = lazy(() => import('./Feed').then((m) => ({ default: m.Feed })))
+const Notifications = lazy(() => import('./Feed').then((m) => ({ default: m.Notifications })))
+const Details = lazy(() => import('./Details'))
+const Timeline = lazy(() => import('./Gantt'))
+const PhoneTimeline = lazy(() => import('./PhoneTimeline'))
+const Admin = lazy(() => import('./Admin'))
+const Preferences = lazy(() => import('./Settings'))
+const Activities = lazy(() => import('./Activities'))
+const DayReports = lazy(() => import('./DayReports'))
+const Duty = lazy(() => import('./Duty'))
+const Renewals = lazy(() => import('./Renewals'))
+const Alerts = lazy(() => import('./Alerts'))
+const Labs = lazy(() => import('./Labs'))
+const nav = [
+  [
+    'My work',
+    [
+      ['home', 'My Workspace', <LayoutDashboard />],
+      ['daily', 'Daily activities', <NotebookPen />],
+      ['tasks', 'Tasks', <ListChecks />],
+      ['schedules', 'Calendar', <CalendarDays />],
+    ],
+  ],
+  [
+    'Operations',
+    [
+      ['overview', 'Team overview', <ChartPie />],
+      ['team-activities', 'Team activities', <Users />],
+      ['projects', 'Projects & services', <FolderKanban />],
+      ['alerts', 'Alert Center', <Siren />],
+      ['timeline', 'Timeline', <ChartNoAxesGantt />],
+      ['duty', 'Onsite duty', <MapPin />],
+    ],
+  ],
+  [
+    'Reports',
+    [
+      ['submissions', 'Daily submissions', <ClipboardCheck />],
+      ['weekly', 'Weekly report', <CalendarRange />],
+      ['monthly', 'Monthly report', <ChartColumn />],
+    ],
+  ],
+  [
+    'Workspace',
+    [
+      ['directory', 'Directory', <Contact />],
+      ['renewals', 'Renewal Tracker', <CalendarClock />],
+      ['labs', 'Engineering Labs', <FlaskConical />],
+      ['administration', 'Administration', <ShieldCheck />],
+      ['settings', 'Settings', <Cog />],
+    ],
+  ],
+] as const
+function BrandName({ name }: { name: string }) {
+  const ref = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const label = ref.current!
+    const fit = () => {
+      if (!label.clientWidth) return
+      label.style.fontSize = ''
+      label.style.whiteSpace = 'nowrap'
+      const scale = label.clientWidth / label.scrollWidth
+      if (scale < 1) {
+        const size = parseFloat(getComputedStyle(label).fontSize)
+        label.style.fontSize = `${Math.max(12, Math.floor(size * scale))}px`
+      }
+      label.style.whiteSpace = ''
+    }
+    fit()
+    const observer = new ResizeObserver(fit)
+    observer.observe(label)
+    return () => observer.disconnect()
+  }, [name])
+  return <span ref={ref}>{name}</span>
+}
+
+export default function Shell({ me, settings, width }: { me: User; settings: Settings; width: number }) {
+  const ui = useUI(),
+    navigate = useNavigate(),
+    location = useLocation(),
+    route = location.pathname.split('/')[1] || 'home',
+    directoryKind = directoryTabs.find((k) => k === route),
+    path = directoryKind ? 'directory' : ['standby', 'availability'].includes(route) ? 'duty' : route
+  const { modal } = App.useApp()
+  const message = useFeedback()
+  const { data, error, refetch } = useQuery(workspaceQuery(me.id))
+  const notices = useInbox()
+  const { data: alertTotal } = useQuery<{ count: number }>({
+    queryKey: ['alerts?view=count', me.id],
+    queryFn: () => api('alerts?view=count'),
+    refetchInterval: 60000,
+  })
+  useLive()
+  const unread = notices.data?.unread
+  useEffect(() => {
+    if (unread === undefined || !navigator.setAppBadge) return
+    void (unread ? navigator.setAppBadge(unread) : navigator.clearAppBadge()).catch(() => {})
+  }, [unread])
+  const [editor, edit] = useState<Editor>(),
+    [draft, daily] = useState<DailyDraft>(),
+    [password, change] = useState(false),
+    [searchOpen, show] = useState(false),
+    [query, search] = useState('')
+  const blocker = useBlocker(() => drafts.size > 0)
+  const section = phoneSection(location.pathname, location.search)
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [location.pathname, section])
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return
+    const dialog = modal.confirm({
+      title: 'Discard unsaved changes?',
+      okText: 'Discard',
+      cancelText: 'Keep editing',
+      okButtonProps: { danger: true },
+      onOk: () => {
+        daily(undefined)
+        edit(undefined)
+        blocker.proceed()
+      },
+      onCancel: () => blocker.reset(),
+    })
+    return () => dialog.destroy()
+  }, [blocker, modal])
+  const [now, tick] = useState(new Date().toISOString())
+  const small = width < 1100,
+    mobile = width < 700,
+    phone = mobile || phoneDevice
+  const palette = !phone && searchOpen
+  useEffect(() => {
+    if (phone) {
+      show(false)
+      search('')
+    }
+  }, [phone])
+  const text = query.trim().toLowerCase()
+  const delayed = useDelay(text)
+  const records = useMemo(
+    () =>
+      palette && text && data ? searchRecords(data, text, (kind, id) => navigate(`/${kind}/${id}`)) : [],
+    [palette, text, data, navigate],
+  )
+  const more = useQuery({
+    queryKey: ['workspace-search', me.id, me.team, delayed],
+    enabled: palette && delayed.length >= 2 && text === delayed,
+    queryFn: () => searchMore(delayed),
+    gcTime: 0,
+    refetchInterval: false,
+  })
+  const admin = me.role === 'Administrator'
+  const [folded, setFolded] = useState<Record<string, boolean>>({})
+  useEffect(() => {
+    if (settings.notifications && !requiresPush(mobile)) void restorePush(me.id).catch(() => {})
+  }, [me.id, settings.notifications, mobile])
+  useEffect(() => {
+    const id = setInterval(() => tick(new Date().toISOString()), 30000)
+    function key(e: KeyboardEvent) {
+      if (!phone && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        show(true)
+      }
+      if (e.altKey && e.key.toLowerCase() === 'n' && !editor && !draft) {
+        e.preventDefault()
+        edit({ kind: 'tasks' })
+      }
+    }
+    window.addEventListener('keydown', key)
+    return () => {
+      clearInterval(id)
+      window.removeEventListener('keydown', key)
+    }
+  }, [editor, draft, phone])
+  if (route === 'mine') {
+    const filters = new URLSearchParams(location.search)
+    if (!filters.has('scope')) filters.set('scope', 'Mine')
+    return <Navigate replace to={`/tasks?${filters}`} />
+  }
+  const filters = new URLSearchParams(location.search)
+  const directoryTab = directoryTabs.find(
+    (k) => k === (directoryKind ?? filters.get('tab')) && (k !== 'teams' || admin),
+  )
+  if ((directoryKind && !location.pathname.split('/')[2]) || (route === 'directory' && !directoryTab)) {
+    filters.delete('tab')
+    return <Navigate replace to={directoryPath(directoryTab) + (filters.size ? '&' + filters : '')} />
+  }
+  if (!data) return error ? <Retry error={error} retry={refetch} /> : <PageLoader />
+  const collapsed = !mobile && (small || ui.collapsed)
+  const count = alertTotal?.count ?? 0
+  const alertLabel = count ? (
+    <span className="alertMenuLabel">
+      Alert Center
+      <span className="navCount" title={`${count.toLocaleString('en')} active alerts`}>
+        {countText(count)}
+      </span>
+    </span>
+  ) : (
+    'Alert Center'
+  )
+  const groups = nav
+    .map(([label, links]) => ({
+      label,
+      links: links.filter(([key]) =>
+        phone
+          ? key === 'alerts' || (key !== 'home' && phoneSection('/' + key, ''))
+          : admin || key !== 'administration',
+      ),
+    }))
+    .filter((group) => group.links.length)
+  const links = groups.flatMap((g) => g.links)
+  const active = links.find((l) => l[0] === path)
+  const selected = groups.find((g) => g.links.some((l) => l[0] === path))
+  const contextual =
+    ['home', 'daily', 'schedules'].includes(path) ||
+    (['projects', 'tasks', 'duty'].includes(path) && location.pathname.split('/')[2])
+  const actions: Kind[] = ['tasks', 'projects', 'schedules']
+  const run: Ops['run'] = async (fn, success = 'Saved') => {
+    try {
+      const result = await fn()
+      if (success) message.success(success)
+      void refresh()
+      return result
+    } catch (e) {
+      message.error((e as Error).message)
+      throw e
+    }
+  }
+  const fmt: Ops['fmt'] = (v, type = v?.length === 10 ? 'date' : 'full') =>
+    v
+      ? (v.length === 10 ? dayjs(v) : dayjs(v).tz(settings.timezone)).format(
+          type === 'time'
+            ? settings.timeFormat
+            : type === 'date'
+              ? settings.dateFormat
+              : `${settings.dateFormat} · ${settings.timeFormat}`,
+        )
+      : '—'
+  const ops: Ops = {
+    mobile,
+    phone,
+    endSession: () => {
+      clearSession()
+      navigate('/', { replace: true })
+    },
+    logWork: (initial = {}) => daily(initial),
+    data,
+    settings,
+    me,
+    now,
+    admin,
+    fmt,
+    run,
+    today: dayjs(now).tz(settings.timezone).format('YYYY-MM-DD'),
+    edit: (kind, row, initial, followUpOf) => edit({ kind, row, initial, followUpOf }),
+    open: (kind, id) => navigate(`/${kind}/${id}`),
+    can: (k, r) =>
+      allowed(
+        me,
+        k,
+        r,
+        data.projects.find((p) => p.id === r?.project),
+      ),
+    name: (id) => data.users.find((u) => u.id === id)?.name ?? '—',
+    project: (id) => data.projects.find((u) => u.id === id)?.name ?? 'Independent',
+    save: async (k, row, followUpOf, logo) => {
+      const parsed = parseRecord(k, row)
+      if (['availability', 'standby', 'schedules'].includes(k)) {
+        const candidates: Row[] =
+          row.type === 'Onsite Visit'
+            ? [...data.schedules, ...data.availability.filter((a) => a.status !== 'Office')]
+            : data[k]
+        const matches = candidates.filter((r) => conflicts(r, { id: '', version: 0, ...row }))
+        if (matches.length && (k !== 'availability' || settings.allowOverlaps)) {
+          const ok = await modal.confirm({
+            title: 'Overlapping assignments',
+            content: matches
+              .map((r) => `${r.member ? ops.name(r.member) + ' · ' : ''}${titleOf(r)} · ${fmt(r.start)}`)
+              .join('; '),
+            okText: 'Save anyway',
+          })
+          if (!ok) throw new Error('Cancelled')
+        }
+      }
+      const payload = {
+        ...parsed,
+        followUpOf,
+        version: row.version,
+        password: 'password' in row ? row.password : undefined,
+      }
+      const form = logo && new FormData()
+      if (form) {
+        form.set('data', JSON.stringify(payload))
+        form.set('logo', logo)
+      }
+      return run(() => api(k + (row.id ? '/' + row.id : ''), row.id ? 'PUT' : 'POST', form ?? payload))
+    },
+  }
+  const current = currentStatus(data, me.id, now, settings)
+  const commands: { label: string; detail?: string; icon: React.ReactNode; action: () => void }[] =
+    !palette
+      ? []
+      : [
+          ...groups.flatMap((group) =>
+            group.links.map(([key, label, icon]) => ({
+              label,
+              detail: group.label,
+              keywords:
+                key === 'schedules'
+                  ? 'Schedule'
+                  : key === 'duty'
+                    ? 'On duty standby availability'
+                    : key === 'home'
+                      ? 'Dashboard'
+                      : '',
+              icon,
+              action: () => navigate(key === 'directory' ? directoryPath() : '/' + key),
+            })),
+          ),
+          { label: 'My profile', icon: <UserRound />, action: () => ops.open('users', me.id) },
+          { label: 'Change password', icon: <KeyRound />, action: () => change(true) },
+          { label: 'Add activity', icon: <Plus />, action: () => ops.logWork() },
+          ...actions.map((k) => ({
+            label: k === 'projects' ? 'Create project or recurring service' : 'Create ' + labels[k],
+            icon: <Plus />,
+            action: () => ops.edit(k),
+          })),
+        ].filter((i) =>
+          text
+            .split(/\s+/)
+            .every((word) =>
+              [i.label, 'detail' in i ? i.detail : '', 'keywords' in i ? i.keywords : '']
+                .join(' ')
+                .toLowerCase()
+                .includes(word),
+            ),
+        )
+  if (palette && text) {
+    const menus = searchMenus(text, ops)
+    for (const hit of menus)
+      commands.push({
+        ...hit,
+        icon: hit.path.startsWith('/labs') ? <FlaskConical /> : <Search />,
+        action: () => navigate(hit.path),
+      })
+    const top = records.slice(0, 40)
+    commands.unshift(...top.filter((r) => r.rank < 2).map((r) => ({ ...r, icon: <Search /> })))
+    commands.sort(
+      (a, b) => Number(b.label.toLowerCase() === text) - Number(a.label.toLowerCase() === text),
+    )
+    commands.push(...top.filter((r) => r.rank >= 2).map((r) => ({ ...r, icon: <Search /> })))
+    if (delayed === text && !more.error)
+      for (const hit of more.data ?? []) {
+        commands.push({ ...hit, icon: <Search />, action: () => navigate(hit.path) })
+      }
+  } else if (palette) {
+    commands.push(
+      ...kinds
+        .flatMap((k) =>
+          data[k]
+            .filter((r) => !('archived' in r && r.archived))
+            .map((r) => ({
+              label: `${labels[k]} · ${titleOf(r)} ${'code' in r ? r.code : ''}`,
+              icon: <Search />,
+              action: () => ops.open(k, r.id),
+            })),
+        )
+        .slice(0, Math.max(0, 40 - commands.length)),
+    )
+  }
+  const go = (action: () => void) => {
+    show(false)
+    search('')
+    action()
+  }
+  const profile = data.users.find((u) => u.id === me.id) ?? me
+  const detail = !!location.pathname.split('/')[2]
+  const ProjectChoice = mobile ? Drawer : Modal
+  const home = phone ? <Activities view="daily" /> : <Dashboard />
+  const brand = (
+    <Link
+      to={phone ? '/daily' : '/'}
+      className={mobile ? 'phoneBrand' : 'brand'}
+      aria-label={settings.appName}
+    >
+      <img alt="" src={settings.logo ? `/api/files/${settings.logo}?thumbnail=1` : '/mark.svg'} />
+      {mobile ? <span>{settings.appName}</span> : !collapsed && <BrandName name={settings.appName} />}
+    </Link>
+  )
+  const navigation = (
+    <>
+      {brand}
+      <nav>
+        {groups.map((g) => (
+          <div key={g.label}>
+            {!collapsed && (
+              <button
+                className="group"
+                aria-expanded={!folded[g.label]}
+                onClick={() => setFolded((prev) => ({ ...prev, [g.label]: !prev[g.label] }))}
+              >
+                {g.label}
+                <ChevronDown size={16} />
+              </button>
+            )}
+            {(collapsed || !folded[g.label]) && (
+              <Menu
+                aria-label={g.label}
+                mode="inline"
+                theme="dark"
+                inlineCollapsed={collapsed}
+                selectedKeys={[path]}
+                items={g.links.map(([key, label, icon]) => ({
+                  key,
+                  label: key === 'alerts' ? alertLabel : label,
+                  icon: key === 'alerts' && collapsed && count ? <Badge dot>{icon}</Badge> : icon,
+                  title: label,
+                }))}
+                onClick={({ key }) => navigate(key === 'directory' ? directoryPath() : '/' + key)}
+              />
+            )}
+          </div>
+        ))}
+      </nav>
+    </>
+  )
+  return (
+    <Context.Provider value={ops}>
+      <Layout className="shell" hasSider={!mobile}>
+        {!mobile && (
+          <Layout.Sider width={228} collapsedWidth={64} collapsed={collapsed} className="rail">
+            {navigation}
+          </Layout.Sider>
+        )}
+        <Layout className="body">
+          <header className="top">
+            {!small && (
+              <Button
+                type="text"
+                aria-label="Toggle sidebar"
+                icon={<PanelLeft />}
+                onClick={() => ui.set({ collapsed: !collapsed })}
+              />
+            )}
+            {mobile ? (
+              <>
+                {(detail || !section) && (
+                  <Button
+                    type="text"
+                    aria-label="Back"
+                    icon={<ArrowLeft />}
+                    onClick={() =>
+                      window.history.state?.idx > 0 ? navigate(-1) : navigate(section?.to ?? '/daily')
+                    }
+                  />
+                )}
+                {brand}
+              </>
+            ) : (
+              <Breadcrumb
+                items={[
+                  ...(small ? [] : [{ title: selected?.label }]),
+                  {
+                    title: phone ? (
+                      (section?.label ?? (path === 'notifications' ? 'Notifications' : 'Details'))
+                    ) : (
+                      <Link to={path === 'directory' ? directoryPath(directoryTab) : '/' + path}>
+                        {active?.[1] ?? (path === 'notifications' ? 'Notifications' : 'Details')}
+                      </Link>
+                    ),
+                  },
+                ]}
+              />
+            )}
+            <div className="spacer" />
+            {!phone && (
+              <>
+                <Button
+                  className="search"
+                  icon={<Search />}
+                  aria-label="Global search"
+                  onClick={() => show(true)}
+                >
+                  {!small && (collapsed || width >= 1260) && (
+                    <>
+                      Search workspace <kbd>Ctrl K</kbd>
+                    </>
+                  )}
+                </Button>
+                <Dropdown
+                  menu={{
+                    items: [
+                      ...(contextual ? [] : [{ key: 'daily', label: 'Add activity' }]),
+                      ...actions
+                        .filter(
+                          (k) =>
+                            (k !== path || k === 'projects') &&
+                            !(k === 'tasks' && ['home', 'overview'].includes(path)),
+                        )
+                        .map((k) => ({
+                          key: k,
+                          label: k === 'projects' ? 'Project or recurring service' : labels[k],
+                        })),
+                    ],
+                    onClick: ({ key }) => (key === 'daily' ? ops.logWork() : ops.edit(key as Kind)),
+                  }}
+                  trigger={['click']}
+                >
+                  <Button icon={<Plus />} aria-label="Quick create">
+                    {!small && (
+                      <>
+                        Create <ChevronDown />
+                      </>
+                    )}
+                  </Button>
+                </Dropdown>
+                <Tooltip title="Open onsite duty">
+                  <Button
+                    type="text"
+                    aria-label="Open onsite duty"
+                    icon={<MapPin />}
+                    onClick={() => navigate('/duty')}
+                  >
+                    {!small && current}
+                  </Button>
+                </Tooltip>
+              </>
+            )}
+            <Button
+              type="text"
+              aria-label="Toggle theme"
+              title={ui.dark ? 'Light mode' : 'Dark mode'}
+              icon={ui.dark ? <Sun /> : <Moon />}
+              onClick={() => ui.set({ dark: !ui.dark })}
+            />
+            <Button
+              type="text"
+              aria-label="Notifications"
+              className="notificationBell"
+              icon={<Bell />}
+              onClick={() => navigate('/notifications')}
+            >
+              {unread ? (
+                <span className="navCount" title={`${unread.toLocaleString('en')} unread`}>
+                  {countText(unread)}
+                </span>
+              ) : null}
+            </Button>
+            <Dropdown
+              trigger={['click']}
+              placement="bottomRight"
+              classNames={{ root: 'profileMenu' }}
+              menu={{
+                items: [
+                  {
+                    type: 'group',
+                    label: (
+                      <div className="profileIdentity">
+                        <MemberAvatar user={profile} size={44} />
+                        <div>
+                          <strong>{profile.name}</strong>
+                          <small>
+                            @{profile.username} · {profile.role}
+                          </small>
+                        </div>
+                      </div>
+                    ),
+                    children: [
+                      { type: 'divider' },
+                      ...(phone
+                        ? [{ key: 'alerts', label: alertLabel, icon: <Siren /> }]
+                        : [
+                            { key: 'profile', label: 'My profile', icon: <UserRound /> },
+                            { key: 'settings', label: 'Settings', icon: <Cog /> },
+                          ]),
+                      { key: 'password', label: 'Change password', icon: <KeyRound /> },
+                    ],
+                  },
+                  { type: 'divider' },
+                  { key: 'out', label: 'Sign out', danger: true, icon: <LogOut /> },
+                ],
+                onClick: async ({ key }) => {
+                  if (key === 'profile') ops.open('users', me.id)
+                  else if (key === 'alerts') navigate('/alerts')
+                  else if (key === 'settings') navigate('/settings')
+                  else if (key === 'password') change(true)
+                  else if (key === 'out') {
+                    try {
+                      await api('logout', 'POST')
+                    } catch (e) {
+                      message.error((e as Error).message, 'Sign-out failed')
+                      return
+                    }
+                    ops.endSession()
+                    message.success('Signed out', 'session')
+                  }
+                },
+              }}
+            >
+              <Button type="text" aria-label="Profile">
+                <MemberAvatar user={profile} size={30} />
+                <ChevronDown />
+              </Button>
+            </Dropdown>
+          </header>
+          <main className={mobile ? 'main phoneRoot' : 'main'}>
+            {error && <Retry error={error} retry={refetch} />}
+            <Suspense key={location.pathname} fallback={<PageLoader label="Loading page…" />}>
+              <Routes>
+                <Route path="/" element={home} />
+                <Route path="/home" element={home} />
+                <Route path="/overview" element={<Dashboard team />} />
+                {(['daily', 'team-activities', 'weekly', 'monthly'] as const).map((view) => (
+                  <Route key={view} path={'/' + view} element={<Activities key={view} view={view} />} />
+                ))}
+                <Route path="/directory" element={<Collection kind={directoryTab ?? 'users'} />} />
+                {kinds
+                  .filter(
+                    (k) =>
+                      k !== 'availability' && k !== 'standby' && !directoryTabs.some((tab) => tab === k),
+                  )
+                  .map((k) => (
+                    <Route
+                      key={k}
+                      path={'/' + k}
+                      element={
+                        mobile && k === 'tasks' ? (
+                          <PhoneWork view="tasks" />
+                        ) : mobile && k === 'schedules' ? (
+                          <PhoneWork view={section?.key === 'events' ? 'events' : 'schedule'} />
+                        ) : (
+                          <Collection key={k} kind={k} />
+                        )
+                      }
+                    />
+                  ))}
+                <Route path="/timeline" element={mobile ? <PhoneTimeline /> : <Timeline />} />
+                <Route path="/renewals/:id?" element={<Renewals />} />
+                <Route path="/alerts/:id?" element={<Alerts />} />
+                <Route path="/labs/*" element={<Labs />} />
+                <Route path="/duty" element={<Duty />} />
+                {['availability', 'standby'].map((k) => (
+                  <Route
+                    key={k}
+                    path={'/' + k}
+                    element={<Navigate to={'/duty' + location.search} replace />}
+                  />
+                ))}
+                <Route path="/submissions" element={<DayReports />} />
+                <Route path="/notifications" element={<Notifications />} />
+                {!phone && <Route path="/activity" element={admin ? <Admin /> : <Feed />} />}
+                {admin && <Route path="/administration" element={<Admin />} />}
+                <Route path="/settings" element={<Preferences />} />
+                <Route path="/:kind/:id" element={<Details key={location.pathname} />} />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </Suspense>
+          </main>
+          {mobile && <PhoneNav active={section} />}
+        </Layout>
+        {draft && <DailyEditor draft={draft} close={() => daily(undefined)} />}
+        <Suspense
+          fallback={
+            <div className="drawerLoader">
+              <Loading />
+            </div>
+          }
+        >
+          {editor?.kind === 'projects' && !editor.row && !editor.initial?.deliveryModel ? (
+            <ProjectChoice
+              open
+              {...(mobile
+                ? {
+                    rootClassName: 'phoneSheet',
+                    placement: 'bottom' as const,
+                    size: 'auto',
+                    push: false,
+                    onClose: () => edit(undefined),
+                  }
+                : { centered: true, width: 440, onCancel: () => edit(undefined) })}
+              title="What are you adding?"
+              footer={null}
+            >
+              <div className="projectChoices">
+                <Button
+                  icon={<FolderKanban />}
+                  onClick={() => ops.edit('projects', undefined, { deliveryModel: 'Project-based' })}
+                >
+                  <span>
+                    Project<small>One-time delivery with tasks and milestones</small>
+                  </span>
+                </Button>
+                <Button
+                  icon={<RefreshCw />}
+                  onClick={() => ops.edit('projects', undefined, { deliveryModel: 'Recurring service' })}
+                >
+                  <span>
+                    Recurring service<small>Ongoing support or maintenance under a contract</small>
+                  </span>
+                </Button>
+              </div>
+            </ProjectChoice>
+          ) : (
+            editor && <EditDrawer {...editor} close={() => edit(undefined)} />
+          )}
+          {password && <Password user={me.id} close={() => change(false)} />}
+        </Suspense>
+        {!requiresPush(mobile) && !editor && !draft && !password && !palette && (
+          <PushPreference prompt />
+        )}
+        <Modal
+          open={palette}
+          destroyOnHidden
+          title="Search workspace"
+          onCancel={() => show(false)}
+          footer={null}
+          width={620}
+        >
+          <Input
+            autoFocus
+            value={query}
+            onChange={(e) => search(e.target.value)}
+            onPressEnter={() => commands[0] && go(commands[0].action)}
+            maxLength={150}
+            aria-label="Search workspace"
+            placeholder="Search menus, tools, projects, PO, documents…"
+          />
+          <div className="palette">
+            {commands.map((cmd, i) => (
+              <Button key={i} block type="text" icon={cmd.icon} onClick={() => go(cmd.action)}>
+                <span className="searchHit">
+                  <span>{cmd.label}</span>
+                  {cmd.detail && <small>{cmd.detail}</small>}
+                </span>
+              </Button>
+            ))}
+            {text.length >= 2 && (delayed !== text || more.isFetching) ? (
+              <small role="status">Searching workspace records…</small>
+            ) : more.error && text.length >= 2 ? (
+              <small role="alert">Could not load additional workspace results.</small>
+            ) : (
+              !commands.length && 'No results'
+            )}
+          </div>
+        </Modal>
+      </Layout>
+    </Context.Provider>
+  )
+}

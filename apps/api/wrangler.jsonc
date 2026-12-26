@@ -1,0 +1,58 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ops-center",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-22",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "observability": { "enabled": true, "traces": { "enabled": true } },
+  "assets": {
+    "binding": "ASSETS",
+    "directory": "../web/dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/*", "!/assets/*"],
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "ops-center", "migrations_dir": "../../migrations" },
+  ],
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "ops-center-files" }],
+  "images": { "binding": "IMAGES" },
+  "kv_namespaces": [{ "binding": "CACHE" }],
+  "ratelimits": [
+    { "name": "API_BURST", "namespace_id": "612301", "simple": { "limit": 1200, "period": 10 } },
+    { "name": "MEMBER_LIMIT", "namespace_id": "612302", "simple": { "limit": 600, "period": 60 } },
+    { "name": "ACTION_LIMIT", "namespace_id": "612303", "simple": { "limit": 40, "period": 60 } },
+  ],
+  "durable_objects": { "bindings": [{ "name": "ROOM", "class_name": "Workspace" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Workspace"] }],
+  "triggers": { "crons": ["0 * * * *", "1-59 * * * *"] },
+  "env": {
+    "production": {
+      "minify": true,
+      "vars": { "TURNSTILE_SITEKEY": "0x4AAAAAAG9ZmGhuDMXp6JIX" },
+      "secrets": {
+        "required": ["TURNSTILE_SECRET", "TELEGRAM_BOT_TOKEN", "TELEGRAM_WEBHOOK_SECRET"],
+      },
+      "name": "ops-center",
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [{ "pattern": "office.codifiedtech.id", "custom_domain": true }],
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "ops-center",
+          "database_id": "16fdc5a4-2959-4267-b024-223a9303c8d1",
+          "migrations_dir": "../../migrations",
+        },
+      ],
+      "r2_buckets": [{ "binding": "FILES", "bucket_name": "ops-center-files" }],
+      "images": { "binding": "IMAGES" },
+      "kv_namespaces": [{ "binding": "CACHE", "id": "d9566fe53ad24a2ba708d9b3950c186d" }],
+      "ratelimits": [
+        { "name": "API_BURST", "namespace_id": "612301", "simple": { "limit": 1200, "period": 10 } },
+        { "name": "MEMBER_LIMIT", "namespace_id": "612302", "simple": { "limit": 600, "period": 60 } },
+        { "name": "ACTION_LIMIT", "namespace_id": "612303", "simple": { "limit": 40, "period": 60 } },
+      ],
+      "durable_objects": { "bindings": [{ "name": "ROOM", "class_name": "Workspace" }] },
+    },
+  },
+}

@@ -1,0 +1,343 @@
+.main > .labs,
+.labScroll {
+  flex: 1 1 0;
+  min-height: 0;
+}
+.main > .labs > .toolbar:first-child {
+  position: static;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.labs .toolbar > h1 {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.labBack,
+.labSearch a,
+.labReferences a {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-weight: 550;
+  min-height: 34px;
+}
+.labBack {
+  justify-content: center;
+  width: 34px;
+  border-radius: 50%;
+}
+.labSearch {
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.labs .labSearch > .ant-input-affix-wrapper {
+  flex: 1 1 240px;
+  min-width: 0;
+  max-width: 540px;
+  margin-right: auto;
+}
+.labScroll {
+  display: grid;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px 4px 24px;
+  margin: 0 -4px;
+}
+.labTools {
+  margin-top: 10px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 1px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--surface-radius);
+  overflow: clip;
+}
+.labTool {
+  outline: 1px solid var(--line);
+}
+.labTool,
+.labRow,
+.labTool > a,
+.labRow > a {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+}
+.labTool,
+.labRow {
+  background: var(--paper);
+  padding-right: 10px;
+}
+.labLibrary {
+  overflow: clip;
+}
+.labRow {
+  border-top: 1px solid var(--line);
+}
+.labTool > a,
+.labRow > a {
+  flex: 1;
+  align-self: stretch;
+  gap: 12px;
+  padding: 16px;
+  color: var(--ink);
+}
+.labRow > a {
+  padding-block: 12px;
+}
+.labTool > a > span,
+.labRow > a > span:first-of-type {
+  flex: 1;
+  min-width: 0;
+}
+.labTool small,
+.labRow small {
+  margin-top: 3px;
+  line-height: 1.45;
+}
+.labTool > a > svg:first-child {
+  width: 22px;
+  height: 22px;
+}
+.labTool > a > svg,
+.labRow > a > svg,
+.labs .labStar[aria-pressed='true'],
+.labTool > a:hover,
+.labRow > a:hover {
+  color: var(--blue);
+}
+.labStar {
+  color: var(--muted);
+}
+.labTool:has(a:hover),
+.labRow:has(a:hover),
+.labBack:hover,
+.labMatches button:hover:not(:disabled) {
+  background: var(--soft);
+}
+.labByline {
+  width: 32%;
+  font-size: 13px;
+}
+.labHeading,
+.labContext,
+.labButtons,
+.labReferences {
+  flex-wrap: wrap;
+}
+.labHeading,
+.labContext,
+.labMeta {
+  padding: 14px 16px;
+}
+.labHeading .muted svg,
+.labByline svg {
+  vertical-align: -3px;
+  margin-right: 3px;
+}
+.labHeading .ant-select {
+  width: auto;
+}
+.labLibrary .ant-pagination {
+  margin: 14px;
+  justify-content: end;
+}
+.labContext,
+.labMeta {
+  background: var(--soft);
+  border-radius: 12px;
+}
+.labMeta p,
+.labResults p {
+  margin: 12px 0 0;
+}
+.labReferences {
+  display: flex;
+  column-gap: 20px;
+}
+.labScroll,
+.labLinks,
+.labRevision {
+  overflow-wrap: anywhere;
+}
+.labs svg,
+.labLinks svg,
+.labReferences svg {
+  flex-shrink: 0;
+}
+.labCalc,
+.labFields {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+.labFields {
+  margin-top: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  align-items: end;
+}
+.labFields label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.labFields :is(.ant-input, .ant-select) {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.labResults table {
+  margin-top: 12px;
+  font-variant-numeric: tabular-nums;
+  width: 100%;
+  border-collapse: collapse;
+}
+.labResults :is(th, td) {
+  text-align: right;
+  padding: 10px 0 10px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.labResults th {
+  font-weight: 500;
+  color: var(--muted);
+}
+.labResults th:first-child {
+  text-align: left;
+  padding-left: 0;
+}
+.labResults tbody tr:first-child td:first-of-type {
+  font-size: 20px;
+  font-weight: 650;
+  color: var(--blue);
+}
+.labResults .labButtons,
+.labMeter {
+  margin-top: 18px;
+}
+.labMeter meter {
+  width: 100%;
+  accent-color: var(--blue);
+}
+.labMeter meter::-webkit-meter-optimum-value {
+  background: var(--blue);
+}
+.labCode {
+  font-family: ui-monospace, monospace;
+}
+pre.labCode {
+  padding: 18px;
+  color: #fff2f7;
+  background: #2c1929;
+  line-height: 1.7;
+  border-radius: 10px;
+  white-space: pre-wrap;
+  tab-size: 4;
+}
+.labCode span {
+  color: #ffbfd8;
+}
+.labCode .parameter {
+  color: #ffd58a;
+}
+.labCode .comment {
+  color: #ceb6c4;
+}
+.labMatches {
+  display: grid;
+  max-height: 240px;
+  overflow: auto;
+}
+.labMatches > *,
+.labRevision summary {
+  padding: 12px 4px;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+}
+.labMatches button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.labRevision[open] {
+  padding-bottom: 18px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .labs .labStar[aria-pressed='true'] svg {
+    animation: labFavorite 200ms ease-out;
+  }
+  @keyframes labFavorite {
+    50% {
+      transform: scale(1.2);
+    }
+  }
+}
+@media (max-width: 1000px) {
+  .labCalc {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 699px) {
+  .labs .toolbar > h1 {
+    font-size: 20px;
+    flex: 1 1 150px;
+  }
+  .labs .labSearch {
+    gap: 0 16px;
+  }
+  .labScroll {
+    gap: 16px;
+    padding-bottom: 4px;
+  }
+  .labs .ant-btn,
+  .labLinks .ant-btn,
+  .labSearch a,
+  .labBack,
+  .labReferences a {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .labHeading,
+  .labTool > a,
+  .labRow > a,
+  .labContext,
+  .labCalc .surface,
+  .labCommand {
+    padding: 12px;
+  }
+  .labHeading .muted {
+    order: 1;
+    width: 100%;
+  }
+  .labRow > a {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 6px 10px;
+  }
+  .labByline {
+    grid-column: 2;
+    width: auto;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .labByline small {
+    display: inline;
+    margin-left: 6px;
+  }
+  .labFields {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
+    gap: 12px;
+  }
+  .labFields input,
+  .labs .labSearch input {
+    font-size: 16px;
+    min-height: 38px;
+  }
+  .labResults tbody tr:first-child td:first-of-type {
+    font-size: 16px;
+  }
+}

@@ -1,0 +1,117 @@
+.eventLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 28%);
+  align-items: start;
+  gap: 16px;
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+.eventLayout .surface {
+  min-width: 0;
+  padding: clamp(16px, 2.2cqi, 28px);
+}
+.eventWhen,
+.eventLine {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.eventWhen {
+  gap: 18px;
+  flex-wrap: nowrap;
+}
+.eventWhen time {
+  display: grid;
+  flex: 0 0 62px;
+  text-align: center;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.eventWhen time span {
+  background: var(--soft);
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 3px 0;
+}
+.eventWhen strong {
+  font-size: 24px;
+  line-height: 40px;
+}
+.eventWhen .eventLine + .eventLine {
+  margin-top: 5px;
+}
+.eventLayout :is(h2, h3, p, dl, dd) {
+  margin: 0;
+}
+.eventLayout h2 {
+  font-size: 17px;
+  line-height: 1.4;
+}
+.eventLayout .eventLine > svg {
+  color: var(--blue);
+  flex-shrink: 0;
+}
+.eventDescription,
+.eventConflicts {
+  margin-top: 18px;
+}
+.eventMinutes,
+.eventPeople h3 {
+  border-top: 1px solid var(--line);
+  margin-top: 22px;
+  padding-top: 20px;
+}
+.eventMinutes > .eventLine:first-child,
+.eventPeople h3 {
+  margin-bottom: 14px;
+}
+.eventMinutes h2 {
+  margin-right: auto;
+}
+.eventMinutes .textBox {
+  margin-bottom: 12px;
+}
+.eventMinutes .textBox .tiptap {
+  min-height: 180px;
+}
+.eventMinutes :is(.formatted, .copy) {
+  line-height: 1.75;
+}
+.eventPeople dt {
+  color: var(--muted);
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+.eventPeople dd + dt {
+  margin-top: 16px;
+}
+.eventRoster {
+  display: grid;
+  gap: 10px;
+}
+@container (max-width: 750px) {
+  .eventLayout > .surface {
+    grid-column: 1 / -1;
+  }
+  .eventRoster {
+    grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+  }
+  .eventWhen {
+    gap: 12px;
+  }
+}
+@media (max-width: 560px) {
+  .eventLayout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .eventWhen time {
+    flex-basis: 50px;
+  }
+  .eventLayout h2 {
+    font-size: 15px;
+  }
+}

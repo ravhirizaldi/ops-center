@@ -1,0 +1,117 @@
+.renewalTools .ant-select {
+  width: 220px;
+  font-variant-numeric: tabular-nums;
+}
+.renewSoon {
+  color: light-dark(#a75600, #ffb859);
+  font-weight: 550;
+}
+.renewalFilters {
+  width: min(320px, 80vw);
+  max-height: 65dvh;
+  overflow: auto;
+  grid-template-columns: minmax(0, 1fr);
+}
+.renewals .listitem,
+.renewals .ant-descriptions-item-content {
+  overflow-wrap: anywhere;
+}
+.renewals .ant-table-cell .person {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.renewalCalendar {
+  height: max(460px, calc(100dvh - 224px));
+  min-width: 0;
+}
+.renewalCalendar .fc {
+  --fc-border-color: var(--line);
+  --fc-button-bg-color: var(--blue);
+  --fc-button-border-color: var(--blue);
+  --fc-page-bg-color: var(--paper);
+}
+.renewalCalendar .fc-event {
+  cursor: pointer;
+}
+.renewalCalendar .fc a:not(.fc-event) {
+  color: var(--ink);
+}
+.renewalCalendar .renewEvent {
+  --event: var(--blue);
+}
+.renewalCalendar .renewEvent.orange {
+  --event: #b85d00;
+}
+.renewalCalendar .renewEvent.red {
+  --event: var(--red);
+}
+.renewalCalendar .renewEvent.gray {
+  --event: var(--muted);
+}
+.renewalCalendar .renewEvent.green {
+  --event: var(--green);
+}
+.renewalCalendar .fc-h-event.renewEvent {
+  background: var(--event);
+  border-color: var(--event);
+}
+.renewalCalendar .renewEvent .fc-list-event-dot {
+  border-color: var(--event);
+}
+@media (max-width: 940px) {
+  .renewals .toolbar {
+    flex-wrap: wrap;
+  }
+  .renewals .recordTable .ant-table-cell {
+    padding-inline: 8px;
+  }
+  .renewals .recordTable .ant-tag {
+    margin: 0;
+    white-space: normal;
+  }
+}
+@media (max-width: 699px) {
+  .renewals > .toolbar .ant-segmented {
+    order: 1;
+    flex: 1 0 100%;
+  }
+  .renewals > .toolbar .ant-segmented-item {
+    flex: 1;
+  }
+  .renewals .phoneDetailHead .ant-btn,
+  .renewals .ant-tabs-tab {
+    min-height: 44px;
+  }
+  .renewals .renewalTools .ant-input-affix-wrapper {
+    flex-basis: 100%;
+    min-height: 44px;
+  }
+  .renewals .renewalTools .phonePicker {
+    flex: 1;
+    max-width: none;
+    min-width: 0;
+  }
+  .renewals .phoneList .ant-pagination {
+    justify-content: center;
+    align-items: center;
+  }
+  .renewals .toolbar {
+    gap: 5px;
+  }
+  .renewals .toolbar .ant-segmented-item-label {
+    padding-inline: 5px;
+    line-height: 44px;
+    font-size: 14px;
+  }
+  .renewalCalendar {
+    padding: 6px;
+    font-size: 12px;
+  }
+  .renewalCalendar .fc .fc-button {
+    padding: 6px 4px;
+    min-height: 44px;
+  }
+  .renewals .toolbar h1 {
+    flex: 1;
+  }
+}

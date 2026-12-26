@@ -1,0 +1,1 @@
+ALTER TABLE `alert_mail` ADD `body` text;

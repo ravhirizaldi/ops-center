@@ -1,0 +1,7 @@
+**/dist
+**/.wrangler
+worker-configuration.d.ts
+migrations
+pnpm-lock.yaml
+test-results
+playwright-report

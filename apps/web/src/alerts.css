@@ -1,0 +1,520 @@
+.alertCenter > .toolbar {
+  flex-wrap: wrap;
+}
+/* Keep label widths stable while the selection slides to the last tab. */
+.alertCenter > .toolbar .ant-segmented-item {
+  font-weight: 500;
+}
+.alertFilters,
+.alertSetup,
+.alertItem,
+.alertProject {
+  display: grid;
+  gap: 12px;
+  align-items: center;
+}
+.alertBrand,
+.alertGuide :where(h2, h3, button.plain) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.alertProvider {
+  flex: none;
+  vertical-align: middle;
+}
+.alertGuide {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  padding: 0;
+}
+.alertGuide nav {
+  padding: 22px 12px;
+  border-inline-end: 1px solid var(--line);
+}
+.alertGuide nav h2 {
+  font-size: 15px;
+  margin: 0 10px 16px;
+}
+.alertGuide button.plain {
+  width: 100%;
+  padding: 11px 10px;
+  border-radius: 9px;
+  white-space: nowrap;
+}
+.alertGuide button.plain:hover,
+.alertGuide button.plain[aria-current] {
+  background: var(--soft);
+  color: var(--blue);
+}
+.alertGuide button.plain[aria-current] {
+  font-weight: 600;
+}
+.alertGuide nav svg {
+  width: 20px;
+  height: 20px;
+}
+.alertGuide article {
+  padding: clamp(18px, 3vw, 40px);
+  max-width: 850px;
+  min-width: 0;
+  line-height: 1.65;
+}
+.alertGuide article h2 {
+  margin: 0 0 12px;
+  font-size: 22px;
+}
+.alertGuide article h2 svg {
+  width: 28px;
+  height: 28px;
+}
+.alertGuide h3 {
+  margin: 24px 0 8px;
+  font-size: 16px;
+}
+.alertGuide p {
+  margin: 0 0 14px;
+}
+.alertGuide dl {
+  display: grid;
+  grid-template-columns: 145px 1fr;
+  margin: 14px 0;
+}
+.alertGuide :is(dt, dd) {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  margin: 0;
+}
+.alertGuide dt {
+  font-weight: 600;
+}
+.alertGuide dd {
+  color: var(--muted);
+}
+.alertExample {
+  padding: 12px 16px;
+  margin: 12px 0;
+  background: var(--bg);
+  border-radius: 10px;
+}
+.alertEmail,
+.alertEmail .stack {
+  min-width: 0;
+}
+.alertEmail h3 {
+  margin: 0;
+}
+.alertSetup .alertEmail .ant-form-item {
+  margin-bottom: 0;
+}
+.alertEmail .ant-form-item-extra {
+  color: var(--muted);
+}
+.alertEmail .alertExample strong {
+  display: block;
+  margin: 6px 0 10px;
+}
+.alertExample,
+.alertGuide article {
+  overflow-wrap: anywhere;
+}
+.alertExample .ant-typography {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+.alertExample pre {
+  font-size: 13px;
+  white-space: pre-wrap;
+  margin: 6px 0 0;
+}
+@media (max-width: 940px) {
+  .alertGuide {
+    display: block;
+  }
+  .alertGuide nav {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 10px;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .alertGuide nav h2 {
+    display: none;
+  }
+  .alertGuide button.plain {
+    white-space: normal;
+    text-align: left;
+  }
+}
+@media (max-width: 560px) {
+  .alertGuide nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .alertGuide button.plain {
+    padding: 8px;
+    font-size: 13px;
+    min-height: 44px;
+  }
+  .alertGuide dl {
+    display: block;
+  }
+  .alertGuide dt {
+    padding-bottom: 2px;
+  }
+  .alertGuide dd {
+    border: 0;
+    padding-top: 0;
+  }
+}
+.alertFilters {
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+}
+.alertFilters .ant-select,
+.alertSetup .ant-input-number {
+  width: 100%;
+  min-width: 0;
+}
+.alertSetup {
+  align-items: start;
+  grid-template-columns: minmax(0, 1.6fr) minmax(310px, 1fr);
+}
+.alertQueue {
+  padding: 0;
+}
+.alertItem,
+.alertProject {
+  padding: 16px 18px;
+  grid-template-columns: 110px minmax(0, 2fr) minmax(160px, 1fr) minmax(150px, 1fr);
+  font-variant-numeric: tabular-nums;
+}
+.alertDirectory:not(:has(.alertContacts)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.alertDirectory header,
+.alertChannels,
+.alertChannels span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.alertDirectory header {
+  justify-content: space-between;
+  padding: 16px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.alertDirectory .alertPages {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.alertPages .ant-pagination-total-text {
+  margin-inline-end: auto;
+  color: var(--muted);
+}
+.alertDirectory header .ant-input-affix-wrapper {
+  max-width: 300px;
+}
+.alertChannels span {
+  flex: 1 1 auto;
+  padding: 10px;
+  background: var(--soft);
+  border-radius: 8px;
+  gap: 6px;
+}
+.alertChannels strong {
+  margin-left: auto;
+}
+.alertDirectory .alertProject {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  color: inherit;
+  padding-block: 13px;
+  text-decoration: none;
+}
+.alertProject div small {
+  display: block;
+  margin-top: 3px;
+}
+.alertProject > svg,
+.alertProject small {
+  color: var(--muted);
+}
+.alertProject:hover,
+.alertProject:focus-visible {
+  background: var(--soft);
+}
+.alertProject:hover strong,
+.alertProject .alertBrand {
+  color: var(--blue);
+}
+.alertProject .alertBrand {
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.alertProject .alertBrand svg {
+  width: 15px;
+}
+@media (max-width: 560px) {
+  .alertDirectory .alertProject {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 5px;
+  }
+  .alertProject > svg:first-child {
+    display: none;
+  }
+  .alertProject > svg:last-child {
+    grid-column: 2;
+    grid-row: 1/3;
+  }
+  .alertDirectory header .ant-input-affix-wrapper {
+    max-width: none;
+  }
+}
+.alertItem + .alertItem,
+.alertProject + .alertProject,
+.alertSource {
+  border-top: 1px solid var(--line);
+}
+.alertSeverity {
+  justify-self: start;
+  font-size: 12px;
+  line-height: 22px;
+  font-weight: 650;
+  padding: 1px 9px;
+  color: var(--muted);
+  background: color-mix(in srgb, currentColor 11%, transparent);
+  border-radius: 6px;
+}
+.alertSeverity[data-priority='P1'] {
+  color: var(--red);
+}
+.alertSeverity[data-priority='P2'] {
+  color: light-dark(#954400, #ffc47b);
+}
+.alertSeverity[data-priority='P3'] {
+  color: light-dark(#2355a0, #9dcaff);
+}
+.alertItem .link {
+  font-weight: 600;
+  text-align: left;
+}
+.alertCenter,
+.alertDetail {
+  overflow-wrap: anywhere;
+}
+.alertCenter small,
+.alertDetail small {
+  display: block;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.alertLate {
+  color: var(--red);
+  font-weight: 600;
+}
+.alertSource {
+  padding-top: 12px;
+}
+.alertText {
+  white-space: pre-wrap;
+}
+.alertReference span {
+  color: var(--muted);
+  font-weight: 400;
+}
+.alertDetail {
+  color: var(--ink);
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.alertDetail small {
+  font-size: 13px;
+  margin: 0;
+}
+.alertHeading h2 {
+  font-size: 23px;
+  line-height: 1.25;
+  letter-spacing: -0.025em;
+  margin: 13px 0 6px;
+}
+.alertState,
+.alertState span,
+.alertHeading a,
+.alertResponse > div,
+.alertLogTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.alertState {
+  gap: 16px;
+  font-weight: 600;
+  font-size: 13px;
+}
+.alertHeading a {
+  width: fit-content;
+  color: var(--blue);
+}
+.alertHeading p {
+  margin: 12px 0 0;
+}
+.alertResolved {
+  color: var(--green);
+}
+.alertResponse {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  background: var(--bg);
+  border-radius: 12px;
+  padding: 15px;
+  gap: 14px;
+  margin: 22px 0;
+}
+.alertResponse > div {
+  min-width: 0;
+  gap: 10px;
+}
+.alertResponse .ant-avatar {
+  flex: none;
+}
+.alertResponse > div + div {
+  border-inline-start: 1px solid var(--line);
+  padding-left: 16px;
+}
+.alertResponse .lucide {
+  width: 22px;
+  height: 22px;
+  color: var(--muted);
+}
+.alertResponse strong + span {
+  margin-inline-start: 8px;
+  font-size: 13px;
+}
+.alertFacts {
+  display: grid;
+  grid-template-columns: minmax(112px, 30%) 1fr;
+  gap: 10px 14px;
+  margin: 0;
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--line);
+}
+.alertFacts dt,
+.alertEvents time {
+  color: var(--muted);
+}
+.alertFacts dd {
+  margin: 0;
+}
+.alertLogTitle {
+  justify-content: space-between;
+  margin: 20px 0;
+}
+.alertLogTitle h3 {
+  font-size: 17px;
+  margin: 0;
+}
+.alertComposer {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 22px;
+}
+.alertComposer textarea {
+  grid-column: 1/-1;
+}
+.alertEvents {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.alertEvents li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 90px 28px minmax(0, 1fr);
+  gap: 12px;
+  padding-bottom: 22px;
+}
+.alertEvents li > span {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+}
+.alertEvents li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 115.5px;
+  inset-block: 29px 1px;
+  width: 1px;
+  background: var(--line);
+}
+.alertEvents time {
+  text-align: right;
+  font-size: 13px;
+  padding-top: 4px;
+}
+.alertEvents time small {
+  font-size: 12px;
+}
+.alertEvents li > div {
+  padding-top: 3px;
+}
+.alertEvents .alertText {
+  margin-top: 4px;
+  color: var(--muted);
+}
+@media (max-width: 500px) {
+  .alertResponse,
+  .alertComposer {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .alertResponse > div + div {
+    border: 0;
+    padding: 0;
+  }
+  .alertResponse .lucide {
+    width: 36px;
+  }
+  .alertEvents li {
+    grid-template-columns: 76px 28px minmax(0, 1fr);
+    gap: 8px;
+  }
+  .alertEvents li:not(:last-child)::before {
+    left: 97.5px;
+  }
+  .alertEvents time small {
+    font-size: 11px;
+  }
+}
+@media (max-width: 1040px) {
+  .alertSetup {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .alertFilters {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .alertItem {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  }
+}
+@media (max-width: 560px) {
+  .alertFilters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .alertItem {
+    padding: 14px 12px;
+  }
+  .alertSetup .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

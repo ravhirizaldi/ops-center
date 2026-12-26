@@ -1,0 +1,230 @@
+.login {
+  display: grid;
+  min-height: 100dvh;
+  grid-template-columns: max(420px, 43%) 1fr;
+  background: var(--paper);
+}
+.loginScene {
+  order: 1;
+  background: #471c40 url('/skyline.svg') center 52% / cover no-repeat;
+}
+.signin {
+  display: grid;
+  grid-template-columns: minmax(0, 390px);
+  place-content: center;
+  padding: 24px clamp(32px, 5vw, 80px);
+  background: var(--paper);
+}
+.loginBrand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 750;
+  letter-spacing: 0.025em;
+  margin-bottom: clamp(28px, 6dvh, 60px);
+}
+.signin h1 {
+  color: var(--ink);
+  font-size: 40px;
+  font-weight: 650;
+  line-height: 1.15;
+}
+.signin p {
+  margin: 8px 0 30px;
+  font-size: 15px;
+  color: var(--muted);
+}
+.signin .ant-form-item,
+.signin .ant-alert,
+.loginChallenge {
+  margin-bottom: 22px;
+}
+.signin .ant-form-item-label > label {
+  color: var(--ink);
+  font-weight: 550;
+}
+.signin .ant-input-affix-wrapper,
+.signin .ant-btn-primary {
+  min-height: 50px;
+  border-radius: 10px;
+}
+.signin .ant-input-prefix {
+  color: var(--muted);
+  margin-inline-end: 12px;
+}
+.signin .lucide {
+  width: 19px;
+  height: 19px;
+}
+.signin .ant-input-password-icon {
+  padding: 10px;
+  margin: -10px;
+}
+.loginChallenge {
+  min-height: 65px;
+  line-height: 0;
+}
+.signin .ant-btn-primary {
+  font-weight: 600;
+  gap: 10px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .loginScene {
+    background-image: url('/skyline.svg#train');
+  }
+  .signin .lucide-arrow-right {
+    transition: transform 0.2s ease-out;
+  }
+  .signin .ant-btn-primary:enabled:hover .lucide-arrow-right {
+    transform: translateX(4px);
+  }
+}
+@media (min-height: 521px) and ((max-width: 519px) or (max-aspect-ratio: 4/5)) {
+  .login {
+    height: 100dvh;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 38dvh) auto;
+  }
+  .loginScene {
+    order: 0;
+  }
+  .signin {
+    position: relative;
+    margin-top: -22px;
+    border-radius: 22px 22px 0 0;
+    padding: 24px clamp(10px, 50vw - 150px, 26px) max(24px, env(safe-area-inset-bottom));
+  }
+  .loginBrand {
+    font-size: 16px;
+    margin-bottom: 22px;
+  }
+  .loginBrand img {
+    width: 28px;
+    height: 28px;
+  }
+  .signin h1 {
+    font-size: 34px;
+  }
+  .signin p {
+    margin: 6px 0 22px;
+    font-size: 14px;
+  }
+}
+@media (min-width: 520px) and (max-width: 900px) and (aspect-ratio > 4/5) {
+  .login {
+    grid-template-columns: max(348px, 50%) 1fr;
+  }
+  .signin {
+    padding-inline: 24px;
+  }
+}
+@media (max-height: 700px) {
+  .signin {
+    padding-block: 16px;
+  }
+  .loginBrand {
+    margin-bottom: 14px;
+  }
+  .signin h1 {
+    font-size: 30px;
+    margin-bottom: 18px;
+  }
+  .signin p {
+    display: none;
+  }
+  .signin .ant-form-item,
+  .signin .ant-alert,
+  .loginChallenge {
+    margin-bottom: 16px;
+  }
+  .signin .ant-input-affix-wrapper,
+  .signin .ant-btn-primary {
+    min-height: 46px;
+  }
+}
+@media (max-height: 520px) {
+  .login {
+    grid-template-columns: max(340px, 48%) 1fr;
+  }
+  .signin {
+    padding: 8px clamp(10px, 50vw - 150px, 20px);
+  }
+  .loginBrand {
+    display: none;
+  }
+  .signin h1 {
+    font-size: 24px;
+    margin-bottom: 10px;
+  }
+  .signin .ant-form-item,
+  .signin .ant-alert,
+  .loginChallenge {
+    margin-bottom: 10px;
+  }
+  .signin .ant-form-item .ant-form-item-label {
+    padding-bottom: 3px;
+  }
+}
+@media (max-height: 520px) and (max-width: 519px) {
+  .login {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .loginScene {
+    display: none;
+  }
+}
+.signin .ant-form-item-with-help {
+  margin-bottom: 6px;
+}
+.signin .ant-form-item-explain-error {
+  font-size: 12px;
+}
+@media (max-height: 350px) {
+  .signin h1 {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}
+.pushGate {
+  min-height: 100dvh;
+  display: grid;
+  place-content: center;
+  padding: 20px;
+  background: var(--bg);
+}
+.pushGate section {
+  max-width: 400px;
+  padding: 26px 22px 16px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  overflow-wrap: anywhere;
+}
+.pushGate section > .lucide {
+  width: 56px;
+  height: 56px;
+  padding: 14px;
+  border-radius: 18px;
+  color: var(--blue);
+  background: var(--soft);
+}
+.pushGate h1 {
+  margin: 18px 0 10px;
+  font-size: 24px;
+  line-height: 1.2;
+}
+.pushGate p {
+  font-size: 15px;
+  color: var(--muted);
+}
+.pushGate p[role] {
+  color: var(--ink);
+  font-weight: 500;
+}
+.pushGate .ant-btn {
+  margin-top: 8px;
+  min-height: 48px;
+  border-radius: 24px;
+}

@@ -1,0 +1,491 @@
+.adminPage {
+  --plot-blue: #962756;
+  --plot-teal: #13a38b;
+  --plot-red: #e6535b;
+  --plot-gold: #e6a23a;
+  --plot-slate: #8293ad;
+  gap: 12px;
+}
+.dark .adminPage {
+  --plot-blue: #ec8fba;
+  --plot-teal: #34ccae;
+  --plot-red: #ff8285;
+}
+.adminPage .plotBlue {
+  background: var(--plot-blue);
+}
+.adminPage .plotTeal {
+  background: var(--plot-teal);
+}
+.adminPage .plotRed {
+  background: var(--plot-red);
+}
+.adminPage .plotGold {
+  background: var(--plot-gold);
+}
+.adminPage .plotSlate {
+  background: var(--plot-slate);
+}
+.adminPage > .toolbar a,
+.systemGrid .row a,
+.systemRuntime span,
+.systemRefresh,
+.chartKey span,
+.accountKey div,
+.fileKey,
+.systemPolicy > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.adminPage > .toolbar a,
+.systemGrid .row a {
+  font-weight: 500;
+  font-size: 13px;
+  gap: 5px;
+}
+.systemGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  font-size: 13px;
+  color: var(--ink);
+}
+.systemGrid .surface {
+  min-width: 0;
+  padding: 16px 18px;
+}
+.systemGrid h2 {
+  font-size: 15px;
+}
+.systemGrid .loadingRows,
+.systemGrid .retry,
+.systemIdentity {
+  grid-column: 1 / -1;
+}
+.systemGrid .systemIdentity {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-block: 12px;
+  overflow-wrap: anywhere;
+}
+.systemIdentity img {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+}
+.systemIdentity .grow {
+  min-width: 0;
+}
+.systemRuntime {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  padding-inline: 12px;
+  color: var(--muted);
+}
+.systemRuntime .lucide,
+.systemPolicy .lucide {
+  color: var(--blue);
+  width: 16px;
+  height: 16px;
+}
+.systemRefresh {
+  border-left: 1px solid var(--line);
+  padding-left: 18px;
+  gap: 14px;
+  text-align: right;
+}
+.activityChart {
+  grid-column: span 2;
+}
+.chartKey {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  color: var(--muted);
+  font-size: 12px;
+  margin: 10px 0 18px;
+}
+.chartKey strong {
+  font-size: 18px;
+  color: var(--ink);
+  margin-right: auto;
+  letter-spacing: -0.025em;
+}
+.chartKey i,
+.accountKey i,
+.fileKey i {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+.auditPlot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  height: 145px;
+  margin: 0 5px 24px 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+.plotTicks {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: right;
+  line-height: 0;
+}
+.plotDays {
+  display: flex;
+  min-width: 0;
+  background: linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 100% 25%;
+  border-bottom: 1px solid var(--line);
+}
+.plotDays a {
+  position: relative;
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  align-items: flex-end;
+  color: inherit;
+}
+.plotDays a:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--plot-blue) 9%, transparent);
+  color: var(--blue);
+}
+.plotDays span {
+  position: absolute;
+  top: calc(100% + 6px);
+  white-space: nowrap;
+}
+.plotDays a:first-child span {
+  left: 0;
+}
+.plotDays a:last-child span {
+  right: 0;
+}
+.plotBar {
+  display: flex;
+  flex-direction: column;
+  width: min(68%, 36px);
+  overflow: hidden;
+  border-radius: 4px 4px 0 0;
+}
+.accountChart {
+  display: flex;
+  flex-direction: column;
+}
+.accountSplit {
+  display: grid;
+  grid-template-columns: minmax(88px, 42%) 1fr;
+  flex: 1;
+  align-items: center;
+  gap: 16px;
+  margin: 16px 0;
+}
+.accountRing {
+  display: grid;
+  place-content: center;
+  position: relative;
+  isolation: isolate;
+  border-radius: 50%;
+  aspect-ratio: 1;
+  width: min(100%, 128px);
+  margin: auto;
+  text-align: center;
+}
+.accountRing::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 12%;
+  background: var(--paper);
+  border-radius: 50%;
+}
+.accountRing strong,
+.storageTotal strong {
+  color: var(--ink);
+  font-size: 24px;
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+}
+.accountKey div {
+  min-height: 30px;
+}
+.accountKey i:not([class]) {
+  background: var(--line);
+}
+.systemGrid b {
+  font-weight: 600;
+  margin-left: auto;
+  color: var(--ink);
+}
+.sessionTotals {
+  display: flex;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.sessionTotals > div {
+  flex: 1;
+}
+.sessionTotals > div + div {
+  border-left: 1px solid var(--line);
+  padding-left: 14px;
+}
+.sessionTotals b {
+  display: block;
+  font-size: 19px;
+  line-height: 1.2;
+}
+.storageTotal {
+  color: var(--muted);
+  margin-top: 14px;
+}
+.storageTotal strong {
+  margin-right: 5px;
+}
+.storageTrack {
+  display: flex;
+  height: 12px;
+  border-radius: 4px;
+  background: var(--line);
+  overflow: hidden;
+  margin: 10px 0 12px;
+}
+.fileKey {
+  min-height: 27px;
+}
+.recordChart,
+.systemPolicy {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.recordChart h2,
+.systemPolicy h2 {
+  margin-bottom: 10px;
+}
+.recordChart a {
+  display: grid;
+  grid-template-columns: 76px 1fr minmax(32px, auto);
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  color: var(--ink);
+}
+.recordChart a:hover {
+  color: var(--blue);
+  text-decoration: underline;
+}
+.recordChart span,
+.recordChart i {
+  display: block;
+  background: var(--bg);
+  border-radius: 3px;
+  height: 8px;
+}
+.recordChart i {
+  background: var(--plot-blue);
+}
+.systemPolicy > div {
+  min-height: 28px;
+}
+.systemPolicy .policyWeek {
+  gap: 4px;
+  margin: 5px 0 9px;
+}
+.policyWeek span {
+  flex: 1;
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 11px;
+  text-align: center;
+  line-height: 26px;
+}
+.policyWeek .working {
+  color: var(--blue);
+  background: var(--soft);
+  font-weight: 600;
+}
+.systemPolicy small {
+  margin-top: 6px;
+}
+.auditPage .toolbar {
+  flex-wrap: wrap;
+}
+.auditPage .toolbar .ant-input-affix-wrapper {
+  flex: 1 1 210px;
+  max-width: 380px;
+}
+.auditPage .toolbar .ant-select {
+  width: 170px;
+}
+.auditPage .surface:has(.auditList) {
+  padding: 0;
+  overflow: clip;
+}
+.auditList > div {
+  display: grid;
+  grid-template-columns: 155px 1fr 1.15fr 1.5fr 78px;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 16px;
+  min-height: 42px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.auditList > div + div {
+  border-top: 1px solid var(--line);
+}
+.auditList time,
+.auditList .auditLabels {
+  color: var(--muted);
+  font-size: 12px;
+}
+.auditList .auditLabels {
+  background: var(--bg);
+  font-weight: 600;
+  min-height: 34px;
+}
+.auditList > div:not(.auditLabels):hover {
+  background: var(--soft);
+}
+.auditList [role='row'] > :last-child {
+  text-align: right;
+}
+.auditList .ant-btn {
+  padding-inline: 0;
+}
+@media (max-width: 1130px) {
+  .systemGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .systemGrid .systemIdentity {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .systemRuntime {
+    order: 1;
+    width: 100%;
+    padding: 8px 0 0;
+    border-top: 1px solid var(--line);
+  }
+}
+@media (max-width: 699px) {
+  .adminPage > .toolbar h1 {
+    flex: 1;
+  }
+  .adminPage > .toolbar .ant-segmented {
+    width: 100%;
+    order: 1;
+  }
+  .adminPage > .toolbar .ant-segmented-item {
+    flex: 1;
+  }
+  .systemGrid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .systemGrid .surface {
+    padding: 14px;
+  }
+  .systemGrid .systemIdentity {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+  }
+  .systemIdentity img {
+    width: 32px;
+    height: 32px;
+  }
+  .systemRuntime {
+    grid-column: 1 / -1;
+  }
+  .activityChart {
+    grid-column: auto;
+  }
+  .systemRefresh {
+    padding: 0;
+    border: 0;
+    margin-left: auto;
+  }
+  .systemRefresh > div,
+  .systemRuntime {
+    font-size: 12px;
+  }
+  .systemRuntime {
+    gap: 5px 12px;
+  }
+  .chartKey {
+    gap: 3px 10px;
+  }
+  .chartKey strong {
+    width: 100%;
+  }
+  .chartKey span {
+    gap: 5px;
+  }
+  .plotDays a:nth-child(even):not(:last-child) span {
+    display: none;
+  }
+  .auditPage .toolbar > * {
+    flex: 1 1 130px;
+    min-width: 0;
+  }
+  .auditPage .toolbar .ant-input-affix-wrapper {
+    flex-basis: 100%;
+    max-width: none;
+  }
+  .auditList .auditLabels {
+    display: none;
+  }
+  .auditList > div {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 10px;
+    padding: 12px;
+  }
+  .auditList time {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .auditList span {
+    grid-column: 1 / -1;
+  }
+  .auditList div[role='cell'] {
+    grid-column: 2;
+    grid-row: 2 / 4;
+  }
+  .auditList div[role='cell']:empty {
+    display: none;
+  }
+  .auditList span:has(~ div .ant-btn) {
+    grid-column: 1;
+  }
+}
+@media (max-width: 440px) {
+  .adminPage > .toolbar .ant-segmented-item-label {
+    padding-inline: 4px;
+    font-size: 13px;
+  }
+  .adminPage > .toolbar .ant-segmented-item-icon + span {
+    margin-inline-start: 0;
+  }
+  .systemGrid .systemIdentity {
+    grid-template-columns: 32px minmax(0, 1fr);
+  }
+  .systemRefresh {
+    grid-column: 1 / -1;
+    width: 100%;
+    justify-content: space-between;
+    text-align: left;
+  }
+  .systemRefresh small {
+    display: inline;
+    margin-left: 10px;
+  }
+}
