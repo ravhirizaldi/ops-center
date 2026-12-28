@@ -125,13 +125,14 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "unlock" -> {
-                    BiometricPrompt.Builder(this).setTitle("Unlock OPS CENTER")
+                    BiometricPrompt.Builder(this).setTitle("Unlock Orbitail")
                         .setAllowedAuthenticators(Authenticators.BIOMETRIC_STRONG or Authenticators.DEVICE_CREDENTIAL)
                         .build().authenticate(CancellationSignal(),mainExecutor,object:BiometricPrompt.AuthenticationCallback(){
                             override fun onAuthenticationSucceeded(auth:BiometricPrompt.AuthenticationResult) = result.success(true)
                             override fun onAuthenticationError(code:Int, message:CharSequence) = result.success(false)
                         })
                 }
+                "appVersion" -> result.success("${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
                 "health" -> result.success(Pager.health(this))
                 "reviewedVendor" -> {
                     val vendor = Pager.health(this)["vendor"]
@@ -253,7 +254,7 @@ class MainActivity : FlutterActivity() {
                             is Denied -> "blocked" to "Use the signed app on a secure, locked stock device."
                             is Expired -> "expired" to "Session expired. Sign in again."
                             is Rejected -> "server" to e.message
-                            is java.io.IOException -> "offline" to "Could not reach OPS CENTER. Check your connection."
+                            is java.io.IOException -> "offline" to "Could not reach Orbitail. Check your connection."
                             else -> "device" to "Secure device verification unavailable. Check Android security updates."
                         }
                         if(e is Denied || e is Expired) stopService(Intent(this,Pager::class.java))

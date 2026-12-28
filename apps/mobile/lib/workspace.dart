@@ -12,7 +12,7 @@ class _WorkspaceState extends State<Workspace> {
   String taskFilter = 'Open';
   bool teamTasks = false,
       searchingTasks = false,
-      teamDuty = false,
+      teamDuty = true,
       teamCalendar = false,
       hourly = false;
   String? calendarProject, pendingAction;
@@ -41,6 +41,7 @@ class _WorkspaceState extends State<Workspace> {
   String query = '', date = '';
   String? error, openId;
   RowData me = {}, settings = {}, report = {}, device = {};
+  Future<Uint8List?>? workspaceLogo;
   List<RowData> activities = [],
       alerts = [],
       tasks = [],
@@ -149,7 +150,19 @@ class _WorkspaceState extends State<Workspace> {
       if (!onlyAlerts || !ready) {
         final session = await api('me');
         me = session['me'];
-        settings = session['settings'];
+        final RowData nextSettings = session['settings'];
+        final String? logo = nextSettings['logo'];
+        if (settings['logo'] != logo || workspaceLogo == null) {
+          workspaceLogo = logo == null || logo.isEmpty
+              ? null
+              : native
+                    .invokeMethod<Uint8List>('image', {'id': logo})
+                    .catchError((Object _) {
+                      if (settings['logo'] == logo) workspaceLogo = null;
+                      return null;
+                    });
+        }
+        settings = nextSettings;
         tz.setLocalLocation(tz.getLocation(settings['timezone']));
         final results = await Future.wait(
           [
@@ -316,12 +329,12 @@ class _WorkspaceState extends State<Workspace> {
                   child: InkWell(
                     onTap: () => Navigator.pop(c, label.toLowerCase()),
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 12, 8, 18),
+                      padding: const EdgeInsets.fromLTRB(8, 16, 8, 16),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           _art(art, height: 84),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 8),
                           Text(label, style: _display(22)),
                         ],
                       ),
@@ -459,7 +472,7 @@ class _WorkspaceState extends State<Workspace> {
   }
 
   Widget heading(String text) => Padding(
-    padding: const EdgeInsets.fromLTRB(2, 14, 2, 10),
+    padding: const EdgeInsets.fromLTRB(2, 16, 2, 8),
     child: Text(text, style: _display(24)),
   );
   ColorScheme get colors => Theme.of(context).colorScheme;
@@ -467,7 +480,7 @@ class _WorkspaceState extends State<Workspace> {
     padding: const EdgeInsets.symmetric(vertical: 16),
     child: Column(
       children: [
-        if (tab == 4) _art('day-off', width: 140),
+        if (tab == 4) _art('orbi-rest', width: 140),
         const SizedBox(height: 8),
         Text(
           text,
@@ -479,7 +492,7 @@ class _WorkspaceState extends State<Workspace> {
           ),
         ),
         if (tab == 0 && !events || tab == 4) ...[
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           Text(
             tab == 4 ? 'Tap + to plan an event.' : 'Tap + to log an activity.',
             style: TextStyle(color: colors.onSurfaceVariant),
@@ -499,14 +512,14 @@ class _WorkspaceState extends State<Workspace> {
       Row(
         children: [
           Container(
-            padding: const EdgeInsets.all(10),
+            padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
               color: colors.primary.withValues(alpha: .09),
               borderRadius: BorderRadius.circular(14),
             ),
             child: PhosphorIcon(icon, size: 21, color: colors.primary),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 8),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -557,7 +570,7 @@ class _WorkspaceState extends State<Workspace> {
                   child: Transform.rotate(
                     angle: -.035,
                     child: Container(
-                      margin: const EdgeInsets.only(bottom: 9),
+                      margin: const EdgeInsets.only(bottom: 8),
                       height: 9,
                       width: 90,
                       decoration: BoxDecoration(
@@ -591,7 +604,7 @@ class _WorkspaceState extends State<Workspace> {
                               : colors.onSurfaceVariant,
                           disabledForegroundColor: colors.onSurfaceVariant,
                           padding: const EdgeInsets.symmetric(
-                            vertical: 15,
+                            vertical: 16,
                             horizontal: 4,
                           ),
                           textStyle: _display(18).copyWith(
@@ -629,7 +642,7 @@ class _WorkspaceState extends State<Workspace> {
           if (!journal) ...[
             Container(
               width: 54,
-              padding: const EdgeInsets.symmetric(vertical: 10),
+              padding: const EdgeInsets.symmetric(vertical: 8),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(17),
                 color: _pageColor(context, _sky),
@@ -657,7 +670,7 @@ class _WorkspaceState extends State<Workspace> {
                 ],
               ),
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: 16),
           ],
           Expanded(
             child: Column(
@@ -708,7 +721,7 @@ class _WorkspaceState extends State<Workspace> {
             SizedBox(
               width: MediaQuery.textScalerOf(context).scale(52).clamp(52, 88),
               child: Padding(
-                padding: const EdgeInsets.only(top: 15),
+                padding: const EdgeInsets.only(top: 16),
                 child: timed
                     ? Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -765,7 +778,7 @@ class _WorkspaceState extends State<Workspace> {
                     ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(26, 14, 0, 18),
+                    padding: const EdgeInsets.fromLTRB(24, 16, 0, 16),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -787,7 +800,7 @@ class _WorkspaceState extends State<Workspace> {
                           ),
                         ),
                         if ((row['performed'] ?? '').isNotEmpty) ...[
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 8),
                           Text(
                             row['performed'],
                             maxLines: 2,
@@ -843,7 +856,7 @@ class _WorkspaceState extends State<Workspace> {
               children: [
                 Wrap(
                   spacing: 8,
-                  runSpacing: 6,
+                  runSpacing: 8,
                   children: [
                     if ((r['status'] ?? '').isNotEmpty) StatusTag(r['status']),
                     if (event) StatusTag(r['type']),
@@ -851,12 +864,12 @@ class _WorkspaceState extends State<Workspace> {
                       StatusTag(r['category']),
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
                 detailLine(
                   PhosphorIconsDuotone.folderOpen,
                   project(r['project']),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 if (event)
                   detailLine(
                     PhosphorIconsDuotone.clock,
@@ -868,21 +881,21 @@ class _WorkspaceState extends State<Workspace> {
                     '${DateFormat('EEE, d MMM y').format(DateTime.parse(r['date'] ?? date))}${(r['startTime'] ?? '').isEmpty ? '' : ' · ${r['startTime']} – ${r['endTime']}'}',
                   ),
                 if (event && r['organizer'] != null) ...[
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 8),
                   detailLine(
                     PhosphorIconsDuotone.userCircle,
                     'Organizer · ${name(r['organizer'])}',
                   ),
                 ],
                 if (event && (r['participants'] as List).isNotEmpty) ...[
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 8),
                   detailLine(
                     PhosphorIconsDuotone.users,
                     (r['participants'] as List).map(name).join(', '),
                   ),
                 ],
                 if (!event) ...[
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 8),
                   detailLine(
                     PhosphorIconsDuotone.briefcase,
                     [
@@ -894,7 +907,7 @@ class _WorkspaceState extends State<Workspace> {
                   ),
                 ],
                 if ((r['location'] ?? '').isNotEmpty) ...[
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 8),
                   detailLine(PhosphorIconsDuotone.mapPin, r['location']),
                 ],
               ],
@@ -911,12 +924,12 @@ class _WorkspaceState extends State<Workspace> {
           }.entries)
             if ((r[field] ?? '').toString().isNotEmpty)
               Padding(
-                padding: const EdgeInsets.only(top: 18),
+                padding: const EdgeInsets.only(top: 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(label, style: _display(19)),
-                    const SizedBox(height: 5),
+                    const SizedBox(height: 4),
                     SelectableText(
                       r[field].toString(),
                       style: const TextStyle(fontSize: 16, height: 1.5),
@@ -966,7 +979,7 @@ class _WorkspaceState extends State<Workspace> {
           if (event &&
               attends(r) &&
               dateKey(local(r['start'])).compareTo(dateKey(now())) <= 0) ...[
-            const SizedBox(height: 20),
+            const SizedBox(height: 24),
             FilledButton.icon(
               icon: const PhosphorIcon(PhosphorIconsDuotone.notePencil),
               onPressed: () {
@@ -1116,7 +1129,7 @@ class _WorkspaceState extends State<Workspace> {
               backgroundColor: colors.outlineVariant,
               color: _recoveryColor(colors),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             Text(
               'Due today · $done of ${due.length} done',
               style: TextStyle(color: colors.onSurfaceVariant, fontSize: 13),
@@ -1331,7 +1344,7 @@ class _WorkspaceState extends State<Workspace> {
                   const Text('Muted'),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             Text(r['source'], style: _display(23)),
             if (r['title'] != r['source'])
               Text(
@@ -1409,7 +1422,7 @@ class _WorkspaceState extends State<Workspace> {
   }) => Row(
     children: [
       PhosphorIcon(icon, size: 16, color: color ?? colors.onSurfaceVariant),
-      const SizedBox(width: 7),
+      const SizedBox(width: 8),
       Expanded(
         child: Text(
           label,
@@ -1452,21 +1465,21 @@ class _WorkspaceState extends State<Workspace> {
                   : colors.primary,
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 8),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(t['title'], style: _display(20)),
-                const SizedBox(height: 5),
+                const SizedBox(height: 4),
                 Text(
                   '${project(t['project'])}${(tab == 2 && teamTasks) || (tab == 4 && teamCalendar) ? ' · ${name(t['assignee'])}' : ''}',
                   style: TextStyle(color: colors.onSurfaceVariant),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 Wrap(
-                  spacing: 12,
-                  runSpacing: 6,
+                  spacing: 8,
+                  runSpacing: 8,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
@@ -1503,10 +1516,10 @@ class _WorkspaceState extends State<Workspace> {
                   ],
                 ),
                 if (checklist.isNotEmpty) ...[
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
                   for (final item in checklist.take(3))
                     Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 3),
+                      padding: const EdgeInsets.symmetric(vertical: 4),
                       child: Row(
                         children: [
                           PhosphorIcon(
@@ -1544,7 +1557,7 @@ class _WorkspaceState extends State<Workspace> {
                   const SizedBox(height: 8),
                   const Divider(height: 1),
                   Wrap(
-                    spacing: 12,
+                    spacing: 8,
                     children: [
                       TextButton.icon(
                         style: TextButton.styleFrom(padding: EdgeInsets.zero),
@@ -1598,8 +1611,8 @@ class _WorkspaceState extends State<Workspace> {
     });
     return [
       _Scene(
-        _lilac,
-        'desk',
+        _butter,
+        'orbi-survey',
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1607,12 +1620,12 @@ class _WorkspaceState extends State<Workspace> {
               '${active.length} open ${active.length == 1 ? 'task' : 'tasks'}',
               style: _display(34),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             Text(
               '$lateCount overdue · $todayCount today',
               style: const TextStyle(fontWeight: FontWeight.w500),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             FilledButton.icon(
               onPressed: editTask,
               style: FilledButton.styleFrom(
@@ -1635,7 +1648,7 @@ class _WorkspaceState extends State<Workspace> {
               (v) => setState(() => teamTasks = v),
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 8),
           IconButton(
             tooltip: searchingTasks ? 'Close task search' : 'Search tasks',
             onPressed: () => setState(() {
@@ -1666,7 +1679,7 @@ class _WorkspaceState extends State<Workspace> {
               setState(() => query = value.trim().toLowerCase()),
         ),
       Container(
-        margin: const EdgeInsets.only(bottom: 14, top: 4),
+        margin: const EdgeInsets.only(bottom: 16, top: 4),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(16),
           color: colors.onSurface.withValues(alpha: .055),
@@ -1735,8 +1748,8 @@ class _WorkspaceState extends State<Workspace> {
           ),
           Text(s['category'], style: TextStyle(color: colors.onSurfaceVariant)),
           Container(
-            margin: const EdgeInsets.symmetric(vertical: 14),
-            padding: const EdgeInsets.all(12),
+            margin: const EdgeInsets.symmetric(vertical: 16),
+            padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               color: _pageColor(context, _mint),
               borderRadius: BorderRadius.circular(14),
@@ -1746,7 +1759,7 @@ class _WorkspaceState extends State<Workspace> {
                 for (final key in ['start', 'end']) ...[
                   if (key == 'end')
                     const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 12),
+                      padding: EdgeInsets.symmetric(horizontal: 16),
                       child: PhosphorIcon(
                         PhosphorIconsBold.arrowRight,
                         size: 20,
@@ -1775,14 +1788,14 @@ class _WorkspaceState extends State<Workspace> {
             PhosphorIconsDuotone.userCircle,
             'Primary: ${name(s['member'])}',
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           detailLine(
             PhosphorIconsDuotone.shieldCheck,
             'Backup: ${name(s['backup'])}',
           ),
           if ((s['notes'] ?? '').isNotEmpty)
             Padding(
-              padding: const EdgeInsets.only(top: 12),
+              padding: const EdgeInsets.only(top: 16),
               child: Text(s['notes']),
             ),
           if (admin || s['creator'] == me['id'] || s['member'] == me['id'])
@@ -1852,36 +1865,376 @@ class _WorkspaceState extends State<Workspace> {
   List<Widget> teamStatus() {
     final at = now();
     final active = roster.where((r) => covers(r, at)).toList();
-    final away = availability.where((r) => covers(r, at)).toList();
-    final meetings = schedule.where((r) => covers(r, at)).toList();
-    String status(String id) {
-      final entries = [
+    final plans = dutyByMember(at, availability, schedule);
+    final time = DateFormat.Hm().format(at);
+    final hours = settings['hours'];
+    final working =
+        settings['workingDays']?.contains(at.weekday % 7) == true &&
+        hours != null &&
+        time.compareTo(hours['start']) >= 0 &&
+        time.compareTo(hours['end']) < 0;
+    final members = users.where((u) => u['active'] == true).toList();
+    bool onsite(RowData r) =>
+        r['type'] == 'Onsite Visit' || r['status'] == 'Onsite';
+    bool current(RowData r) => r['status'] != 'Completed' && covers(r, at);
+    int priority(RowData u) {
+      final rows = plans[u['id']] ?? const <RowData>[];
+      if (rows.any((r) => onsite(r) && current(r))) return 0;
+      if (rows.any(onsite)) return 1;
+      return rows.any(current) ? 2 : 3;
+    }
+
+    members.sort((a, b) {
+      final order = priority(a).compareTo(priority(b));
+      return order == 0 ? a['name'].compareTo(b['name']) : order;
+    });
+    final visits = [
+      ...availability,
+      ...schedule,
+    ].where((r) => onsite(r) && onDay(r, at)).toList()..sort(by('start'));
+
+    Widget sectionTitle(String title) => Padding(
+      padding: const EdgeInsets.only(top: 16, bottom: 8),
+      child: Text(title, style: _display(24)),
+    );
+
+    Widget crew(RowData r) {
+      final ids = r['member'] == null ? attendees(r) : <String>{r['member']};
+      const palette = [_lilac, _mint, _butter, _sky, Color(0xffffc9dc)];
+      Widget person(String id) {
+        final label = name(id);
+        final initials = label
+            .trim()
+            .split(RegExp(r'\s+'))
+            .take(2)
+            .map((s) => s.characters.take(1))
+            .join()
+            .toUpperCase();
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ExcludeSemantics(
+              child: CircleAvatar(
+                radius: 12,
+                backgroundColor: palette[id.hashCode % palette.length],
+                foregroundColor: _ink,
+                child: Text(initials, style: _display(11)),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                label,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13,
+                ),
+              ),
+            ),
+          ],
+        );
+      }
+
+      return Wrap(
+        spacing: 16,
+        runSpacing: 8,
+        children: ids.map(person).toList(),
+      );
+    }
+
+    Widget stop(RowData r, {bool expanded = false}) {
+      final p = projects.where((p) => p['id'] == r['project']).firstOrNull;
+      final fields = <String>{
+        r['location'] ?? '',
+        r['client'] ?? '',
+        p?['client'] ?? '',
+        p?['name'] ?? '',
+        r['title'] ?? '',
+        r['type'] ?? r['status'],
+      }..remove('');
+      final title = fields.first;
+      final secondary = fields
+          .skip(1)
+          .where((s) => !onsite(r) || s != (r['type'] ?? r['status']))
+          .join(' · ');
+      final start = local(r['start']), end = local(r['end']);
+      final live = current(r);
+      final phase = live
+          ? 'Now'
+          : r['status'] == 'Completed'
+          ? 'Completed'
+          : start.isAfter(at)
+          ? 'Later'
+          : 'Past';
+      final accent = live ? _recoveryColor(colors) : colors.primary;
+      final span = r['allDay'] == true
+          ? 'All day'
+          : '${DateUtils.isSameDay(start, at) ? clock(r['start']) : stamp(r['start'])} – ${DateUtils.isSameDay(end, at) ? clock(r['end']) : stamp(r['end'])}';
+      final notes = <String>{r['description'] ?? '', r['notes'] ?? ''}
+        ..remove('');
+      return LayoutBuilder(
+        builder: (c, bounds) {
+          final side =
+              bounds.maxWidth >= 322 &&
+              MediaQuery.textScalerOf(c).scale(14) <= 15 &&
+              DateUtils.isSameDay(start, at) &&
+              DateUtils.isSameDay(end, at);
+          final timeBlock = Wrap(
+            direction: side ? Axis.vertical : Axis.horizontal,
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: side
+                ? WrapCrossAlignment.start
+                : WrapCrossAlignment.center,
+            children: [
+              Text(
+                span,
+                style: times.copyWith(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: colors.primary,
+                ),
+              ),
+              Text(
+                phase,
+                style: TextStyle(
+                  color: accent,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          );
+          final body = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (!side) ...[timeBlock, const SizedBox(height: 4)],
+              Text(title, style: _display(expanded ? 21 : 18)),
+              if (secondary.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  secondary,
+                  maxLines: expanded ? null : 2,
+                  overflow: expanded ? null : TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: colors.onSurfaceVariant,
+                    fontSize: 13,
+                    height: 1.4,
+                  ),
+                ),
+              ],
+              if (onsite(r)) ...[const SizedBox(height: 8), crew(r)],
+              if (expanded) ...[
+                for (final note in notes)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(note),
+                  ),
+                if (r['type'] != null)
+                  TextButton.icon(
+                    onPressed: () {
+                      Navigator.pop(c);
+                      details(r, event: true);
+                    },
+                    icon: const PhosphorIcon(
+                      PhosphorIconsDuotone.calendarDots,
+                      size: 18,
+                    ),
+                    label: const Text('Open event'),
+                  ),
+              ],
+            ],
+          );
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (side) SizedBox(width: 120, child: timeBlock),
+                Expanded(child: body),
+                if (!expanded)
+                  const Padding(
+                    padding: EdgeInsets.only(left: 8),
+                    child: PhosphorIcon(PhosphorIconsBold.caretRight, size: 16),
+                  ),
+              ],
+            ),
+          );
+        },
+      );
+    }
+
+    void agendaSheet(String title, List<RowData> rows, List<String> shiftsNow) {
+      workSheet<void>(
+        context,
+        title,
+        PhosphorIconsDuotone.mapPin,
+        (c) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: _pageColor(c, _lilac),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            DateFormat('EEEE, d MMM').format(at),
+                            style: _display(19),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${rows.length} ${rows.length == 1 ? 'entry' : 'entries'} · ${settings['timezone']}',
+                          ),
+                          for (final shift in shiftsNow) Text(shift),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Image.asset(
+                        'assets/orbi-field-map.webp',
+                        width: 72,
+                        height: 72,
+                        excludeFromSemantics: true,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            for (final (i, r) in rows.indexed) ...[
+              if (i > 0) const Divider(height: 1),
+              stop(r, expanded: true),
+            ],
+          ],
+        ),
+      );
+    }
+
+    Widget member(RowData u) {
+      final id = u['id'];
+      final rows = plans[id] ?? const <RowData>[];
+      final statuses = <String>{
+        for (final r in rows.where(current))
+          onsite(r) ? 'Onsite' : r['type'] ?? r['status'],
+      };
+      final shiftsNow = [
         for (final s in active)
           if (s['member'] == id || s['backup'] == id)
             '${s['member'] == id ? 'Standby' : 'Backup'} until ${clock(s['end'])}',
-        for (final r in away)
-          if (r['member'] == id) '${r['status']} until ${clock(r['end'])}',
-        for (final e in meetings)
-          if (attendees(e).contains(id))
-            '${e['type']} until ${clock(e['end'])}',
       ];
-      return entries.isEmpty ? 'No scheduled commitments' : entries.join(' · ');
+      final status = statuses.isNotEmpty
+          ? statuses.join(' · ')
+          : hours == null || settings['workingDays'] == null
+          ? 'No scheduled commitments'
+          : working
+          ? 'Free · No location set'
+          : 'Outside work hours';
+      final tint = statuses.contains('Onsite')
+          ? _butter
+          : statuses.contains('Office')
+          ? _mint
+          : _lilac;
+      return ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+        minVerticalPadding: 8,
+        horizontalTitleGap: 16,
+        leading: CircleAvatar(
+          radius: 16,
+          backgroundColor: _pageColor(context, tint),
+          foregroundColor: colors.onSurface,
+          child: Text((u['name'] as String).characters.first.toUpperCase()),
+        ),
+        title: Text(u['name'], style: _display(17)),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            StatusTag(
+              status,
+              color: statuses.isEmpty
+                  ? colors.onSurfaceVariant
+                  : colors.primary,
+            ),
+            for (final line in shiftsNow)
+              Text(
+                line,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant),
+              ),
+          ],
+        ),
+        trailing: rows.isEmpty
+            ? null
+            : const PhosphorIcon(PhosphorIconsBold.caretRight, size: 15),
+        onTap: rows.isEmpty
+            ? null
+            : () => agendaSheet(u['name'], rows, shiftsNow),
+      );
     }
 
     return [
-      heading('Team now · ${DateFormat.Hm().format(at)}'),
-      for (final u in users.where((u) => u['active'] == true))
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: CircleAvatar(
-            backgroundColor: colors.surface,
-            foregroundColor: colors.primary,
-            child: Text((u['name'] as String).characters.first.toUpperCase()),
-          ),
-          title: Text(u['name']),
-          subtitle: Text(status(u['id'])),
+      if (visits.isNotEmpty) ...[
+        sectionTitle(
+          '${DateFormat('EEEE').format(at)} · ${visits.length} ${visits.length == 1 ? 'visit' : 'visits'}',
         ),
-      heading('Standby roster'),
+        Material(
+          color: colors.surface,
+          borderRadius: BorderRadius.circular(16),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              for (final (i, r) in visits.indexed) ...[
+                if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16),
+                InkWell(
+                  onTap: () => agendaSheet('Onsite visit', [r], []),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: stop(r),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+      Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          sectionTitle('Team · $time'),
+          Text(
+            '${members.where((u) => priority(u) == 0).length} onsite · ${members.length} total',
+            style: TextStyle(color: colors.onSurfaceVariant),
+          ),
+        ],
+      ),
+      if (members.isEmpty)
+        empty('No active team members')
+      else
+        Material(
+          color: colors.surface,
+          borderRadius: BorderRadius.circular(16),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              for (final (i, u) in members.indexed) ...[
+                if (i > 0) const Divider(height: 1, indent: 64),
+                member(u),
+              ],
+            ],
+          ),
+        ),
+      sectionTitle('Standby roster'),
       ...roster.where((s) => local(s['end']).isAfter(at)).map(shiftTile),
     ];
   }
@@ -1919,7 +2272,7 @@ class _WorkspaceState extends State<Workspace> {
                   (week) => setState(() => month = !week),
                 ),
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 16),
               TextButton.icon(
                 icon: const PhosphorIcon(
                   PhosphorIconsDuotone.calendarDot,
@@ -1998,7 +2351,7 @@ class _WorkspaceState extends State<Workspace> {
           ),
         ],
       ),
-      const SizedBox(height: 6),
+      const SizedBox(height: 8),
       heading(
         agendaDay == null
             ? 'Today, ${DateFormat('d MMM').format(day)}'
@@ -2110,7 +2463,7 @@ class _WorkspaceState extends State<Workspace> {
     3 => [
       _Scene(
         _mint,
-        'night-watch',
+        'orbi-service',
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -2118,12 +2471,12 @@ class _WorkspaceState extends State<Workspace> {
               pagerStatus(device) == 'Connected'
                   ? 'Pager connected'
                   : pagerStatus(device),
-              style: _display(32),
+              style: _display(22),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 4),
             FilledButton.icon(
               style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
                 minimumSize: const Size(48, 48),
               ),
               onPressed: pager,
@@ -2138,13 +2491,14 @@ class _WorkspaceState extends State<Workspace> {
             ),
           ],
         ),
+        compact: true,
       ),
       const SizedBox(height: 8),
       switcher(
-        'My coverage',
         'Team',
-        teamDuty,
-        (v) => setState(() => teamDuty = v),
+        'My coverage',
+        !teamDuty,
+        (v) => setState(() => teamDuty = !v),
       ),
       if (teamDuty)
         ...teamStatus()
@@ -2193,21 +2547,16 @@ class _WorkspaceState extends State<Workspace> {
       backgroundColor: cover,
       animateColor: !MediaQuery.disableAnimationsOf(context),
       titleSpacing: 12,
-      title: Row(
-        children: [
-          SvgPicture.asset('assets/mark.svg', width: 25),
-          const SizedBox(width: 8),
-          Flexible(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                settings['appName'] ?? 'OPS CENTER',
-                style: _display(17),
-                maxLines: 1,
-              ),
-            ),
-          ),
-        ],
+      title: Semantics(
+        button: ready,
+        hint: ready ? 'About Orbitail' : null,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: ready
+              ? () => _aboutOrbitail(context, settings, workspaceLogo)
+              : null,
+          child: _WorkspaceIdentity(settings, workspaceLogo, compact: true),
+        ),
       ),
       actions: [
         IconButton(
@@ -2262,6 +2611,8 @@ class _WorkspaceState extends State<Workspace> {
               workPage<String>(
                 PhoneSettings(
                   me: me,
+                  settings: settings,
+                  logo: workspaceLogo,
                   name: me['name'] ?? 'Account',
                   timezone: settings['timezone'] ?? tz.local.name,
                   pager: pager,

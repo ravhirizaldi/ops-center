@@ -4,8 +4,8 @@
     <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <!-- Show a splash screen on the activity. Automatically removed when
              the Flutter engine draws its first frame -->
-        <item name="android:windowBackground">#31162F</item>
-        <item name="android:windowSplashScreenBackground">#31162F</item>
+        <item name="android:windowBackground">@color/orbitail_plum</item>
+        <item name="android:windowSplashScreenBackground">@color/orbitail_plum</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_mark</item>
     </style>
     <!-- Theme applied to the Android Window as soon as the process has started.

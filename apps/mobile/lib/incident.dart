@@ -28,16 +28,16 @@ class _PagerSetup extends StatelessWidget {
     final next = remaining.first;
     final hint = switch (next) {
       'notifications' =>
-        'Allow OPS CENTER to notify you about incoming incidents.',
+        'Allow Orbitail to notify you about incoming incidents.',
       'channels' => 'Open notification categories. Allow both P1 and P2 alerts with high importance.',
       'fullScreen' => 'Allow full-screen alarms to wake the display when your phone is locked.',
-      'overApps' => 'Choose OPS CENTER and allow it to show P1 alarms while another app is open.',
-      'battery' => 'Allow OPS CENTER to run without battery optimization so the pager can wake while the phone sleeps.',
+      'overApps' => 'Choose Orbitail and allow it to show P1 alarms while another app is open.',
+      'battery' => 'Allow Orbitail to run without battery optimization so the pager can wake while the phone sleeps.',
       'background' =>
-        'Open Battery and remove background restrictions for OPS CENTER.',
+        'Open Battery and remove background restrictions for Orbitail.',
       _ => switch (vendor) {
         'Xiaomi' => 'In Other permissions, allow Show on Lock screen, Open new windows while running in the background and Display pop-up windows. Enable Background autostart if available.',
-        'Samsung' => 'In Battery, choose Unrestricted. In Background usage limits, keep OPS CENTER out of Sleeping and Deep sleeping apps.',
+        'Samsung' => 'In Battery, choose Unrestricted. In Background usage limits, keep Orbitail out of Sleeping and Deep sleeping apps.',
         'Huawei' => 'In App launch, allow auto-launch, secondary launch and running in the background. Allow lock-screen notifications.',
         _ => 'Allow automatic startup, background activity, pop-up alerts and lock-screen notifications wherever available.',
       },
@@ -55,19 +55,19 @@ class _PagerSetup extends StatelessWidget {
           children: [
             _Scene(
               _mint,
-              'radio',
+              'orbi-service',
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text('Set up critical alerts', style: _display(25)),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 8),
                   Text(
                     '${remaining.length} ${remaining.length == 1 ? 'step' : 'steps'} left before you can open the workspace.',
                   ),
                 ],
               ),
               footer: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                 child: LinearProgressIndicator(
                   value: 1 - remaining.length / pagerPermissions.length,
                   minHeight: 8,
@@ -103,7 +103,7 @@ class _PagerSetup extends StatelessWidget {
                     child: const Text('Open settings'),
                   ),
                   if (next == 'vendorReviewed') ...[
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 8),
                     const Text(
                       'Android can’t verify these manufacturer settings. Confirm them on this phone.',
                     ),
@@ -318,7 +318,7 @@ class _PagerHealthState extends State<PagerHealth> {
                               style: _display(38, color: colors.onSurface),
                             ),
                           ),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 8),
                           Text(
                             last > 0
                                 ? 'Last check ${DateFormat.Hms().format(DateTime.fromMillisecondsSinceEpoch(last))}'
@@ -339,7 +339,7 @@ class _PagerHealthState extends State<PagerHealth> {
               const LinearProgressIndicator()
             else
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -443,7 +443,7 @@ class _PagerHealthState extends State<PagerHealth> {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 8),
                     Text('Phone settings', style: _display(23)),
                     const SizedBox(height: 8),
                     access(
@@ -606,7 +606,7 @@ class _IncidentSummary extends StatelessWidget {
           Row(
             children: [
               PhosphorIcon(icon, color: ink, size: 22),
-              const SizedBox(width: 6),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   status,
@@ -632,7 +632,7 @@ class _IncidentSummary extends StatelessWidget {
           const SizedBox(height: 4),
           Text(project, style: muted),
           if ((a['message'] as String).isNotEmpty) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             SelectableText(a['message'], style: const TextStyle(height: 1.45)),
           ],
           const SizedBox(height: 16),
@@ -652,7 +652,7 @@ class _IncidentSummary extends StatelessWidget {
           Divider(height: 28, color: colors.outlineVariant),
           Wrap(
             spacing: 24,
-            runSpacing: 12,
+            runSpacing: 8,
             children: [
               metric('Opened', stamp(a['openedAt'])),
               metric('Duration', duration),
@@ -660,7 +660,7 @@ class _IncidentSummary extends StatelessWidget {
             ],
           ),
           if (claimed) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             Text('Responder · ${name(a['responder'])}', style: muted),
           ],
         ],
@@ -716,7 +716,7 @@ class _TimelineItem extends StatelessWidget {
           child: PhosphorIcon(icon, color: ink, size: 21),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(48, 6, 0, 24),
+          padding: const EdgeInsets.fromLTRB(48, 8, 0, 24),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -943,7 +943,7 @@ class _IncidentState extends State<Incident> {
         appBar: AppBar(title: const Text('Standby drill')),
         body: SafeArea(
           child: Padding(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(16),
             child: error == null
                 ? const SingleChildScrollView(child: _LoadingRows())
                 : Panel(
@@ -982,14 +982,14 @@ class _IncidentState extends State<Incident> {
             icon: const PhosphorIcon(PhosphorIconsDuotone.copy, size: 18),
             label: Text('#${widget.id.substring(0, 8)}', style: times),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 8),
         ],
       ),
       bottomNavigationBar: !claim && !close
           ? null
           : SafeArea(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                 child: FilledButton.icon(
                   onPressed: busy
                       ? null
@@ -1004,7 +1004,7 @@ class _IncidentState extends State<Incident> {
           onRefresh: load,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
             children: [
               if (error != null)
                 ListTile(
@@ -1065,7 +1065,7 @@ class _IncidentState extends State<Incident> {
                       ),
                   ],
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 if (a['stage'] != null && a['stage'] > 0)
                   ListTile(
                     contentPadding: EdgeInsets.zero,

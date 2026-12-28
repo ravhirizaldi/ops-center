@@ -163,7 +163,7 @@ class _AlarmScreenState extends State<AlarmScreen> {
                   child: Center(
                     child: Container(
                       constraints: const BoxConstraints(maxWidth: 520),
-                      padding: const EdgeInsets.fromLTRB(22, 16, 22, 16),
+                      padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [

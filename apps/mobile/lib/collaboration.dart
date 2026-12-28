@@ -236,7 +236,7 @@ class _DiscussionState extends State<_Discussion> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 6, 8, 12),
+            padding: const EdgeInsets.fromLTRB(16, 8, 8, 16),
             child: Row(
               children: [
                 if (widget.upload)

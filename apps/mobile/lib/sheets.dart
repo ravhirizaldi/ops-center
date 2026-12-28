@@ -28,7 +28,7 @@ Future<T?> workSheet<T>(
   bool scrollable = true,
 }) {
   final colors = Theme.of(context).colorScheme;
-  const contentPadding = EdgeInsets.fromLTRB(20, 0, 20, 22);
+  const contentPadding = EdgeInsets.fromLTRB(16, 0, 16, 24);
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
@@ -57,7 +57,7 @@ Future<T?> workSheet<T>(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  margin: const EdgeInsets.only(top: 10),
+                  margin: const EdgeInsets.only(top: 8),
                   width: 36,
                   height: 4,
                   decoration: BoxDecoration(
@@ -66,13 +66,13 @@ Future<T?> workSheet<T>(
                   ),
                 ),
                 Container(
-                  margin: const EdgeInsets.only(bottom: 12),
+                  margin: const EdgeInsets.only(bottom: 16),
                   decoration: BoxDecoration(
                     border: Border(
                       bottom: BorderSide(color: colors.outlineVariant),
                     ),
                   ),
-                  padding: const EdgeInsets.fromLTRB(18, 12, 12, 16),
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
                   child: Row(
                     children: [
                       Container(
@@ -86,7 +86,7 @@ Future<T?> workSheet<T>(
                         ),
                         child: PhosphorIcon(icon, color: _ink, size: 26),
                       ),
-                      const SizedBox(width: 13),
+                      const SizedBox(width: 16),
                       Expanded(
                         child: Text(
                           title,
@@ -98,7 +98,7 @@ Future<T?> workSheet<T>(
                       IconButton(
                         tooltip: 'Close',
                         icon: Container(
-                          padding: const EdgeInsets.all(9),
+                          padding: const EdgeInsets.all(8),
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             color: colors.onSurface.withValues(alpha: .07),
@@ -158,11 +158,11 @@ class SheetOption extends StatelessWidget {
             borderRadius: BorderRadius.circular(15),
             color: selected ? colors.primary.withValues(alpha: .1) : null,
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
           child: Row(
             children: [
               PhosphorIcon(icon, color: colors.primary, size: 23),
-              const SizedBox(width: 14),
+              const SizedBox(width: 16),
               Expanded(
                 child: Text(
                   label,
@@ -232,7 +232,7 @@ class _PeopleField extends StatelessWidget {
                 onChanged: (text) =>
                     update(() => query = text.trim().toLowerCase()),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
               Flexible(
                 child: ListView.builder(
                   shrinkWrap: true,
@@ -264,7 +264,7 @@ class _PeopleField extends StatelessWidget {
                   },
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
               FilledButton(
                 onPressed: () => Navigator.pop(c, selected),
                 child: Text('Done (${selected.length})'),
@@ -285,7 +285,7 @@ class _PeopleField extends StatelessWidget {
       SheetOption(title, PhosphorIconsDuotone.usersThree, () => pick(context)),
       if (value.isNotEmpty)
         Wrap(
-          spacing: 6,
+          spacing: 8,
           children: [
             for (final id in value)
               InputChip(
@@ -374,7 +374,7 @@ class _Editor extends StatelessWidget {
       bottomNavigationBar: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
           child: FilledButton.icon(
             iconAlignment: IconAlignment.end,
             onPressed: busy ? null : save,
@@ -426,7 +426,7 @@ class _Toggle extends StatelessWidget {
         onTap: () => onChanged(!value),
         borderRadius: BorderRadius.circular(14),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
+          padding: const EdgeInsets.symmetric(vertical: 8),
           child: Row(
             children: [
               Expanded(
@@ -614,11 +614,11 @@ class PickField extends StatelessWidget {
                         onChanged: (s) =>
                             set(() => query = s.trim().toLowerCase()),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 8),
                     ],
                     if (filtered.isEmpty)
                       const Padding(
-                        padding: EdgeInsets.all(18),
+                        padding: EdgeInsets.all(16),
                         child: Text('No matches', textAlign: TextAlign.center),
                       ),
                     for (final entry in filtered)
@@ -645,7 +645,7 @@ class PickField extends StatelessWidget {
             bottom: BorderSide(color: Theme.of(context).dividerColor),
           ),
         ),
-        padding: const EdgeInsets.symmetric(vertical: 12),
+        padding: const EdgeInsets.symmetric(vertical: 16),
         child: Row(
           children: [
             PhosphorIcon(
@@ -653,7 +653,7 @@ class PickField extends StatelessWidget {
               color: Theme.of(context).colorScheme.onSurfaceVariant,
               size: 22,
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 8),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

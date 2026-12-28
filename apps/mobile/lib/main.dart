@@ -31,6 +31,7 @@ part 'activity.dart';
 part 'event.dart';
 part 'signin.dart';
 part 'visuals.dart';
+part 'branding.dart';
 part 'sheets.dart';
 part 'alarm.dart';
 part 'settings.dart';
@@ -107,19 +108,19 @@ bool covers(RowData item, DateTime at) =>
 ThemeData opsTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
   final canvas = dark ? Colors.black : _paper;
-  final colors = ColorScheme.fromSeed(seedColor: _ink, brightness: brightness)
-      .copyWith(
-        primary: dark ? _butter : _ink,
+  final colors =
+      ColorScheme.fromSeed(seedColor: _violet, brightness: brightness).copyWith(
+        primary: dark ? _lilac : _violet,
         onPrimary: dark ? Colors.black : Colors.white,
-        surface: dark ? const Color(0xff19171e) : Colors.white,
+        surface: dark ? const Color(0xff1b172b) : Colors.white,
         surfaceContainerLowest: dark ? Colors.black : Colors.white,
         onSurface: dark ? _paper : _ink,
         onSurfaceVariant: dark
-            ? const Color(0xffc8bec6)
-            : const Color(0xff564f60),
+            ? const Color(0xffcbc4df)
+            : const Color(0xff605878),
         outlineVariant: dark
-            ? const Color(0xff3d343b)
-            : const Color(0xffe3dfdc),
+            ? const Color(0xff413958)
+            : const Color(0xffe4dff3),
       );
   return ThemeData(
     fontFamily: 'Inter',
@@ -181,7 +182,7 @@ ThemeData opsTheme(Brightness brightness) {
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: colors.surface,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 15),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       hintStyle: TextStyle(
         color: colors.onSurfaceVariant,
         fontSize: 15,
@@ -212,7 +213,7 @@ class Panel extends StatelessWidget {
   final VoidCallback? tap;
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
+    padding: const EdgeInsets.only(bottom: 16),
     child: Material(
       color: Theme.of(context).colorScheme.surface,
       clipBehavior: Clip.antiAlias,
@@ -477,7 +478,7 @@ class _OpsAppState extends State<OpsApp> with WidgetsBindingObserver {
     builder: (_, prefs, _) => MaterialApp(
       key: ValueKey(generation),
       debugShowCheckedModeBanner: false,
-      title: 'OPS CENTER',
+      title: 'Orbitail',
       scrollBehavior: const MaterialScrollBehavior().copyWith(
         overscroll: false,
         physics: const ClampingScrollPhysics(),

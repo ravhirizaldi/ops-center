@@ -24,7 +24,7 @@ class _JournalWeek extends StatelessWidget {
     }
 
     return Material(
-      color: _pageColor(context, _butter),
+      color: _pageColor(context, _lilac),
       borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
       clipBehavior: Clip.antiAlias,
       child: GestureDetector(
@@ -36,8 +36,8 @@ class _JournalWeek extends StatelessWidget {
         child: Column(
           children: [
             _Scene(
-              _butter,
-              'field-notes',
+              _lilac,
+              'orbi',
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -68,7 +68,7 @@ class _JournalWeek extends StatelessWidget {
                               style: _display(43),
                             ),
                           ),
-                          const SizedBox(height: 3),
+                          const SizedBox(height: 4),
                           Row(
                             children: [
                               Flexible(
@@ -80,7 +80,7 @@ class _JournalWeek extends StatelessWidget {
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 6),
+                              const SizedBox(width: 8),
                               PhosphorIcon(
                                 PhosphorIconsBold.caretDown,
                                 color: colors.onSurfaceVariant,
@@ -136,7 +136,7 @@ class _JournalWeek extends StatelessWidget {
               endIndent: 20,
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
               child: Stack(
                 children: [
                   Positioned.fill(
@@ -323,7 +323,7 @@ class AgendaCalendar extends StatelessWidget {
           }
         },
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           child: Column(
             children: [
               Row(
@@ -353,7 +353,7 @@ class AgendaCalendar extends StatelessWidget {
                               ),
                             ),
                           ),
-                          const SizedBox(width: 6),
+                          const SizedBox(width: 8),
                           const PhosphorIcon(
                             PhosphorIconsBold.caretDown,
                             size: 15,
@@ -430,8 +430,8 @@ class AgendaCalendar extends StatelessWidget {
               ),
               const Divider(height: 20, indent: 10, endIndent: 10),
               Wrap(
-                spacing: 14,
-                runSpacing: 6,
+                spacing: 16,
+                runSpacing: 8,
                 alignment: WrapAlignment.center,
                 children: [
                   for (final mark in _Mark.values)
@@ -439,7 +439,7 @@ class AgendaCalendar extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         _dot(mark.color(colors), 8),
-                        const SizedBox(width: 6),
+                        const SizedBox(width: 8),
                         Text(
                           mark.label,
                           style: TextStyle(

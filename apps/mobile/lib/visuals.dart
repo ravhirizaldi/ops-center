@@ -4,13 +4,14 @@ Duration motion(BuildContext context) => MediaQuery.disableAnimationsOf(context)
     ? Duration.zero
     : const Duration(milliseconds: 210);
 
-const _ink = Color(0xff281d34);
-const _butter = Color(0xffffe799);
-const _lilac = Color(0xffdbd1ff);
-const _mint = Color(0xffb8edd9);
+const _ink = Color(0xff241c43);
+const _violet = Color(0xff5941b1);
+const _butter = Color(0xffffd4a1);
+const _lilac = Color(0xffddd3ff);
+const _mint = Color(0xffb6f2de);
 const _sky = Color(0xffc9e6ff);
 const _rose = Color(0xffffc6b7);
-const _paper = Color(0xfffaf9f5);
+const _paper = Color(0xfff7f6fc);
 
 enum Notice { success, warning, error, info }
 
@@ -133,7 +134,7 @@ class _TopNoticeState extends State<_TopNotice>
                     children: [
                       const SizedBox(width: 16),
                       PhosphorIcon(icon, color: _ink, size: 26),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 16),
@@ -195,7 +196,7 @@ const destinations = [
     label: 'Home',
     icon: PhosphorIconsDuotone.houseLine,
     active: PhosphorIconsFill.houseLine,
-    tint: _butter,
+    tint: _lilac,
   ),
   (
     label: 'Alerts',
@@ -207,7 +208,7 @@ const destinations = [
     label: 'Tasks',
     icon: PhosphorIconsDuotone.listChecks,
     active: PhosphorIconsFill.listChecks,
-    tint: _lilac,
+    tint: _butter,
   ),
   (
     label: 'On duty',
@@ -329,7 +330,7 @@ class WorkDock extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        minimum: const EdgeInsets.fromLTRB(4, 5, 4, 6),
+        minimum: const EdgeInsets.fromLTRB(4, 4, 4, 8),
         child: Row(
           children: [
             for (final (i, item) in destinations.indexed)
@@ -343,7 +344,7 @@ class WorkDock extends StatelessWidget {
                     child: Container(
                       margin: const EdgeInsets.symmetric(horizontal: 2),
                       padding: const EdgeInsets.symmetric(
-                        vertical: 6,
+                        vertical: 8,
                         horizontal: 2,
                       ),
                       decoration: BoxDecoration(
@@ -480,7 +481,14 @@ class _FloatingAddState extends State<_FloatingAdd> {
 }
 
 class _Scene extends StatelessWidget {
-  const _Scene(this.tint, this.art, this.child, {this.footer});
+  const _Scene(
+    this.tint,
+    this.art,
+    this.child, {
+    this.footer,
+    this.compact = false,
+  });
+  final bool compact;
   final Color tint;
   final String art;
   final Widget child;
@@ -494,14 +502,14 @@ class _Scene extends StatelessWidget {
     child: Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 4, 12),
+          padding: const EdgeInsets.fromLTRB(16, 8, 4, 16),
           child: Row(
             children: [
-              Expanded(flex: 55, child: child),
+              Expanded(flex: compact ? 66 : 55, child: child),
               Expanded(
-                flex: 45,
+                flex: compact ? 34 : 45,
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 148),
+                  constraints: BoxConstraints(maxHeight: compact ? 90 : 148),
                   child: _art(art),
                 ),
               ),
@@ -522,7 +530,7 @@ class _EntryPass extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final paper = dark ? _butter : _ink;
+    final paper = dark ? _lilac : _violet;
     final ink = dark ? _ink : Colors.white;
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 390),
@@ -532,7 +540,7 @@ class _EntryPass extends StatelessWidget {
           foregroundColor: ink,
           disabledBackgroundColor: paper,
           disabledForegroundColor: ink,
-          padding: const EdgeInsets.fromLTRB(10, 10, 18, 10),
+          padding: const EdgeInsets.fromLTRB(8, 8, 16, 8),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(24),
           ),
@@ -572,7 +580,7 @@ class _EntryPass extends StatelessWidget {
                       ),
               ),
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: 16),
             Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -587,7 +595,7 @@ class _EntryPass extends StatelessWidget {
             ),
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
                 child: Text(
                   label,
                   textAlign: TextAlign.center,
@@ -631,7 +639,7 @@ class _Arrival extends StatelessWidget {
         backgroundColor: night
             ? Colors.black
             : unlock == null
-            ? _butter
+            ? _paper
             : Color.lerp(_paper, tint, .45),
         body: SafeArea(
           child: Center(
@@ -640,14 +648,7 @@ class _Arrival extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      _art('mark', width: 32),
-                      const SizedBox(width: 10),
-                      Flexible(child: Text('OPS CENTER', style: _display(28))),
-                    ],
-                  ),
+                  const _OrbitailWordmark(),
                   const SizedBox(height: 48),
                   TweenAnimationBuilder<double>(
                     tween: Tween(begin: 0, end: 1),
@@ -660,7 +661,7 @@ class _Arrival extends StatelessWidget {
                       child: cat,
                     ),
                     child: _art(
-                      unlock == null ? 'day-off' : 'welcome-$scene',
+                      unlock == null ? 'orbi-pilot' : 'welcome-$scene',
                       width: 316,
                     ),
                   ),
@@ -681,7 +682,7 @@ class _Arrival extends StatelessWidget {
                       style: _display(38),
                       textAlign: TextAlign.center,
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 8),
                     Text(
                       'Use your fingerprint or screen lock',
                       textAlign: TextAlign.center,
@@ -763,7 +764,7 @@ class StatusTag extends StatelessWidget {
           height: 7,
           decoration: BoxDecoration(color: ink, shape: BoxShape.circle),
         ),
-        const SizedBox(width: 6),
+        const SizedBox(width: 8),
         Flexible(
           child: Text(
             text,

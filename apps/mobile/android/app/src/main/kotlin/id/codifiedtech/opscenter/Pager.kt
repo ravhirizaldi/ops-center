@@ -174,7 +174,7 @@ class Pager : Service() {
         fun layout(expanded: Boolean) = android.widget.RemoteViews(packageName, R.layout.pager_status).apply {
             setTextViewText(R.id.pager_title, title)
             setTextViewText(R.id.pager_detail, detail)
-            val ink = 0xff281d34.toInt()
+            val ink = 0xff241c43.toInt()
             val paper = 0xfff6fff9.toInt()
             setColorInt(R.id.pager_title, "setTextColor", ink, paper)
             setColorInt(R.id.pager_detail, "setTextColor", ink, paper)
@@ -193,7 +193,7 @@ class Pager : Service() {
             }
         }
         return Notification.Builder(this,"pager")
-        .setSmallIcon(R.drawable.ic_ops).setContentTitle(title)
+        .setSmallIcon(R.drawable.ic_ops).setColor(0xff5941b1.toInt()).setContentTitle(title)
         .setStyle(Notification.DecoratedCustomViewStyle())
         .setCustomContentView(layout(false)).setCustomBigContentView(layout(true))
         .setShowWhen(false).setVisibility(Notification.VISIBILITY_PRIVATE)
@@ -525,7 +525,7 @@ class Pager : Service() {
             if(worker.isShutdown) return
             if(e is Expired || e is Denied) {
                 nm.notify(104,Notification.Builder(this,"work").setSmallIcon(R.drawable.ic_ops)
-                    .setContentTitle("Pager stopped").setContentText("Open OPS CENTER to reconnect")
+                    .setContentTitle("Pager stopped").setContentText("Open Orbitail to reconnect")
                     .setContentIntent(open(this)).setAutoCancel(true).build())
                 stopSelf()
             } else {

@@ -11,6 +11,43 @@ import 'package:timezone/timezone.dart' as zone;
 void main() {
   setUpAll(tz.initializeTimeZones);
   test(
+    'duty lists visits in local order for participants, not the dispatcher',
+    () {
+      final previous = zone.local;
+      addTearDown(() => zone.setLocalLocation(previous));
+      zone.setLocalLocation(zone.getLocation('Asia/Jakarta'));
+      final visit = <String, dynamic>{
+        'organizer': 'dispatcher',
+        'type': 'Onsite Visit',
+        'participants': ['a', 'b'],
+        'start': '2026-12-27T23:00:00Z',
+        'end': '2026-12-28T01:00:00Z',
+      };
+      final office = <String, dynamic>{
+        'member': 'a',
+        'status': 'Office',
+        'start': '2026-12-28T02:00:00Z',
+        'end': '2026-12-28T09:00:00Z',
+      };
+      final plans = dutyByMember(
+        DateTime(2026, 12, 28),
+        [office],
+        [
+          visit,
+          {
+            ...visit,
+            'start': '2026-12-27T15:00:00Z',
+            'end': '2026-12-27T17:00:00Z',
+          },
+        ],
+      );
+      expect(plans, {
+        'a': [visit, office],
+        'b': [visit],
+      });
+    },
+  );
+  test(
     'conflicts use shared attendance, not dispatchers or touching boundaries',
     () {
       final visit = <String, dynamic>{
@@ -187,6 +224,27 @@ void main() {
             {'active': true, 'name': 'Cleo', 'id': 'c'},
           ],
         },
+        'schedules' => {
+          'items': [
+            {
+              'archived': false,
+              'organizer': 'me',
+              'participants': ['b', 'c'],
+              'type': 'Onsite Visit',
+              'status': 'Confirmed',
+              'title': 'Inspect UPS',
+              'location': 'Jakarta',
+              'start': DateTime.now()
+                  .toUtc()
+                  .subtract(const Duration(hours: 1))
+                  .toIso8601String(),
+              'end': DateTime.now()
+                  .toUtc()
+                  .add(const Duration(hours: 1))
+                  .toIso8601String(),
+            },
+          ],
+        },
         'day-reports' => [
           {'member': 'me', 'duration': 0, 'coverage': 0, 'status': 'Draft'},
         ],
@@ -263,10 +321,40 @@ void main() {
     expect(find.text('Task created'), findsNothing);
     await tester.tap(find.text('On duty'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Team'));
+    expect(find.text('2 onsite · 3 total'), findsOneWidget);
+    expect(find.text('Jakarta'), findsOneWidget);
+    await tester.tap(find.text('Jakarta'));
     await tester.pumpAndSettle();
+    final sheet = find.byType(BottomSheet);
+    for (final text in ['Ben', 'Cleo', 'Inspect UPS', 'Open event']) {
+      expect(
+        find.descendant(of: sheet, matching: find.text(text)),
+        findsOneWidget,
+      );
+    }
+    expect(
+      find.descendant(of: sheet, matching: find.text('Ada')),
+      findsNothing,
+    );
+    await tester.tap(find.byTooltip('Close').last);
+    await tester.pumpAndSettle();
+    final ben = find.widgetWithText(ListTile, 'Ben');
+    await tester.ensureVisible(ben);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(ben).dy,
+      lessThan(tester.getTopLeft(find.text('Ada')).dy),
+    );
     expect(find.text('Ada'), findsOneWidget);
-    expect(find.text('No scheduled commitments'), findsNWidgets(3));
+    expect(find.text('No scheduled commitments'), findsOneWidget);
+    await tester.tap(ben);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: sheet, matching: find.text('Now')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byTooltip('Close').last);
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Inbox'));
     await tester.pumpAndSettle();
     expect(read, isFalse);

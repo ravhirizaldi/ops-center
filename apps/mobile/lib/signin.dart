@@ -82,21 +82,16 @@ class _SignIn extends StatelessWidget {
     final sheetTop = (artHeight - MediaQuery.viewInsetsOf(context).bottom)
         .clamp(top + 80, artHeight);
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value:
-          (theme.brightness == Brightness.dark
-                  ? SystemUiOverlayStyle.light
-                  : SystemUiOverlayStyle.dark)
-              .copyWith(
-                statusBarColor: Colors.transparent,
-                systemNavigationBarColor: Colors.transparent,
-                systemNavigationBarContrastEnforced: false,
-                systemNavigationBarIconBrightness:
-                    theme.brightness == Brightness.dark
-                    ? Brightness.light
-                    : Brightness.dark,
-              ),
+      value: SystemUiOverlayStyle.light.copyWith(
+        statusBarColor: Colors.transparent,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarContrastEnforced: false,
+        systemNavigationBarIconBrightness: theme.brightness == Brightness.dark
+            ? Brightness.light
+            : Brightness.dark,
+      ),
       child: Scaffold(
-        backgroundColor: _pageColor(context, _butter),
+        backgroundColor: const Color(0xff1a1236),
         body: LayoutBuilder(
           builder: (context, bounds) {
             return SingleChildScrollView(
@@ -110,27 +105,30 @@ class _SignIn extends StatelessWidget {
                 builder: (context, t, child) => Stack(
                   children: [
                     Positioned(
-                      top: top + 62,
+                      top: 0,
+                      left: 0,
+                      right: 0,
+                      height: artHeight + 40,
+                      child: const _OrbitSky(child: SizedBox.shrink()),
+                    ),
+                    Positioned(
+                      top: top + 68,
                       left: 24,
                       right: 24,
-                      height: artHeight - top - 60,
+                      height: artHeight - top - 68,
                       child: Transform.translate(
-                        offset: Offset(0, 32 * (1 - t)),
-                        child: _art(state.blocked ? 'radio' : 'desk'),
+                        offset: Offset(70 * (1 - t), 32 * (1 - t)),
+                        child: Transform.rotate(
+                          angle: .32 * (1 - t),
+                          child: _art(state.blocked ? 'radio' : 'orbi'),
+                        ),
                       ),
                     ),
                     Positioned(
                       top: top + 16,
                       left: 0,
                       right: 0,
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          SvgPicture.asset('assets/mark.svg', width: 32),
-                          const SizedBox(width: 12),
-                          Text('OPS CENTER', style: _display(26)),
-                        ],
-                      ),
+                      child: const _OrbitailWordmark(onSky: true),
                     ),
                     Padding(
                       padding: EdgeInsets.only(top: sheetTop + 16 * (1 - t)),
@@ -154,9 +152,9 @@ class _SignIn extends StatelessWidget {
                             top: false,
                             child: Padding(
                               padding: const EdgeInsets.fromLTRB(
-                                28,
-                                28,
-                                28,
+                                32,
+                                32,
+                                32,
                                 24,
                               ),
                               child: ConstrainedBox(
@@ -184,7 +182,7 @@ class _SignIn extends StatelessWidget {
                       Text(
                         state.blocked
                             ? 'Use the signed app on a secure Android device with a screen lock.'
-                            : 'Use your OPS CENTER account',
+                            : 'Use your workspace account.',
                         style: TextStyle(
                           color: colors.onSurfaceVariant,
                           fontSize: 15,
@@ -232,6 +230,15 @@ class _SignIn extends StatelessWidget {
                             : state.submitting
                             ? null
                             : state.login,
+                      ),
+                      const SizedBox(height: 24),
+                      Text(
+                        'Orbitail Enterprise  ·  Keep IT in orbit.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: colors.onSurfaceVariant,
+                        ),
                       ),
                     ],
                   ),

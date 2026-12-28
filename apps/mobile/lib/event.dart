@@ -12,6 +12,25 @@ Set<String> attendees(RowData event) => {
   ...List<String>.from(event['participants']),
 };
 
+Map<String, List<RowData>> dutyByMember(
+  DateTime day,
+  List<RowData> availability,
+  List<RowData> schedule,
+) {
+  final plans = <String, List<RowData>>{};
+  for (final r in [...availability, ...schedule]) {
+    if (!onDay(r, day)) continue;
+    final people = r['member'] == null ? attendees(r) : <String>{r['member']};
+    for (final id in people) {
+      (plans[id] ??= []).add(r);
+    }
+  }
+  for (final entries in plans.values) {
+    entries.sort((a, b) => a['start'].compareTo(b['start']));
+  }
+  return plans;
+}
+
 bool conflictsWith(RowData event, RowData other) {
   if (event['id'] != null && other['id'] == event['id']) return false;
   if (event['status'] == 'Cancelled' ||
@@ -302,7 +321,7 @@ class _EventFormState extends State<EventForm> {
               hint: 'e.g. Network maintenance',
               controller: title,
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             PickField(
               title: 'Event type',
               icon: PhosphorIconsDuotone.calendarDots,
@@ -384,13 +403,13 @@ class _EventFormState extends State<EventForm> {
           ],
         ),
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: 8),
       Panel(
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text('People & place', style: _display(21)),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             if (admin)
               PickField(
                 title: 'Organizer',

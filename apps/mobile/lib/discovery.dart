@@ -157,7 +157,7 @@ extension _Discovery on _WorkspaceState {
                   ])
                     if ((r[key] ?? '').isNotEmpty)
                       Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.only(bottom: 8),
                         child: SelectableText(r[key]),
                       ),
                   if (r['member'] != null) Text(name(r['member'])),
@@ -367,7 +367,7 @@ class _DiscoveryPageState extends State<_DiscoveryPage> {
     }
     return ListView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: [
         if (browsing) ...[
           Row(
@@ -411,7 +411,7 @@ class _DiscoveryPageState extends State<_DiscoveryPage> {
                           ),
                           child: PhosphorIcon(icon, color: _ink, size: 25),
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 8),
                         FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Text(
@@ -428,7 +428,7 @@ class _DiscoveryPageState extends State<_DiscoveryPage> {
                 ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
         ],
         if (groups.isNotEmpty || filter != 'All')
           SingleChildScrollView(
@@ -517,7 +517,7 @@ class _DiscoveryPageState extends State<_DiscoveryPage> {
     };
     final detail = item['detail'] as String?;
     return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
       leading: Badge(
         isLabelVisible: unread,
         child: CircleAvatar(
@@ -667,7 +667,7 @@ class _DiscoveryPageState extends State<_DiscoveryPage> {
                   bottom: Radius.circular(24),
                 ),
               ),
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
               child: TextField(
                 controller: input,
                 textInputAction: TextInputAction.search,
@@ -739,7 +739,7 @@ class _DiscoveryPageState extends State<_DiscoveryPage> {
                         return const SizedBox.shrink();
                       }
                       return Padding(
-                        padding: const EdgeInsets.all(28),
+                        padding: const EdgeInsets.all(32),
                         child: Column(
                           children: [
                             _art(

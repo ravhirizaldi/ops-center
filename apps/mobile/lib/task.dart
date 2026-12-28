@@ -76,9 +76,9 @@ class _TaskPreviewState extends State<_TaskPreview> {
                         work.project(task['project']),
                         color: colors.onSurface,
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 8),
                       Wrap(
-                        spacing: 12,
+                        spacing: 8,
                         runSpacing: 8,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
@@ -101,8 +101,8 @@ class _TaskPreviewState extends State<_TaskPreview> {
                                 },
                                 child: Padding(
                                   padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 14,
+                                    horizontal: 16,
+                                    vertical: 16,
                                   ),
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
@@ -127,7 +127,7 @@ class _TaskPreviewState extends State<_TaskPreview> {
                                 PhosphorIconsDuotone.flag,
                                 size: 18,
                               ),
-                              const SizedBox(width: 6),
+                              const SizedBox(width: 8),
                               Text(
                                 '${task['priority']} priority',
                                 style: const TextStyle(
@@ -147,7 +147,7 @@ class _TaskPreviewState extends State<_TaskPreview> {
                           for (final k in ['start', 'end']) ...[
                             if (k == 'end')
                               const Padding(
-                                padding: EdgeInsets.symmetric(horizontal: 12),
+                                padding: EdgeInsets.symmetric(horizontal: 16),
                                 child: PhosphorIcon(
                                   PhosphorIconsBold.arrowRight,
                                   size: 18,
@@ -222,7 +222,7 @@ class _TaskPreviewState extends State<_TaskPreview> {
                   ),
                 ],
                 if (items.isNotEmpty) ...[
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 24),
                   Row(
                     children: [
                       Expanded(child: Text('Checklist', style: _display(21))),
@@ -232,7 +232,7 @@ class _TaskPreviewState extends State<_TaskPreview> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 8),
                   LinearProgressIndicator(
                     value: done / items.length,
                     minHeight: 8,
@@ -278,7 +278,7 @@ class _TaskPreviewState extends State<_TaskPreview> {
           const LinearProgressIndicator(minHeight: 2)
         else
           const Divider(height: 2),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         Row(
           children: [
             IconButton.outlined(
@@ -304,7 +304,7 @@ class _TaskPreviewState extends State<_TaskPreview> {
                 icon: const PhosphorIcon(PhosphorIconsDuotone.notePencil),
               ),
             ],
-            const SizedBox(width: 12),
+            const SizedBox(width: 8),
             Expanded(
               child: FilledButton.icon(
                 icon: const PhosphorIcon(
@@ -420,7 +420,7 @@ class _TaskEditorState extends State<_TaskEditor> {
       borderRadius: BorderRadius.circular(16),
       clipBehavior: Clip.antiAlias,
       child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16),
         title: Row(
           children: [
             Expanded(child: Text(label, style: const TextStyle(fontSize: 14))),
@@ -474,7 +474,7 @@ class _TaskEditorState extends State<_TaskEditor> {
         Row(
           children: [
             Expanded(child: date(true)),
-            const SizedBox(width: 12),
+            const SizedBox(width: 8),
             Expanded(child: date(false)),
           ],
         ),
@@ -527,7 +527,7 @@ class _TaskEditorState extends State<_TaskEditor> {
           },
           onPick: (v) => setState(() => status = v!),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 24),
         _WorkField(
           label: 'Description',
           hint: 'Context, links and acceptance criteria',

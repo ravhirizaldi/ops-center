@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 500" fill="none">
+  <defs>
+    <linearGradient id="visor" x2=".6" y2="1">
+      <stop stop-color="#e3fffb"/><stop offset=".43" stop-color="#a5ddfa"/><stop offset="1" stop-color="#947bdc"/>
+    </linearGradient>
+  </defs>
+  <g stroke="#281c46" stroke-width="7" stroke-linejoin="round" stroke-linecap="round">
+    <!-- Umbilical and striped tail -->
+    <path d="M220 319C88 487-3 322 82 282S55 154 3 220" stroke="#b491ed" stroke-width="13"/>
+    <path d="M281 387C370 462 473 383 430 319C403 278 466 255 485 319C516 436 392 508 269 433" fill="#ffa14b"/>
+    <path d="M450 309l29-8-18 18m-9 27 34 4-29 12m-16 22 26 19-34-4m-20 24 8 24-25-19m-36 6-4 26-15-30" fill="#dc5b34" stroke="none"/>
+    <g transform="rotate(-11 255 250)">
+      <!-- life support pack -->
+      <rect x="119" y="229" width="180" height="166" rx="34" fill="#9586d7"/>
+      <rect x="121" y="263" width="52" height="99" rx="14" fill="#e6dcff"/>
+      <path d="M137 287h18m-18 15h18m-18 15h18" stroke-width="5"/>
+      <path d="M193 278Q147 310 176 404Q205 453 308 430L349 355 312 265" fill="#fff8eb"/>
+      <!-- boots -->
+      <path d="M230 394Q243 361 278 380L318 400Q337 443 304 462Q226 460 230 394Z" fill="#cec3ff"/>
+      <rect x="284" y="394" width="51" height="79" rx="23" fill="#9480d5"/>
+      <path d="M302 414h15m-15 16h15m-15 16h15" stroke-width="5"/>
+      <path d="M328 394Q369 410 389 373L400 340 337 327" fill="#cec3ff"/>
+      <rect x="370" y="325" width="48" height="73" rx="20" fill="#9584d6"/>
+      <!-- helmet -->
+      <ellipse cx="246" cy="269" rx="101" ry="35" fill="#8a77ca"/>
+      <circle cx="238" cy="158" r="143" fill="#fffbef"/>
+      <circle cx="250" cy="159" r="126" fill="url(#visor)"/>
+      <path d="M142 173Q143 155 157 134L161 77Q163 58 179 68L221 95Q250 87 284 96L323 71Q341 61 342 82L346 144Q365 178 350 213C321 277 169 267 146 211Q138 197 142 173" fill="#ffac50"/>
+      <g stroke="none">
+        <path d="M173 85l29 18-30 19m156-34-25 17 27 19" fill="#ff7866"/>
+        <path d="M213 100l14 30 4-35 18 41 11-41 8 36 14-31M149 158l31 12-35 4m-1 10 34 3-30 12m204-44-29 13 33 3m1 13-32 4 28 11" fill="#db5833"/>
+        <path d="M171 228q12-30 53-32 10-22 30-22t32 22q38 1 47 31-74 47-162 1" fill="#fff4d8"/>
+        <path d="M187 195h17m100 0h17" stroke="#ff7961" stroke-width="11"/>
+      </g>
+      <path d="M208 163v10m88-10v10" stroke-width="14"/>
+      <path d="M247 182h12l-6 6Z" fill="#281c46"/>
+      <path d="M253 188q-4 16-18 8m18-8q4 16 18 8" stroke-width="5"/>
+      <path d="M157 123q16-49 66-63m19-3 9-1m79 171 9-10" stroke="white" stroke-width="12" opacity=".84"/>
+      <path d="M94 172 77 86" stroke-width="6"/>
+      <circle cx="77" cy="82" r="12" fill="#ffa643"/>
+      <rect x="81" y="145" width="56" height="86" rx="26" fill="#b5a7f3"/>
+      <rect x="93" y="161" width="30" height="53" rx="15" fill="#85f0cd"/>
+      <path d="M114 223q10 44 86 17" stroke-width="6"/>
+      <rect x="191" y="228" width="32" height="17" rx="8" fill="#352457"/>
+      <path d="M177 275q79 38 141 0" stroke="#78efcf" stroke-width="10"/>
+      <!-- flight computer -->
+      <path d="M208 361H415l-19 22H222Z" fill="#a69add"/>
+      <path d="M268 362l30-88q3-12 16-12h130q14 0 10 14l-29 86Z" fill="#dfd9ff"/>
+      <circle cx="369" cy="311" r="19" fill="#ff9b42" stroke-width="4"/>
+      <ellipse cx="369" cy="311" rx="32" ry="7" transform="rotate(-22 369 311)" stroke-width="4"/>
+      <path d="M172 305q-28 60 38 69l38-13-5-40-44-2" fill="#fff9ef"/>
+      <path d="M210 322l6 48" stroke="#9880df" stroke-width="16"/>
+      <path d="M227 331q33-24 49 2 15 30-37 28Z" fill="#fff9ef"/>
+      <path d="M259 345l10-5" stroke-width="4"/>
+    </g>
+  </g>
+</svg>

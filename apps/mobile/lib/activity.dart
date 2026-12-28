@@ -316,7 +316,7 @@ class _ActivityFormState extends State<ActivityForm> {
         style: OutlinedButton.styleFrom(
           foregroundColor: Theme.of(context).colorScheme.onSurface,
           backgroundColor: Theme.of(context).colorScheme.surface,
-          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
           minimumSize: const Size(48, 56),
           side: BorderSide.none,
           shape: RoundedRectangleBorder(
@@ -369,7 +369,7 @@ class _ActivityFormState extends State<ActivityForm> {
     int lines = 1,
     bool enabled = true,
   }) => Padding(
-    padding: const EdgeInsets.only(top: 14),
+    padding: const EdgeInsets.only(top: 16),
     child: _WorkField(
       label: label,
       hint: hint,
@@ -402,7 +402,7 @@ class _ActivityFormState extends State<ActivityForm> {
                   PhosphorIconsDuotone.briefcase,
                   color: Theme.of(context).colorScheme.primary,
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -436,7 +436,7 @@ class _ActivityFormState extends State<ActivityForm> {
             ),
           ),
           if (expanded) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             _ProjectFields(
               projects: widget.projects,
               tasks: widget.tasks,
@@ -557,11 +557,11 @@ class _ActivityFormState extends State<ActivityForm> {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 8),
                     Row(
                       children: [
                         picker(true),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: 8),
                         picker(false),
                       ],
                     ),
@@ -576,7 +576,7 @@ class _ActivityFormState extends State<ActivityForm> {
                   ],
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
               Panel(
                 Column(
                   children: [
@@ -614,7 +614,7 @@ class _ActivityFormState extends State<ActivityForm> {
                         }
                       },
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 8),
                     PickField(
                       title: 'Work status',
                       value: status,
@@ -691,7 +691,7 @@ class _ActivityFormState extends State<ActivityForm> {
                     ),
                     for (final file in row?['files'] ?? []) _Attachment(file),
                     if (widget.settings['enableUploads'] != false) ...[
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 8),
                       Row(
                         children: [
                           Expanded(

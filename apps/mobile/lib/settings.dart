@@ -24,11 +24,14 @@ class PhoneSettings extends StatefulWidget {
     super.key,
     required this.name,
     required this.me,
+    required this.settings,
+    required this.logo,
     required this.timezone,
     required this.pager,
   });
   final String name, timezone;
-  final RowData me;
+  final RowData me, settings;
+  final Future<Uint8List?>? logo;
   final Future<void> Function() pager;
   @override
   State<PhoneSettings> createState() => _PhoneSettingsState();
@@ -53,7 +56,7 @@ class _PhoneSettingsState extends State<PhoneSettings> {
             String value,
             ValueChanged<String> onChanged,
           ) => Padding(
-            padding: const EdgeInsets.only(bottom: 14),
+            padding: const EdgeInsets.only(bottom: 16),
             child: TextFormField(
               initialValue: value,
               enabled: !busy,
@@ -228,7 +231,7 @@ class _PhoneSettingsState extends State<PhoneSettings> {
   }
 
   Widget section(String label) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 14, 4, 10),
+    padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
     child: Text(label, style: _display(23)),
   );
 
@@ -308,7 +311,7 @@ class _PhoneSettingsState extends State<PhoneSettings> {
                                 child: AnimatedContainer(
                                   duration: motion(context),
                                   padding: const EdgeInsets.symmetric(
-                                    vertical: 14,
+                                    vertical: 16,
                                   ),
                                   decoration: BoxDecoration(
                                     color: prefs.theme == option.$1
@@ -325,7 +328,7 @@ class _PhoneSettingsState extends State<PhoneSettings> {
                                             ? _ink
                                             : colors.onSurfaceVariant,
                                       ),
-                                      const SizedBox(height: 6),
+                                      const SizedBox(height: 8),
                                       Text(
                                         option.$2,
                                         style: TextStyle(
@@ -343,20 +346,20 @@ class _PhoneSettingsState extends State<PhoneSettings> {
                           ),
                       ],
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 8),
                     Semantics(
                       toggled: prefs.reduceMotion,
                       child: InkWell(
                         onTap: () => change(reduceMotion: !prefs.reduceMotion),
                         child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 13),
+                          padding: const EdgeInsets.symmetric(vertical: 16),
                           child: Row(
                             children: [
                               PhosphorIcon(
                                 PhosphorIconsDuotone.sparkle,
                                 color: colors.primary,
                               ),
-                              const SizedBox(width: 10),
+                              const SizedBox(width: 8),
                               const Expanded(
                                 child: Text(
                                   'Reduce motion',
@@ -425,9 +428,17 @@ class _PhoneSettingsState extends State<PhoneSettings> {
                 ),
               ),
               section('Workspace'),
+              Panel(_WorkspaceIdentity(widget.settings, widget.logo)),
+              const SizedBox(height: 8),
               Panel(
                 Column(
                   children: [
+                    SheetOption(
+                      'About Orbitail',
+                      PhosphorIconsDuotone.info,
+                      () =>
+                          _aboutOrbitail(context, widget.settings, widget.logo),
+                    ),
                     SheetOption(
                       'Refresh workspace',
                       PhosphorIconsDuotone.arrowsClockwise,
@@ -441,6 +452,8 @@ class _PhoneSettingsState extends State<PhoneSettings> {
                   ],
                 ),
               ),
+              const SizedBox(height: 24),
+              const _OrbitailWordmark(credit: true),
             ],
           ),
         ),
