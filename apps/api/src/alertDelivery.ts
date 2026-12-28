@@ -154,7 +154,7 @@ async function sendMail(env: AlertEnv, m: Mail) {
       to: [m.email],
       subject: m.subject,
       html: m.html ?? undefined,
-      text: m.body ?? `${m.subject}\n${alertUrl(env, m.alert)}`,
+      text: m.body ?? `${m.subject}\n${alertUrl(env, m.alert)}\n\nPowered by Orbitail`,
     }
     if (env.SMTP_HOST) {
       await WorkerMailer.send(

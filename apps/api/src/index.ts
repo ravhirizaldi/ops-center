@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers'
+import { workspaceTitle } from '@ops/shared'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { HTTPException } from 'hono/http-exception'
@@ -9,7 +10,17 @@ import { androidPush, sendFirebase } from './firebase'
 import { drill, drills } from './drills'
 import { fail, log, throttled, updateConfig, uuid, type Bind } from './core'
 import { kind, list, read, save, snapshot, moveProject, promoteClient } from './records'
-import { activity, comment, details, file, inbox, mark, projectCounts, upload } from './collaboration'
+import {
+  activity,
+  chooseAvatar,
+  comment,
+  details,
+  file,
+  inbox,
+  mark,
+  projectCounts,
+  upload,
+} from './collaboration'
 import { renewalTick, runJobs } from './jobs'
 import {
   alertDetails,
@@ -196,6 +207,7 @@ api.on(['GET', 'POST'], '/drills', drills)
 api.on(['GET', 'PUT'], '/drills/:id', drill)
 api.get('/me', (c) => c.json({ me: c.var.me, settings: c.var.config }))
 api.put('/me', editProfile)
+api.put('/users/:id/avatar', chooseAvatar)
 api.on(['GET', 'DELETE'], '/me/devices', devices)
 api.get('/workspace', snapshot)
 api.get('/alerts', listAlerts)
@@ -282,7 +294,7 @@ export default {
     return new HTMLRewriter()
       .on('title', {
         element(el) {
-          el.setInnerContent(appName)
+          el.setInnerContent(workspaceTitle(appName))
         },
       })
       .on('meta[name="apple-mobile-web-app-title"]', {

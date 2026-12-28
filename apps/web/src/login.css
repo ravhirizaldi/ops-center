@@ -219,6 +219,19 @@
     padding-bottom: 3px;
   }
 }
+@media (max-height: 520px) and (min-width: 520px) {
+  .login {
+    position: relative;
+  }
+  .login .signin > .poweredBy {
+    position: absolute;
+    inset: auto 0 12px max(340px, 48%);
+    color: white;
+  }
+  .login .signin > .poweredBy strong {
+    color: inherit;
+  }
+}
 @media (max-height: 520px) and (max-width: 519px) {
   .login {
     grid-template-columns: minmax(0, 1fr);

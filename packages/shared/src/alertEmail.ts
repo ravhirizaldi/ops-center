@@ -72,7 +72,7 @@ export function renderAlertEmail(
   const content = render(tokens, true)
   return {
     subject: fill(template.emailSubject).replace(/[\r\n]+/g, ' '),
-    text: hasLink ? text : `${text}\n\n${fields.link}`,
-    html: `<div style="font:15px/1.55 Arial,sans-serif;background:#fff;color:#241e3e;border:1px solid #e4e0f0;border-top:4px solid #5941b1;border-radius:10px;padding:20px;max-width:560px"><b style="color:#5941b1;font-size:12px;letter-spacing:1px">Orbitail · ${escape(fields.severity)}</b><div style="margin-top:12px">${content}${hasLink ? '' : `<p>${link}</p>`}</div></div>`,
+    text: `${hasLink ? text : `${text}\n\n${fields.link}`}\n\nPowered by Orbitail`,
+    html: `<div style="font:15px/1.55 Arial,sans-serif;background:#fff;color:#241e3e;border:1px solid #e4e0f0;border-top:4px solid #5941b1;border-radius:10px;padding:20px;max-width:560px"><b style="color:#5941b1;font-size:12px;letter-spacing:1px">Alert Center · ${escape(fields.severity)}</b><div style="margin-top:12px">${content}${hasLink ? '' : `<p>${link}</p>`}</div><div style="margin-top:20px;padding-top:12px;border-top:1px solid #e4e0f0;font-size:12px;color:#655e7b">Powered by <b>Orbitail</b></div></div>`,
   }
 }

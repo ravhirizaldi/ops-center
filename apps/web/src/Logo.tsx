@@ -45,28 +45,8 @@ export default function Logo({
   company?: boolean
 }) {
   const message = useFeedback()
-  const [image, setImage] = useState<HTMLImageElement>(),
-    [crop, move] = useState({ x: 0, y: 0 }),
-    [zoom, scale] = useState(1),
-    [area, select] = useState<Area>()
+  const [source, edit] = useState<File | string>()
   const [preview, show] = useState('')
-  const [removeWhite, setRemoveWhite] = useState(false)
-  const [tolerance, setTolerance] = useState(24)
-  const output = useMemo(() => {
-    if (!area || !image) return
-    const canvas = document.createElement('canvas')
-    canvas.width = canvas.height = 384
-    const context = canvas.getContext('2d')
-    if (!context) return
-    context.drawImage(image, area.x, area.y, area.width, area.height, 0, 0, 384, 384)
-    const pixels = context.getImageData(0, 0, 384, 384)
-    if (removeWhite) {
-      clearBackground(pixels, tolerance)
-      context.putImageData(pixels, 0, 0)
-    }
-    const visible = pixels.data.some((v, i) => i % 4 === 3 && v > 0)
-    return { canvas, visible, src: canvas.toDataURL() }
-  }, [area, image, removeWhite, tolerance])
   useEffect(() => {
     const src =
       value instanceof File
@@ -81,32 +61,6 @@ export default function Logo({
       if (value instanceof File) URL.revokeObjectURL(src)
     }
   }, [value, company])
-  async function edit(src: string) {
-    const img = new Image()
-    img.src = src
-    try {
-      await img.decode()
-      move({ x: 0, y: 0 })
-      scale(1)
-      setRemoveWhite(false)
-      setTolerance(24)
-      select(undefined)
-      setImage(img)
-    } catch {
-      message.error('Cannot read the image. Choose another PNG or JPEG.')
-    }
-  }
-  function apply() {
-    if (!output?.visible) return
-    output.canvas.toBlob((blob) => {
-      if (!blob) return void message.error('Unable to crop image')
-      onChange?.(new File([blob], 'logo.png', { type: 'image/png' }))
-      message.success(
-        company ? 'Logo cropped. Save the company to apply.' : 'Logo cropped. Save settings to apply.',
-      )
-      setImage(undefined)
-    })
-  }
   return (
     <div className="workspaceLogo">
       {(!company || value) && (
@@ -118,17 +72,7 @@ export default function Logo({
           src={preview || undefined}
         />
       )}
-      <FileDrop
-        label={value ? 'Replace logo' : 'Upload logo'}
-        image
-        limit={10}
-        onFile={(f) => {
-          const reader = new FileReader()
-          reader.onload = () => void edit(String(reader.result))
-          reader.onerror = () => message.error('Unable to read this image')
-          reader.readAsDataURL(f)
-        }}
-      />
+      <FileDrop label={value ? 'Replace logo' : 'Upload logo'} image limit={10} onFile={edit} />
       {value && (
         <Space wrap>
           <Button onClick={() => edit(preview)}>Crop</Button>
@@ -137,44 +81,144 @@ export default function Logo({
           </Button>
         </Space>
       )}
-      {image && (
-        <Modal
-          open
-          centered
+      {source && (
+        <ImageCrop
+          source={source}
           title={company ? 'Crop company logo' : 'Crop workspace logo'}
-          okText="Use crop"
-          okButtonProps={{ disabled: !output?.visible }}
-          styles={{ body: { maxHeight: '65dvh', overflowY: 'auto' } }}
-          onOk={apply}
-          onCancel={() => setImage(undefined)}
-        >
-          <div style={{ height: 'min(31dvh,290px)', position: 'relative', background: '#241c43' }}>
-            <Cropper
-              image={image.src}
-              aspect={1}
-              crop={crop}
-              zoom={zoom}
-              minZoom={0.1}
-              restrictPosition={zoom >= 1}
-              onCropChange={move}
-              onZoomChange={scale}
-              onCropComplete={(_, pixels) => select(pixels)}
-            />
-          </div>
-          <p>Drag or use the arrow keys to position the logo.</p>
-          <div className="row">
-            Zoom{' '}
-            <Slider
-              className="grow"
-              aria-label="Zoom"
-              min={0.1}
-              max={3}
-              step={0.01}
-              value={zoom}
-              onChange={scale}
-            />
-            {Math.round(zoom * 100)}%
-          </div>
+          close={() => edit(undefined)}
+          save={(file) => {
+            onChange?.(file)
+            message.success(
+              company
+                ? 'Logo cropped. Save the company to apply.'
+                : 'Logo cropped. Save settings to apply.',
+            )
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+export function ImageCrop({
+  source,
+  title,
+  avatar = false,
+  close,
+  save,
+}: {
+  source: File | string
+  title: string
+  avatar?: boolean
+  close: () => void
+  save: (file: File) => void
+}) {
+  const message = useFeedback()
+  const [image, setImage] = useState<HTMLImageElement>(),
+    [crop, move] = useState({ x: 0, y: 0 }),
+    [zoom, scale] = useState(1),
+    [area, select] = useState<Area>()
+  const [saving, setSaving] = useState(false)
+  const [removeWhite, setRemoveWhite] = useState(false)
+  const [tolerance, setTolerance] = useState(24)
+  const output = useMemo(() => {
+    if (!area || !image) return
+    const canvas = document.createElement('canvas')
+    const size = avatar ? 512 : 384
+    canvas.width = canvas.height = size
+    const context = canvas.getContext('2d')
+    if (!context) return
+    context.drawImage(image, area.x, area.y, area.width, area.height, 0, 0, size, size)
+    const pixels = context.getImageData(0, 0, size, size)
+    if (removeWhite) {
+      clearBackground(pixels, tolerance)
+      context.putImageData(pixels, 0, 0)
+    }
+    const visible = pixels.data.some((v, i) => i % 4 === 3 && v > 0)
+    return { canvas, visible, src: canvas.toDataURL() }
+  }, [area, image, removeWhite, tolerance, avatar])
+  useEffect(() => {
+    const img = new Image()
+    const src = typeof source === 'string' ? source : URL.createObjectURL(source)
+    let active = true
+    img.src = src
+    void img
+      .decode()
+      .then(() => {
+        if (active) setImage(img)
+      })
+      .catch(() => {
+        if (!active) return
+        message.error('Cannot read the image. Choose another PNG or JPEG.')
+        close()
+      })
+    return () => {
+      active = false
+      if (typeof source !== 'string') URL.revokeObjectURL(src)
+    }
+  }, [source])
+  function apply() {
+    if (!output?.visible || saving) return
+    setSaving(true)
+    output.canvas.toBlob((blob) => {
+      setSaving(false)
+      if (!blob) return void message.error('Unable to crop image')
+      save(new File([blob], avatar ? 'profile-photo.png' : 'logo.png', { type: 'image/png' }))
+      close()
+    })
+  }
+  if (!image) return null
+  return (
+    <Modal
+      open
+      centered
+      title={title}
+      okText={avatar ? 'Save photo' : 'Use crop'}
+      confirmLoading={saving}
+      okButtonProps={{ disabled: !output?.visible }}
+      styles={{ body: { maxHeight: '65dvh', overflowY: 'auto' } }}
+      onOk={apply}
+      onCancel={() => {
+        if (!saving) close()
+      }}
+    >
+      <div style={{ height: 'min(31dvh,290px)', position: 'relative', background: '#241c43' }}>
+        <Cropper
+          image={image.src}
+          aspect={1}
+          cropShape={avatar ? 'round' : 'rect'}
+          crop={crop}
+          zoom={zoom}
+          minZoom={avatar ? 1 : 0.1}
+          restrictPosition={zoom >= 1}
+          onCropChange={move}
+          onZoomChange={scale}
+          onCropComplete={(_, pixels) => select(pixels)}
+        />
+      </div>
+      <p>Drag or use the arrow keys to position the {avatar ? 'photo' : 'logo'}.</p>
+      <div className="row">
+        Zoom{' '}
+        <Slider
+          className="grow"
+          aria-label="Zoom"
+          min={avatar ? 1 : 0.1}
+          max={3}
+          step={0.01}
+          value={zoom}
+          onChange={scale}
+        />
+        {Math.round(zoom * 100)}%
+      </div>
+      {avatar ? (
+        <div className="avatarSamples">
+          {[72, 40, 24].map((size) => (
+            <img key={size} alt="" width={size} height={size} src={output?.src} />
+          ))}
+          <small>{typeof source === 'string' ? 'Saved as a new photo' : 'Profile preview'}</small>
+        </div>
+      ) : (
+        <>
           <Checkbox checked={removeWhite} onChange={(e) => setRemoveWhite(e.target.checked)}>
             Remove white background
           </Checkbox>
@@ -194,11 +238,9 @@ export default function Logo({
             <img alt="Logo on light background" src={output?.src} />
             <img alt="Logo on plum background" src={output?.src} />
           </div>
-          {output && !output.visible && (
-            <small role="alert">No visible logo. Adjust the crop or reduce the tolerance.</small>
-          )}
-        </Modal>
+        </>
       )}
-    </div>
+      {output && !output.visible && <small role="alert">No visible image. Adjust the crop.</small>}
+    </Modal>
   )
 }

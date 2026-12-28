@@ -64,6 +64,9 @@ const plan = {
 }
 const effort = z.number().min(0).max(100000).default(0)
 const base = { archived: z.boolean().default(false) }
+export function workspaceTitle(name: string) {
+  return name.trim().toLowerCase() === 'orbitail' ? 'Orbitail' : `${name} · Orbitail`
+}
 export const deliveryModels = ['Project-based', 'Recurring service'] as const
 export const serviceCoverage = [
   'Scheduled maintenance',

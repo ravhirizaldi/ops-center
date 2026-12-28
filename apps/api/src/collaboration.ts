@@ -187,7 +187,50 @@ async function fileAccess(c: Ctx, k: Kind | 'daily', id: string) {
   if (k === 'schedules' && row.archived) fail(409, 'Archived event')
   if (k === 'users') {
     if (id !== c.var.me.id) admin(c)
+    if (row.archived) fail(409, 'Archived account')
   } else await authorize(c, k, row)
+}
+export async function chooseAvatar(c: Ctx) {
+  const id = z.uuid().parse(c.req.param('id'))
+  const { photo, version } = z
+    .object({ photo: z.uuid(), version: z.int().positive() })
+    .strict()
+    .parse(await body(c))
+  const db = c.env.DB
+  if (id !== c.var.me.id) admin(c)
+  const user = await read(db, 'users', id)
+  if (user.archived || user.version !== version) fail(409, 'Profile changed. Refresh and try again.')
+  const image = await db
+    .prepare(
+      `SELECT version FROM attachments WHERE id=? AND user=? AND deleted=0 AND mime IN ('image/png','image/jpeg')`,
+    )
+    .bind(photo, id)
+    .first<{ version: number }>()
+  if (!image) fail(404, 'Profile photo not found')
+  if (photo === user.avatar) return c.json({ ok: true })
+  await db.batch([
+    db
+      .prepare(
+        'UPDATE users SET version=CASE WHEN version=? AND archived=0 THEN version+1 END WHERE id=?',
+      )
+      .bind(version, id),
+    db
+      .prepare(
+        `UPDATE attachments SET updatedAt=strftime('%Y-%m-%dT%H:%M:%fZ','now'),updatedBy=?,
+      version=CASE WHEN version=? AND deleted=0 AND user=? THEN version+1 END WHERE id=?`,
+      )
+      .bind(c.var.me.id, image.version, id, photo),
+    log(
+      db,
+      c.var.me.id,
+      'Changed profile photo',
+      'users',
+      id,
+      { avatar: user.avatar },
+      { avatar: photo },
+    ),
+  ])
+  return c.json({ ok: true })
 }
 export async function upload(c: Ctx) {
   const k = c.req.param('kind') === 'daily' ? 'daily' : kind(c),

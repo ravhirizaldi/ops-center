@@ -600,7 +600,7 @@ export function ProjectCard({ row }: { row: Row }) {
             <div className="portfolioGauge">
               <Progress
                 type="circle"
-                size={58}
+                size={46}
                 strokeWidth={10}
                 percent={service && used !== null ? Math.min(100, used) : progress(tasks)}
                 strokeColor={service ? '#269e89' : '#9370e1'}
@@ -952,7 +952,17 @@ export function Collection({ kind, projectId }: { kind: Kind; projectId?: string
   const url = usePageURL(services ? 'service.' : '')
   const ui = useUI(),
     choices = views[kind]
-  const [requestedView, setView] = url.field('view', choices?.[0] ?? 'Table', choices ?? ['Table'])
+  const savedView = kind === 'projects' ? ui.projectViews?.[me.id] : undefined
+  const [requestedView, setView] = url.field(
+    'view',
+    savedView === 'Table' ? 'Table' : (choices?.[0] ?? 'Table'),
+    choices ?? ['Table'],
+  )
+  function changeView(value: string) {
+    if (kind !== 'projects' || (value !== 'Grid' && value !== 'Table')) return setView(value)
+    ui.set({ projectViews: { ...ui.projectViews, [me.id]: value } })
+    pageURL.update({ view: value, 'service.view': value, page: '', 'service.page': '' })
+  }
   const view = mobile
     ? kind === 'schedules' && requestedView === 'Calendar'
       ? 'Calendar'
@@ -1279,7 +1289,7 @@ export function Collection({ kind, projectId }: { kind: Kind; projectId?: string
               />
             ))}
           {choices && !mobile && (
-            <Segmented value={view} options={choices.map(viewOption)} onChange={setView} />
+            <Segmented value={view} options={choices.map(viewOption)} onChange={changeView} />
           )}
           <div className="spacer" />
           {kind === 'schedules' && (
@@ -1291,23 +1301,9 @@ export function Collection({ kind, projectId }: { kind: Kind; projectId?: string
             <Button
               type="primary"
               icon={<Plus />}
-              onClick={() =>
-                edit(
-                  kind,
-                  undefined,
-                  kind === 'projects'
-                    ? { deliveryModel: deliveryModels[services ? 1 : 0] }
-                    : newProjectId
-                      ? { project: newProjectId }
-                      : undefined,
-                )
-              }
+              onClick={() => edit(kind, undefined, newProjectId ? { project: newProjectId } : undefined)}
             >
-              {kind === 'projects'
-                ? services
-                  ? 'New service'
-                  : 'New project'
-                : `New ${labels[kind].toLowerCase()}`}
+              {`New ${labels[kind].toLowerCase()}`}
             </Button>
           )}
         </div>

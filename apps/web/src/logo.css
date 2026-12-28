@@ -1,3 +1,18 @@
+.avatarSamples {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--soft);
+  color: var(--muted);
+}
+.avatarSamples img {
+  border-radius: 50%;
+  background: var(--paper);
+}
 .workspaceLogo {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

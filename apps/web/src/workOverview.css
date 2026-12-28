@@ -1,5 +1,109 @@
-html:has(.workDetail .toolbar .projectHeading):not(:has(.filePreview)) {
-  scrollbar-gutter: stable;
+.shell .main:has(> .projectDetail) {
+  height: calc(100dvh - var(--nav-height));
+  flex: none;
+  padding-bottom: 0;
+}
+.main > .projectDetail,
+.projectDetail > .detailTabs {
+  min-height: 0;
+  flex: 1 1 0;
+  gap: 0;
+}
+.main > .projectDetail > .toolbar:first-child {
+  position: static;
+  margin: 0;
+  max-height: none;
+  padding: 12px 0 10px;
+  gap: 10px;
+  overflow: visible;
+}
+.projectDetail .projectEmblem {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  background: var(--soft);
+  color: var(--blue);
+}
+.projectDetail .projectEmblem[data-service='true'] {
+  color: light-dark(#166759, #89edda);
+  background: light-dark(#d9f5ed, #1d4544);
+}
+.projectEmblem svg {
+  width: 22px;
+  height: 22px;
+}
+.projectDetail .toolbar > .workTitle.projectHeading {
+  flex: 1 1 180px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.projectDetail .projectHeadline {
+  display: contents;
+}
+.projectDetail .toolbar .projectHeading .projectHeadline h1 {
+  font:
+    700 clamp(18px, 1.6vw, 23px)/1.2 Bricolage,
+    sans-serif;
+  flex-basis: 100%;
+  white-space: normal;
+  margin: 0;
+}
+.projectDetail .projectHeading small {
+  margin: 0;
+}
+.projectDetail .toolbar .spacer {
+  display: none;
+}
+.projectTools {
+  gap: 4px;
+  margin-left: auto;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.projectTools .ant-space {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.projectDetail > .detailTabs > .ant-tabs-nav {
+  margin: 0;
+  padding: 4px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  flex: none;
+}
+.projectDetail > .detailTabs > .ant-tabs-nav::before,
+.projectDetail > .detailTabs > .ant-tabs-nav .ant-tabs-ink-bar {
+  display: none;
+}
+.projectDetail > .detailTabs > .ant-tabs-nav .ant-tabs-tab {
+  padding: 7px 11px;
+  border-radius: 10px;
+}
+.projectDetail > .detailTabs > .ant-tabs-nav .ant-tabs-tab-active {
+  background: var(--soft);
+  font-weight: 600;
+}
+.projectDetail > .detailTabs > :is(.ant-tabs-content-holder, .ant-tabs-body-holder) {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-block: 12px 16px;
+  scroll-padding-top: 12px;
+}
+@media (max-width: 1000px) {
+  .projectDetail .toolbar .projectEmblem {
+    display: none;
+  }
+  .projectTools .ant-btn-primary {
+    padding-inline: 10px;
+  }
 }
 .projectAlertLink {
   display: flex;
@@ -177,9 +281,6 @@ html:has(.workDetail .toolbar .projectHeading):not(:has(.filePreview)) {
   margin-top: 4px;
   font-weight: 400;
 }
-.profileDetail .profileIdentity {
-  padding: 0;
-}
 .photoButton {
   position: relative;
   border-radius: 50%;
@@ -195,46 +296,6 @@ html:has(.workDetail .toolbar .projectHeading):not(:has(.filePreview)) {
   border-radius: 50%;
   background: var(--paper);
   color: var(--blue);
-}
-.profilePhotos .profileIdentity {
-  padding: 12px 0 18px;
-}
-.profilePhotos .profileIdentity .ant-avatar {
-  font-size: 26px;
-}
-.profilePhotos .fileOpen {
-  flex: 1 1 160px;
-}
-.profilePhotos .line small {
-  flex-basis: 100%;
-  order: 1;
-}
-.profilePhotos .line {
-  gap: 6px 12px;
-}
-.profileDetail .profileIdentity .ant-avatar {
-  font-size: 18px;
-  background: var(--paper);
-  border: 1px solid var(--line);
-}
-.profileDetail .workTitle small {
-  margin: 2px 0 0;
-}
-@media (min-width: 600px) {
-  .profileDetail .toolbar > .profileIdentity {
-    flex: 1 1 0;
-  }
-}
-.profileOverview .workMain .listitem {
-  display: flex;
-  padding: 12px 0;
-  gap: 10px;
-}
-.profileOverview .workMain .listitem:hover {
-  color: var(--blue);
-}
-.profileOverview .workMain .listitem strong {
-  font-variant-numeric: tabular-nums;
 }
 @media (max-width: 1000px) {
   .workOverview {

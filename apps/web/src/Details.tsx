@@ -11,6 +11,7 @@ import {
   Checkbox,
   Descriptions,
   Empty,
+  Input,
   Modal,
   Result,
   Segmented,
@@ -18,15 +19,32 @@ import {
   Tooltip,
 } from 'antd'
 import { FileDrop } from './FileDrop'
-import { detailSchema, fileSchema, kinds, labels, people, type Kind, type Row } from '@ops/shared'
+import {
+  detailSchema,
+  fileSchema,
+  kinds,
+  labels,
+  people,
+  type Data,
+  type Kind,
+  type Row,
+} from '@ops/shared'
+import './member.css'
 import { z } from 'zod'
 import { api, dayjs, includes, live, pending, titleOf, useGuard, useOps, currentStatus } from './store'
-import { Loading, Retry } from './Feedback'
+import { Loading, Retry, useFeedback } from './Feedback'
 import {
   ArrowLeft,
   Siren,
   CalendarDays,
   Camera,
+  Crop,
+  Contact,
+  UserRoundCheck,
+  ShieldCheck,
+  Search,
+  MapPin,
+  Copy,
   ChartGantt,
   Check,
   ChevronRight,
@@ -41,6 +59,7 @@ import {
   Paperclip,
   PanelsTopLeft,
   Plus,
+  Repeat2,
   Send,
   Trash2,
   Users,
@@ -65,7 +84,8 @@ import { Feed } from './Feed'
 import { Password } from './Editor'
 import { WorkOverview } from './WorkOverview'
 import { Contract, ProjectWork, serviceUsage } from './ProjectSummary'
-import { eventFields } from './daily'
+import { duration, eventFields } from './daily'
+import './dutyBrief.css'
 import { EventOverview } from './EventOverview'
 import { PhoneSheet, Popconfirm } from './Pickers'
 import { PhoneAdd } from './PhoneWeek'
@@ -88,12 +108,13 @@ const Documents = lazy(() => import('./Documents'))
 const Alerts = lazy(() => import('./Alerts'))
 const Activities = lazy(() => import('./Activities'))
 const Preview = lazy(() => import('./Preview'))
+const ImageCrop = lazy(() => import('./Logo').then((m) => ({ default: m.ImageCrop })))
 const Timeline = lazy(() => import('./Gantt'))
 const PhoneTimeline = lazy(() => import('./PhoneTimeline'))
 
 function sectionLabel(key: string, counts?: Record<string, number>) {
   const count = counts?.[key]
-  if (count === undefined) return key
+  if (!count) return key
   const title = `${count.toLocaleString('en')} ${key === 'Alerts' ? 'active alerts' : key.toLowerCase()}`
   return (
     <span className="sectionLabel">
@@ -193,6 +214,7 @@ function PhoneSections({
 function Thread({ kind, row, files = false }: { kind: Kind; row: Row; files?: boolean }) {
   const { run, name, fmt, can, admin, me, settings, mobile, data: workspace } = useOps()
   const [posting, post] = useState(false)
+  const [cropSource, cropPhoto] = useState<File | string>()
   const [text, set] = useState('')
   const url = usePageURL()
   const { file, preview } = url
@@ -202,12 +224,23 @@ function Thread({ kind, row, files = false }: { kind: Kind; row: Row; files?: bo
   useGuard(!!text)
   const path = kind + '/' + row.id
   const section = files ? 'files' : 'discussion'
+  function upload(file: File) {
+    const input = new FormData()
+    input.append('file', file)
+    post(true)
+    void run(() => api(path + '/files', 'POST', input), photo ? 'Profile photo updated' : 'Uploaded')
+      .then(() => {
+        if (page !== 1) go(1)
+      })
+      .catch(() => {})
+      .finally(() => post(false))
+  }
   const { data, error, isPending, refetch } = useQuery({
     queryKey: ['details', path, page, section],
     queryFn: async () =>
       z
         .object({ comments: detailSchema.array(), files: fileSchema.array(), more: z.boolean() })
-        .parse(await api(`${path}/details?page=${page}&section=${section}`)),
+        .parse(await api(`${path}/details?page=${page}&section=${section}${photo ? '&limit=6' : ''}`)),
   })
   const writable = !row.archived && (can(kind, row) || (kind === 'users' && me.id === row.id))
   if (isPending) return <Loading />
@@ -234,75 +267,118 @@ function Thread({ kind, row, files = false }: { kind: Kind; row: Row; files?: bo
     >
       {files ? (
         <>
-          {photo && (
-            <div className="profileIdentity">
-              <MemberAvatar user={row} size={80} />
-              <div>
-                <strong>{row.name}</strong>
-                <small>{row.avatar ? 'Current profile photo' : 'Using initials'}</small>
-              </div>
-            </div>
-          )}
           {writable && settings.enableUploads && (
             <FileDrop
               label={photo ? 'Upload avatar' : 'Upload file'}
               busy={posting}
               image={photo}
-              onFile={(file) => {
-                const input = new FormData()
-                input.append('file', file)
-                post(true)
-                void run(
-                  () => api(path + '/files', 'POST', input),
-                  photo ? 'Profile photo updated' : 'Uploaded',
-                )
-                  .then(() => {
-                    if (page !== 1) go(1)
-                  })
-                  .catch(() => {})
-                  .finally(() => post(false))
-              }}
+              onFile={photo ? cropPhoto : upload}
             />
           )}
-          {data.files.map((f) => (
-            <div className="line" key={f.id}>
-              <button className="plain link fileOpen" aria-label={f.name} onClick={() => preview(f.id)}>
-                <FileLabel file={f} />
-              </button>
-              <small>
-                {name(f.actor)} · {Math.ceil(f.size / 1024)} KB · {fmt(f.createdAt)}
-              </small>
-              {photo || mobile ? (
-                <Button
-                  type="text"
-                  icon={<Download />}
-                  aria-label={'Download ' + f.name}
-                  href={'/api/files/' + f.id}
-                  download={f.name}
-                />
-              ) : (
-                <a href={'/api/files/' + f.id}>Download</a>
-              )}
-              {writable && (admin || me.id === f.actor) && (
-                <Popconfirm
-                  danger
-                  title="Remove file?"
-                  description={f.name}
-                  onConfirm={() =>
-                    run(() => api('files/' + f.id, 'DELETE'), 'File removed').catch(() => null)
-                  }
+          {cropSource && (
+            <Suspense fallback={<Loading rows={1} />}>
+              <ImageCrop
+                avatar
+                source={cropSource}
+                title="Crop profile photo"
+                save={upload}
+                close={() => cropPhoto(undefined)}
+              />
+            </Suspense>
+          )}
+          {photo && !!data.files.length && <h3>Photo library</h3>}
+          <div className={photo ? 'photoLibrary' : 'threadFileList'}>
+            {data.files.map((f) => (
+              <div
+                className={photo ? 'photoTile' : 'line'}
+                key={f.id}
+                data-current={photo && row.avatar === f.id}
+              >
+                <button
+                  className="plain link fileOpen"
+                  aria-label={f.name}
+                  onClick={() => preview(f.id)}
                 >
-                  {photo || mobile ? (
-                    <Button danger type="text" icon={<Trash2 />} aria-label={'Remove ' + f.name} />
+                  {photo ? (
+                    <>
+                      <img src={`/api/files/${f.id}?thumbnail=1`} alt="" />
+                      <span title={f.name}>{f.name}</span>
+                    </>
                   ) : (
-                    <Button danger type="text">
-                      Remove
-                    </Button>
+                    <FileLabel file={f} />
                   )}
-                </Popconfirm>
-              )}
-            </div>
-          ))}
+                </button>
+                <small>
+                  {name(f.actor)} · {Math.ceil(f.size / 1024)} KB · {fmt(f.createdAt)}
+                </small>
+                {photo &&
+                  (row.avatar === f.id ? (
+                    <span className="photoActive">
+                      <Check /> Current
+                    </span>
+                  ) : (
+                    writable && (
+                      <Button
+                        type="primary"
+                        disabled={posting}
+                        onClick={async () => {
+                          post(true)
+                          try {
+                            await run(
+                              () => api(path + '/avatar', 'PUT', { photo: f.id, version: row.version }),
+                              'Profile photo updated',
+                            ).catch(() => null)
+                          } finally {
+                            post(false)
+                          }
+                        }}
+                      >
+                        Use photo
+                      </Button>
+                    )
+                  ))}
+                {photo && writable && settings.enableUploads && (
+                  <Button
+                    type="text"
+                    disabled={posting}
+                    icon={<Crop />}
+                    aria-label={'Crop ' + f.name}
+                    title="Crop photo"
+                    onClick={() => cropPhoto(`/api/files/${f.id}?preview=1`)}
+                  />
+                )}
+                {photo || mobile ? (
+                  <Button
+                    type="text"
+                    icon={<Download />}
+                    aria-label={'Download ' + f.name}
+                    href={'/api/files/' + f.id}
+                    download={f.name}
+                  />
+                ) : (
+                  <a href={'/api/files/' + f.id}>Download</a>
+                )}
+                {writable && (admin || me.id === f.actor) && (
+                  <Popconfirm
+                    danger
+                    title={photo ? 'Remove photo?' : 'Remove file?'}
+                    description={f.name}
+                    onConfirm={() =>
+                      run(() => api('files/' + f.id, 'DELETE'), 'File removed').catch(() => null)
+                    }
+                  >
+                    {photo || mobile ? (
+                      <Button danger type="text" icon={<Trash2 />} aria-label={'Remove ' + f.name} />
+                    ) : (
+                      <Button danger type="text">
+                        Remove
+                      </Button>
+                    )}
+                  </Popconfirm>
+                )}
+              </div>
+            ))}
+          </div>
           {!photo && !data.files.length && (
             <Empty description="No files" image={Empty.PRESENTED_IMAGE_SIMPLE} />
           )}
@@ -384,49 +460,163 @@ function Thread({ kind, row, files = false }: { kind: Kind; row: Row; files?: bo
     </div>
   )
 }
-function Profile({ row, counts }: { row: Row; counts: [string, string, number][] }) {
-  const { data, now, settings } = useOps()
+function memberWork(data: Data, id: string, now: string) {
+  const assigned = (v: Row) => people(v).includes(id) && live(v)
+  const projects = data.projects.filter((p) => assigned(p) && pending(p))
+  const tasks = data.tasks.filter(assigned)
+  const events = data.schedules
+    .filter((s) => assigned(s) && s.end > now)
+    .sort((a, b) => a.start.localeCompare(b.start))
+  return { projects, tasks, events }
+}
+
+function MemberHeader({ row, children }: { row: Row; children?: React.ReactNode }) {
+  const { data, now, settings, me, admin } = useOps()
+  const url = usePageURL()
+  const Title = children ? 'h1' : 'h2'
+  const avatar = <MemberAvatar user={row} size={78} />
+  const location = row.archived
+    ? 'Deleted user'
+    : row.active
+      ? currentStatus(data, row.id, now, settings)
+      : 'Inactive'
   return (
-    <div className="workOverview profileOverview">
-      <section className="surface workFacts">
-        <h2>
-          Profile details{' '}
-          <Status
-            value={
-              row.archived
-                ? 'Deleted user'
-                : row.active
-                  ? currentStatus(data, row.id, now, settings)
-                  : 'Inactive'
-            }
-          />
-        </h2>
+    <header className="memberHeader">
+      <div className="memberSky">
+        <div className="memberPhoto">
+          {children ? (
+            <button
+              className="plain photoButton"
+              aria-label="Profile photo"
+              title="Profile photo"
+              onClick={() => url.update({ photo: 1 })}
+            >
+              {avatar}
+              {!row.archived && (admin || row.id === me.id) && settings.enableUploads && <Camera />}
+            </button>
+          ) : (
+            avatar
+          )}
+        </div>
+        <div>
+          <small>@{row.username}</small>
+          <Title>{row.name}</Title>
+          <span>{row.position || 'Position not set'}</span>
+        </div>
+        <img className="memberPilot" src="/orbi-pilot.svg" alt="" />
+      </div>
+      <div className="memberStrip">
+        <span>
+          <MapPin />
+          {location}
+        </span>
+        {row.archived && <small>Retained for project history</small>}
+        {children && <div className="memberActions">{children}</div>}
+      </div>
+    </header>
+  )
+}
+
+function Profile({
+  row,
+  work,
+  dismiss,
+}: {
+  row: Row
+  work: ReturnType<typeof memberWork>
+  dismiss?: () => void
+}) {
+  const { data, fmt, today, now } = useOps()
+  const message = useFeedback()
+  const tasks = work.tasks.filter(pending).sort((a, b) => a.end.localeCompare(b.end))
+  const groups: [string, string, Kind, Row[]][] = [
+    ['Projects', 'Active projects', 'projects', work.projects],
+    ['Tasks', 'Open tasks', 'tasks', tasks],
+    ['Schedule', 'Upcoming events', 'schedules', work.events],
+  ]
+  const contact = row.contact?.trim()
+  return (
+    <div className="memberOverview">
+      <section className="memberInfo">
+        <h2>Profile details</h2>
         <dl>
-          <dt>Position</dt>
-          <dd>{row.position || 'Not set'}</dd>
-          <dt>Team</dt>
+          <dt>
+            <Users />
+            Team
+          </dt>
           <dd>{data.teams.find((t) => t.id === row.team)?.name || 'Unassigned'}</dd>
-          <dt>Reports to</dt>
+          <dt>
+            <UserRoundCheck />
+            Reports to
+          </dt>
           <dd>{row.superior ? <Person id={row.superior} /> : 'Unassigned'}</dd>
-          <dt>Contact</dt>
-          <dd>{row.contact || 'Not set'}</dd>
-          <dt>Access</dt>
+          <dt>
+            <Contact />
+            Contact
+          </dt>
+          <dd className="memberContact">
+            {!contact ? (
+              'Not set'
+            ) : (
+              <>
+                {/^[^\s@?]+@[^\s@?]+$/.test(contact) ? (
+                  <a href={`mailto:${contact}`}>{contact}</a>
+                ) : (
+                  <span>{contact}</span>
+                )}
+                <Button
+                  type="text"
+                  size="small"
+                  icon={<Copy />}
+                  aria-label="Copy contact"
+                  title="Copy contact"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(contact)
+                      message.success('Contact copied')
+                    } catch {
+                      message.error('Could not copy contact')
+                    }
+                  }}
+                />
+              </>
+            )}
+          </dd>
+          <dt>
+            <ShieldCheck />
+            Access
+          </dt>
           <dd>
-            {row.role} · {row.active ? 'Active' : 'Inactive'}
+            {row.role} · {row.archived ? 'Deleted user' : row.active ? 'Active' : 'Inactive'}
           </dd>
         </dl>
       </section>
-      <section className="surface workMain">
+      <section className="memberWork">
         <h2>Current work</h2>
-        {counts.map(([tab, label, count]) => {
+        {groups.map(([tab, label, kind, rows]) => {
           const Icon = tabIcons[tab]
+          const next = rows[0]
           return (
-            <Link key={tab} to={'?tab=' + encodeURIComponent(tab.toLowerCase())} className="listitem">
-              <Icon />
-              <span className="grow">{label}</span>
-              <strong>{countText(count)}</strong>
-              <ChevronRight />
-            </Link>
+            <div className="memberGroup" key={tab} data-kind={kind}>
+              <Link to={`/users/${row.id}?tab=${tab.toLowerCase()}`} onClick={dismiss}>
+                <Icon />
+                <span>{label}</span>
+                <strong>{countText(rows.length)}</strong>
+                <ChevronRight />
+              </Link>
+              {next && (
+                <Link className="memberNext" to={`/${kind}/${next.id}`}>
+                  <span>{titleOf(next)}</span>
+                  {kind === 'tasks' ? (
+                    <small className={next.end! < today ? 'late' : ''}>Due {fmt(next.end)}</small>
+                  ) : kind === 'schedules' ? (
+                    <small>{includes(next, now) ? 'Now' : fmt(next.start)}</small>
+                  ) : (
+                    <small>{next.code}</small>
+                  )}
+                </Link>
+              )}
+            </div>
           )
         })}
       </section>
@@ -444,7 +634,7 @@ export function RecordPreview({
   close: () => void
   dismiss: () => void
 }) {
-  const { data } = useOps()
+  const { data, now } = useOps()
   const navigate = useNavigate()
   const row: Row | undefined = data[kind].find((r) => r.id === id)
   return (
@@ -478,7 +668,14 @@ export function RecordPreview({
         )
       }
     >
-      {row && kind === 'projects' ? (
+      {row && kind === 'users' ? (
+        <div className="memberPreview">
+          <MemberHeader row={row} />
+          <Profile row={row} work={memberWork(data, id, now)} dismiss={dismiss} />
+        </div>
+      ) : row && (kind === 'availability' || kind === 'standby') ? (
+        <DutyBrief row={row} />
+      ) : row && kind === 'projects' ? (
         <ProjectPreview row={row} />
       ) : row ? (
         <>
@@ -579,6 +776,95 @@ function ProjectPreview({ row }: { row: Row }) {
         </details>
       </section>
     </div>
+  )
+}
+function DutyBrief({ row }: { row: Row }) {
+  const { data, fmt, settings, open, name, project } = useOps()
+  const member = data.users.find((u) => u.id === row.member)
+  const start = dayjs(row.start).tz(settings.timezone)
+  const end = dayjs(row.end).tz(settings.timezone)
+  const sameDay = start.isSame(end, 'day')
+  const away = ['Leave', 'Sick', 'Off Duty'].includes(row.status ?? '')
+  return (
+    <section className="dutyBrief" data-away={away}>
+      <header>
+        <button className="plain" onClick={() => row.member && open('users', row.member)}>
+          {member && <MemberAvatar user={member} size={52} />}
+          <span>
+            <strong>{name(row.member)}</strong>
+            <small>{row.status || row.category}</small>
+          </span>
+        </button>
+        {away && <img src="/orbi-rest.svg" alt="" />}
+      </header>
+      {row.archived && <Alert type="warning" title="Archived" />}
+      <div className="dutyInterval">
+        <div>
+          <CalendarDays aria-hidden />
+          {sameDay ? `${start.format('dddd')}, ${fmt(row.start, 'date')}` : 'Schedule'}
+          <strong>{duration(end.diff(start, 'minute'))}</strong>
+        </div>
+        <div>
+          <time dateTime={row.start}>
+            <small>Start</small>
+            <b>{fmt(row.start, 'time')}</b>
+            {!sameDay && fmt(row.start, 'date')}
+          </time>
+          <span aria-hidden />
+          <time dateTime={row.end}>
+            <small>End</small>
+            <b>{fmt(row.end, 'time')}</b>
+            {!sameDay && fmt(row.end, 'date')}
+          </time>
+        </div>
+        <small>{settings.timezone}</small>
+      </div>
+      {(row.location || row.area || row.project || row.client || row.backup) && (
+        <dl>
+          {(row.location || row.area) && (
+            <>
+              <dt>{row.area ? 'Area' : 'Location'}</dt>
+              <dd>{row.location || row.area}</dd>
+            </>
+          )}
+          {row.client && (
+            <>
+              <dt>Client</dt>
+              <dd>{row.client}</dd>
+            </>
+          )}
+          {row.project && (
+            <>
+              <dt>Project</dt>
+              <dd>
+                <Link to={`/projects/${row.project}`}>{project(row.project)}</Link>
+              </dd>
+            </>
+          )}
+          {row.backup && (
+            <>
+              <dt>Backup</dt>
+              <dd>
+                <Person id={row.backup} />
+              </dd>
+            </>
+          )}
+        </dl>
+      )}
+      {row.notes && (
+        <div className="dutyNote">
+          <h3>
+            <NotebookPen aria-hidden /> Notes
+          </h3>
+          <Notes text={row.notes} />
+        </div>
+      )}
+      {row.creator && (
+        <footer>
+          Created by <Person id={row.creator} />
+        </footer>
+      )}
+    </section>
   )
 }
 function Overview({ row: r, preview = false }: { row: Row; preview?: boolean }) {
@@ -707,17 +993,60 @@ export default function Details() {
     filters.set('project', r.id)
     return <Navigate replace to={`/schedules?${filters}`} />
   }
-  const personal = (key: Kind, rows: Row[]) => (
-    <div className={mobile ? undefined : 'surface scroll flush'}>
-      <GridTable kind={key} rows={rows} />
-    </div>
-  )
+  const [query, search] = url.field('q')
+  const personal = (key: Kind, rows: Row[]) => {
+    const term = query.trim().toLowerCase()
+    const filtered =
+      k === 'users' && term
+        ? rows.filter((v) =>
+            [titleOf(v), v.code, v.status, v.location, v.client].some((value) =>
+              value?.toLowerCase().includes(term),
+            ),
+          )
+        : rows
+    const label =
+      key === 'schedules' ? 'Upcoming events' : key === 'projects' ? 'Active projects' : 'Tasks'
+    return (
+      <div className={k === 'users' ? 'memberRecords' : mobile ? undefined : 'surface scroll flush'}>
+        {k === 'users' && (
+          <header>
+            <h2>
+              {label} <small>{filtered.length}</small>
+            </h2>
+            <Input
+              allowClear
+              prefix={<Search />}
+              placeholder={'Search ' + label.toLowerCase()}
+              aria-label={'Search ' + label.toLowerCase()}
+              value={query}
+              onChange={(e) => search(e.target.value)}
+            />
+          </header>
+        )}
+        {k === 'users' && !filtered.length ? (
+          <div className="memberEmpty">
+            <img src="/quiet-orbit.svg" alt="" />
+            <strong>{term ? 'No matches found' : `No ${label.toLowerCase()}`}</strong>
+            {term && (
+              <Button type="link" onClick={() => search('')}>
+                Clear search
+              </Button>
+            )}
+          </div>
+        ) : (
+          <GridTable kind={key} rows={filtered} />
+        )}
+      </div>
+    )
+  }
   const work = k === 'projects' || k === 'tasks'
   const profile = k === 'users'
   const items: Record<string, React.ReactNode> = {
     Overview:
       k === 'schedules' ? (
         <EventOverview key={r.id} event={data.schedules.find((e) => e.id === r.id)!} />
+      ) : k === 'availability' || k === 'standby' ? (
+        <DutyBrief row={r} />
       ) : work ? (
         <>
           {phone && k === 'projects' && !!counts?.Alerts && (
@@ -786,24 +1115,11 @@ export default function Details() {
         data.users.filter((u) => u.team === r.id),
       )
     else {
-      const assigned = (v: Row) => people(v).includes(r.id) && live(v)
-      const projects = data.projects.filter((p) => assigned(p) && pending(p))
-      const tasks = data.tasks.filter(assigned)
-      const events = data.schedules
-        .filter((s) => assigned(s) && s.end > now)
-        .sort((a, b) => a.start.localeCompare(b.start))
+      const member = memberWork(data, r.id, now)
+      const { projects, tasks, events } = member
       const visits = events.filter((s) => s.type === 'Onsite Visit')
       const visitsOnly = url.params.get('visits') === '1'
-      items.Overview = (
-        <Profile
-          row={r}
-          counts={[
-            ['Projects', 'Active projects', projects.length],
-            ['Tasks', 'Open tasks', tasks.filter(pending).length],
-            ['Schedule', 'Upcoming events', events.length],
-          ]}
-        />
-      )
+      items.Overview = <Profile row={r} work={member} />
       items.Projects = personal('projects', projects)
       items.Tasks = personal('tasks', tasks)
       items.Schedule = (
@@ -827,67 +1143,49 @@ export default function Details() {
     else items.Files = <Thread files kind={k} row={r} />
   }
   if (!phone && k !== 'projects' && (admin || !['users', 'teams'].includes(k)))
-    items['Change log'] = <Feed entity={r.id} audit={admin} />
+    items['Change log'] = <Feed entity={r.id} audit={admin} profile={profile} />
   const tabs = url.tab(Object.keys(items), initialTab)
   if (projectTab === 'members' || projectTab === 'change log') tabs.activeKey = 'Overview'
   if (projectTab === 'milestones') tabs.activeKey = 'Timeline'
-  const heading = profile ? (
-    <div className="workTitle profileIdentity">
-      <button
-        className="plain photoButton"
-        onClick={() => url.update({ photo: 1 })}
-        aria-label="Profile photo"
-        title="Profile photo"
-      >
-        <MemberAvatar user={r} size={52} />
-        {!r.archived && (admin || r.id === me.id) && settings.enableUploads && <Camera />}
-      </button>
-      <div>
-        <h1>{r.name}</h1>
+  const heading =
+    k === 'projects' ? (
+      <div className="workTitle projectHeading">
+        <div className="projectHeadline">
+          <Tooltip title={titleOf(r)} trigger={['hover', 'focus', 'click']}>
+            <h1 tabIndex={0}>{titleOf(r)}</h1>
+          </Tooltip>
+          <Status value={r.archived ? 'Archived' : r.status} />
+          <Priority row={r} />
+        </div>
         <small>
-          @{r.username}
-          {r.archived && ' · Deleted user · Retained for project history'}
+          {r.deliveryModel === 'Recurring service' ? 'Recurring service' : 'Project'} · {r.code}
         </small>
       </div>
-    </div>
-  ) : k === 'projects' ? (
-    <div className="workTitle projectHeading">
-      <div className="projectHeadline">
-        <Tooltip title={titleOf(r)} trigger={['hover', 'focus', 'click']}>
-          <h1 tabIndex={0}>{titleOf(r)}</h1>
-        </Tooltip>
-        <Status value={r.archived ? 'Archived' : r.status} />
+    ) : k === 'tasks' ? (
+      <>
+        <div className="workTitle">
+          <small>
+            {r.project ? (
+              <Link to={'/projects/' + r.project}>
+                <FolderKanban aria-hidden />
+                {data.projects.find((p) => p.id === r.project)?.name}
+              </Link>
+            ) : (
+              'Independent task'
+            )}
+          </small>
+          <h1>{titleOf(r)}</h1>
+        </div>
+        <TaskStatus row={r} />
         <Priority row={r} />
-      </div>
-      <small>
-        {r.deliveryModel === 'Recurring service' ? 'Recurring service' : 'Project'} · {r.code}
-      </small>
-    </div>
-  ) : k === 'tasks' ? (
-    <>
-      <div className="workTitle">
-        <small>
-          {r.project ? (
-            <Link to={'/projects/' + r.project}>
-              <FolderKanban aria-hidden />
-              {data.projects.find((p) => p.id === r.project)?.name}
-            </Link>
-          ) : (
-            'Independent task'
-          )}
-        </small>
+      </>
+    ) : (
+      <>
+        {r.logo && <CompanyLogo logo={r.logo} size={44} />}
+        <span className="muted">{r.status === 'Onsite' ? 'Onsite duty' : labels[k]}</span>
         <h1>{titleOf(r)}</h1>
-      </div>
-      <TaskStatus row={r} />
-      <Priority row={r} />
-    </>
-  ) : (
-    <>
-      {r.logo && <CompanyLogo logo={r.logo} size={44} />}
-      <span className="muted">{r.status === 'Onsite' ? 'Onsite duty' : labels[k]}</span>
-      <h1>{titleOf(r)}</h1>
-    </>
-  )
+      </>
+    )
   const actions = (
     <>
       {k === 'projects' &&
@@ -975,8 +1273,31 @@ export default function Details() {
     </>
   )
   return (
-    <div className={profile ? 'page workDetail profileDetail' : work ? 'page workDetail' : 'page'}>
-      {mobile ? (
+    <div
+      className={
+        profile
+          ? 'page workDetail profileDetail'
+          : k === 'projects' && !mobile
+            ? 'page workDetail projectDetail'
+            : work
+              ? 'page workDetail'
+              : 'page'
+      }
+    >
+      {profile ? (
+        <MemberHeader row={r}>
+          {!mobile && (
+            <Button
+              icon={<ArrowLeft />}
+              onClick={() => navigate(directoryPath('users'))}
+              aria-label="Back"
+            >
+              Directory
+            </Button>
+          )}
+          {actions}
+        </MemberHeader>
+      ) : mobile ? (
         <header className="phoneDetailHead">
           {heading}
           <div className="phoneActions">{actions}</div>
@@ -998,9 +1319,14 @@ export default function Details() {
               )
             }
           />
+          {k === 'projects' && (
+            <span className="projectEmblem" data-service={r.deliveryModel === 'Recurring service'}>
+              {r.deliveryModel === 'Recurring service' ? <Repeat2 /> : <FolderKanban />}
+            </span>
+          )}
           {heading}
           <div className="spacer" />
-          {actions}
+          {k === 'projects' ? <div className="row projectTools">{actions}</div> : actions}
         </div>
       )}
       {mobile && k === 'projects' && !r.archived && tabs.activeKey === 'Activities' && (
@@ -1020,6 +1346,7 @@ export default function Details() {
           key={r.id}
           {...tabs}
           className="detailTabs"
+          tabBarGutter={k === 'projects' || profile ? 4 : undefined}
           items={Object.entries(items).map(([label, children]) => {
             const Icon = tabIcons[label]
             return {
@@ -1048,7 +1375,19 @@ export default function Details() {
         <Modal
           open
           centered
-          title="Profile photo"
+          className="memberPhotoModal"
+          width={620}
+          title={
+            <div className="photoTitle">
+              <MemberAvatar user={r} size={64} />
+              <div>
+                Profile photo
+                <small>
+                  {r.name} · {r.avatar ? 'Current photo' : 'Using initials'}
+                </small>
+              </div>
+            </div>
+          }
           footer={null}
           onCancel={() => (url.file ? url.preview() : url.update({ photo: '' }, true))}
         >

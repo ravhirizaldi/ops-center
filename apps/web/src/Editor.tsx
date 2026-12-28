@@ -352,7 +352,7 @@ export function EditDrawer({ kind, row, initial, followUpOf, close }: Editor & {
         // Release the draft navigation guard before changing tabs.
         flushSync(close)
         navigate(recurring ? '/projects?model=Recurring+service' : '/projects')
-        if (repeat) edit('projects', undefined, { deliveryModel: r.deliveryModel })
+        if (repeat) edit('projects')
         return
       }
       close()

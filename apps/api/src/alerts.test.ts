@@ -213,6 +213,7 @@ it('formats event names as data, not markup, in email', () => {
   })
   expect(mail.html).toContain('<strong>&lt;img src=x&gt; **test**</strong>')
   expect(mail.html).toContain('Incident #12345678')
+  expect(mail.html).toContain('Powered by <b>Orbitail</b>')
   expect(mail.text).not.toContain('!md')
 })
 it('keeps collecting muted events while another integration pages normally', async () => {
@@ -443,7 +444,7 @@ it('renders the project template for night standby and retries the same email ov
       to: ['admin@example.org'],
       subject: `[P1] L1 #${a.id.slice(0, 8)}`,
       html: expect.stringContaining(`/alerts/${a.id}`),
-      text: `Claim by ${a.deadline.slice(0, 16).replace('T', ' ')} UTC\n\nhttps://office.codifiedtech.id/alerts/${a.id}`,
+      text: `Claim by ${a.deadline.slice(0, 16).replace('T', ' ')} UTC\n\nhttps://office.codifiedtech.id/alerts/${a.id}\n\nPowered by Orbitail`,
     })
     expect((await request(path, { ...policy, version: 1, emailSubject: 'Updated' }, 'PUT')).status).toBe(
       200,

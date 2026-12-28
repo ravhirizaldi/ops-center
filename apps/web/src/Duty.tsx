@@ -1,8 +1,7 @@
 import { countText } from './Count'
-import { useState } from 'react'
 import { viewOption } from './viewIcons'
 import { PhoneWeek } from './PhoneWeek'
-import { Button, DatePicker, Input, Segmented, Tag } from 'antd'
+import { Button, DatePicker, Input, Pagination, Segmented, Tag, Tabs } from 'antd'
 import { Dropdown } from './Pickers'
 import {
   Building2,
@@ -19,7 +18,7 @@ import { useNavigate } from 'react-router'
 import { overlappingEvents, people, type Row } from '@ops/shared'
 import { dayjs, live, useOps } from './store'
 import { dateKey } from './daily'
-import { Actions, Person } from './Collection'
+import { Actions, Person, Status } from './Collection'
 import { EmptyWork } from './Feedback'
 import { usePageURL } from './navigation'
 import { plain } from './Notes'
@@ -30,12 +29,13 @@ export default function Duty() {
   const url = usePageURL(),
     date = url.date('date', today)
   const [text, find] = url.field('q')
-  const [expanded, setExpanded] = useState(false)
+  const roster = usePageURL('roster.')
+  const [locationTab, setLocationTab] = roster.field('tab', 'office', ['office', 'away'])
   const visibleCount = 5
   const [scope, setScope] = url.field('scope', 'Team', ['Team', 'Mine'])
   const day = dayjs(date)
   const tomorrow = dayjs(today).add(1, 'day').format(dateKey)
-  const pick = (date: string) => url.update({ date })
+  const pick = (date: string) => url.update({ date, 'roster.page': '' })
   const local = (time: string) => dayjs.tz(`${date} ${time}`, settings.timezone).toISOString()
   const from = local('00:00'),
     to = dayjs.tz(day.add(1, 'day').format(dateKey), settings.timezone).toISOString()
@@ -62,6 +62,9 @@ export default function Duty() {
       (workday || assignments.some((a) => a.member === u.id && a.status === 'Office')),
   )
   const other = assignments.filter((a) => a.status !== 'Onsite')
+  const total = locationTab === 'office' ? office.length : away.length
+  const page = Math.min(roster.page, Math.ceil(total / visibleCount) || 1)
+  const offset = (page - 1) * visibleCount
   const coverage = data.standby.filter(onDay)
   const term = text.trim().toLowerCase()
   const client = (r: Row) => r.client || data.projects.find((p) => p.id === r.project)?.client
@@ -240,37 +243,78 @@ export default function Duty() {
             </article>
           ))}
         </section>
-        <aside className="surface">
-          <div className="line">
-            <h2>
-              <Building2 /> Office · {countText(office.length)}
-            </h2>
-          </div>
-          {office.slice(0, expanded ? office.length : visibleCount).map((u) => (
-            <div className="line dutyEngineer" key={u.id}>
-              <Person id={u.id} />
-              <Button
-                size="small"
-                type="text"
-                aria-label={'Plan visit for ' + u.name}
-                icon={<Plus />}
-                onClick={() => plan(u.id)}
-              />
-            </div>
-          ))}
-          {office.length > visibleCount && (
-            <Button type="link" block aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-              {expanded ? 'Show fewer' : `Show ${office.length - visibleCount} more`}
-            </Button>
-          )}
-          {!workday && <p className="muted">Non-working day</p>}
-          {!!away.length && <h3>Other locations & leave</h3>}
-          {away.map((a) => (
-            <button key={a.id} className="listitem" onClick={() => open('availability', a.id)}>
-              {name(a.member)} · {a.status}
-              <small>{time(a)}</small>
-            </button>
-          ))}
+        <aside className="surface dutyRoster">
+          <Tabs
+            activeKey={locationTab}
+            onChange={setLocationTab}
+            tabBarGutter={4}
+            items={[
+              {
+                key: 'office',
+                label: (
+                  <span>
+                    <Building2 /> Office <b>{countText(office.length)}</b>
+                  </span>
+                ),
+                children: (
+                  <>
+                    {office.slice(offset, offset + visibleCount).map((u) => (
+                      <div className="line dutyEngineer" key={u.id}>
+                        <Person id={u.id} />
+                        <Button
+                          size="small"
+                          type="text"
+                          aria-label={'Plan visit for ' + u.name}
+                          icon={<Plus />}
+                          onClick={() => plan(u.id)}
+                        />
+                      </div>
+                    ))}
+                    {!workday ? (
+                      <p className="muted">Non-working day</p>
+                    ) : (
+                      !office.length && <p className="muted">No members in the office</p>
+                    )}
+                  </>
+                ),
+              },
+              {
+                key: 'away',
+                label: (
+                  <span title="Other locations & leave">
+                    <MapPin /> Away <b>{countText(away.length)}</b>
+                  </span>
+                ),
+                children: (
+                  <>
+                    {away.slice(offset, offset + visibleCount).map((a) => (
+                      <div key={a.id} className="line dutyEngineer">
+                        <Person id={a.member} />
+                        <button
+                          className="plain dutyAway"
+                          aria-label={`${name(a.member)} · ${a.status} · ${time(a)}`}
+                          onClick={() => open('availability', a.id)}
+                        >
+                          <Status value={a.status} />
+                          <small>{time(a)}</small>
+                        </button>
+                      </div>
+                    ))}
+                    {!away.length && <p className="muted">No other locations or leave</p>}
+                  </>
+                ),
+              },
+            ]}
+          />
+          <Pagination
+            simple
+            hideOnSinglePage
+            size="small"
+            current={page}
+            total={total}
+            pageSize={visibleCount}
+            onChange={roster.go}
+          />
           <details
             open={url.params.has('more')}
             onToggle={(e) => {

@@ -201,11 +201,13 @@ export function Feed({
   audit = false,
   mini = false,
   table = false,
+  profile = false,
 }: {
   entity?: string
   audit?: boolean
   mini?: boolean
   table?: boolean
+  profile?: boolean
 }) {
   const [selected, select] = useState<Activity>()
   const categories = audit ? auditKinds : sharedKinds
@@ -219,17 +221,17 @@ export function Feed({
       categories.map((k) => k.value),
     ),
     q = useDelay(search)
-  const date = table ? url.date('date', '') : ''
-  const filter = table ? `&kind=${type}&date=${date}` : ''
+  const date = table || profile ? url.date('date', '') : ''
+  const filter = table || profile ? `&kind=${table ? type : ''}&date=${date}` : ''
   const { data: records, name, fmt, open, settings, mobile } = useOps()
   const { data, error, isPending, refetch } = useQuery({
-    queryKey: ['log', entity, audit, page, q, mini, filter, settings.timezone],
+    queryKey: ['log', entity, audit, page, q, mini, profile, filter, settings.timezone],
     queryFn: async () =>
       z
         .object({ items: z.array(activitySchema), more: z.boolean() })
         .parse(
           await api(
-            `activity?audit=${audit}&page=${page}&entity=${entity ?? ''}&q=${encodeURIComponent(q)}&limit=${mini ? 10 : 50}${filter}`,
+            `activity?audit=${audit}&page=${page}&entity=${entity ?? ''}&q=${encodeURIComponent(q)}&limit=${profile ? 8 : mini ? 10 : 50}${filter}`,
           ),
         ),
   })
@@ -255,7 +257,7 @@ export function Feed({
     )
   }
   return (
-    <section className={table ? 'page auditPage' : 'page'}>
+    <section className={table ? 'page auditPage' : profile ? 'page profileLog' : 'page'}>
       {selected && (
         <ChangeDetails
           entry={selected}
@@ -268,22 +270,24 @@ export function Feed({
           {!entity && !table && <h1>{title}</h1>}
           <Input
             allowClear
-            prefix={table && <Search />}
+            prefix={(table || profile) && <Search />}
             placeholder="Search activity"
             maxLength={100}
             value={search}
             onChange={(e) => set(e.target.value)}
           />
-          {table && (
+          {(table || profile) && (
             <>
-              <Select
-                aria-label={`${title} category`}
-                placeholder="All categories"
-                allowClear
-                options={categories}
-                value={type || undefined}
-                onChange={setType}
-              />
+              {table && (
+                <Select
+                  aria-label={`${title} category`}
+                  placeholder="All categories"
+                  allowClear
+                  options={categories}
+                  value={type || undefined}
+                  onChange={setType}
+                />
+              )}
               {mobile ? (
                 <Input
                   type="date"
@@ -316,6 +320,24 @@ export function Feed({
           <Retry error={error} retry={refetch} />
         ) : !data.items.length ? (
           <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} />
+        ) : profile ? (
+          <div className="memberHistory">
+            {data.items.map((r) => {
+              const actor = records.users.find((u) => u.id === r.actor)
+              return (
+                <article key={r.id}>
+                  {actor ? <MemberAvatar user={actor} size={32} /> : <Bell />}
+                  <div>
+                    <strong>{r.action}</strong>
+                    <small>
+                      {name(r.actor)} · <time dateTime={r.createdAt}>{fmt(r.createdAt)}</time>
+                    </small>
+                  </div>
+                  {changes(r)}
+                </article>
+              )
+            })}
+          </div>
         ) : table ? (
           <div className="auditList" role="table" aria-label={title}>
             <div className="auditLabels" role="row">

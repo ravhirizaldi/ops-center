@@ -81,7 +81,7 @@ function select(k: Kind) {
     )
   if (k === 'users')
     fields.push(
-      `(SELECT id FROM attachments WHERE user=r.id AND deleted=0 ORDER BY createdAt DESC LIMIT 1) AS avatar`,
+      `(SELECT id FROM attachments WHERE user=r.id AND deleted=0 ORDER BY coalesce(updatedAt,createdAt) DESC,rowid DESC LIMIT 1) AS avatar`,
     )
   return `SELECT ${fields.join()} FROM ${table(k)} r`
 }

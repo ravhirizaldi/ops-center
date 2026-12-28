@@ -301,11 +301,22 @@
   padding: 0;
   margin: 4px;
 }
+:is(.calendar, .renewalCalendar)
+  .fc
+  :is(.fc-day-sat, .fc-day-sun)
+  a:is(.fc-col-header-cell-cushion, .fc-daygrid-day-number, .fc-list-day-text, .fc-list-day-side-text) {
+  color: var(--red);
+}
 .calendar .fc-day-today .fc-daygrid-day-number {
   border-radius: 50%;
   color: white;
   background: #6242bf;
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 15%, transparent);
+}
+.calendar .fc .fc-day-today:is(.fc-day-sat, .fc-day-sun) .fc-daygrid-day-number {
+  color: white;
+  background: #c62b37;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--red) 15%, transparent);
 }
 .calendar .fc .fc-daygrid-day:hover {
   background: var(--soft);

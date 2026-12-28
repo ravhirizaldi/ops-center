@@ -365,6 +365,39 @@ it('keeps daily work independent, protects ownership, and batches explicit task 
   expect((await request(path + '?version=2', undefined, 'DELETE', author)).status).toBe(200)
   expect((await request(url)).status).toBe(404)
 })
+it('reuses a member’s own photo without changing upload history or accepting stale selections', async () => {
+  const auth = await login('member')
+  const path = `users/${member}`
+  const profile = async () => (await request(path)).json<Row>()
+  const old = uuid(),
+    recent = uuid(),
+    foreign = uuid()
+  for (const [id, owner, date] of [
+    [old, member, '2025-01-01'],
+    [recent, member, '2025-02-01'],
+    [foreign, other, '2025-03-01'],
+  ]) {
+    await env.DB.prepare(
+      "INSERT INTO attachments(id,user,actor,name,mime,size,createdAt) VALUES(?,?,?,'portrait.png','image/png',100,?)",
+    )
+      .bind(id, owner, owner, date + 'T00:00:00.000Z')
+      .run()
+  }
+  const { version, avatar } = await profile()
+  expect(avatar).toBe(recent)
+  const choose = (photo: string) => request(`${path}/avatar`, { photo, version }, 'PUT', auth)
+  expect((await request(`users/${other}/avatar`, { photo: foreign, version }, 'PUT', auth)).status).toBe(
+    403,
+  )
+  expect((await choose(foreign)).status).toBe(404)
+  expect((await choose(old)).status).toBe(200)
+  expect((await choose(recent)).status).toBe(409)
+  expect((await profile()).avatar).toBe(old)
+  const history = await (
+    await request(`${path}/details?section=files`)
+  ).json<{ files: { id: string }[] }>()
+  expect(history.files.map((f) => f.id)).toEqual([recent, old])
+})
 it('keeps original images and thumbnails private and reconciles both keys', async () => {
   const form = new FormData()
   const png = Uint8Array.from(

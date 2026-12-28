@@ -181,6 +181,11 @@ test('engineer records sessions and exports the same persisted work from reports
     (await req.post('/api/login', { headers, data: { ...login, username: 'arif' } })).ok(),
   ).toBeTruthy()
   const title = 'Site inspection ' + Date.now()
+  // The seeded engineer can already have a visit during this session.
+  const overlap = page.getByRole('dialog', { name: 'Overlapping time' })
+  await page.addLocatorHandler(overlap, () =>
+    overlap.getByRole('button', { name: 'Save anyway' }).click(),
+  )
   const { me } = await (await req.get('/api/me')).json()
   await page.goto('/daily')
   try {

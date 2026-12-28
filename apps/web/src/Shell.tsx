@@ -2,9 +2,10 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import { searchMenus, searchRecords, searchMore } from './workspaceSearch'
 import { PushPreference, requiresPush, restorePush } from './PushPreference'
 import { Link, Navigate, Route, Routes, useBlocker, useLocation, useNavigate } from 'react-router'
-import { App, Badge, Breadcrumb, Button, Drawer, Input, Layout, Menu, Modal, Tooltip } from 'antd'
+import { App, Badge, Breadcrumb, Button, Drawer, Input, Layout, Menu, Modal } from 'antd'
 import { countText } from './Count'
 import { Dropdown } from './Pickers'
+import { PoweredBy } from './PoweredBy'
 import {
   LayoutDashboard,
   NotebookPen,
@@ -17,6 +18,9 @@ import {
   ListChecks,
   ChartNoAxesGantt,
   MapPin,
+  Info,
+  Building2,
+  ArrowUpRight,
   ClipboardCheck,
   CalendarRange,
   ChartColumn,
@@ -180,6 +184,7 @@ export default function Shell({ me, settings, width }: { me: User; settings: Set
   const [editor, edit] = useState<Editor>(),
     [draft, daily] = useState<DailyDraft>(),
     [password, change] = useState(false),
+    [about, showAbout] = useState(false),
     [searchOpen, show] = useState(false),
     [query, search] = useState('')
   const blocker = useBlocker(() => drafts.size > 0)
@@ -207,6 +212,7 @@ export default function Shell({ me, settings, width }: { me: User; settings: Set
     return () => dialog.destroy()
   }, [blocker, modal])
   const [now, tick] = useState(new Date().toISOString())
+  const [savingOffice, setSavingOffice] = useState(false)
   const small = width < 1100,
     mobile = width < 700,
     phone = mobile || phoneDevice
@@ -379,6 +385,22 @@ export default function Shell({ me, settings, width }: { me: User; settings: Set
     },
   }
   const current = currentStatus(data, me.id, now, settings)
+  async function setOffice() {
+    const at = (time: string) => dayjs.tz(`${ops.today} ${time}`, settings.timezone).toISOString()
+    const start = at(settings.hours.start)
+    const end = at(settings.hours.end)
+    const scheduled = ops.data.availability.some(
+      (a) =>
+        !a.archived && a.member === me.id && a.status === 'Office' && a.start <= start && a.end >= end,
+    )
+    if (scheduled) return message.success('Office already set for today')
+    setSavingOffice(true)
+    try {
+      await ops.save('availability', { member: me.id, status: 'Office', start, end }).catch(() => null)
+    } finally {
+      setSavingOffice(false)
+    }
+  }
   const commands: { label: string; detail?: string; icon: React.ReactNode; action: () => void }[] =
     !palette
       ? []
@@ -511,10 +533,84 @@ export default function Shell({ me, settings, width }: { me: User; settings: Set
           </div>
         ))}
       </nav>
+      <button
+        className="productCredit"
+        aria-label="About Orbitail Enterprise"
+        title="Powered by Orbitail Enterprise"
+        onClick={() => showAbout(true)}
+      >
+        <PoweredBy compact={collapsed} />
+      </button>
     </>
   )
   return (
     <Context.Provider value={ops}>
+      <Modal
+        open={about}
+        className="orbitAbout"
+        destroyOnHidden
+        aria-label="About Orbitail Enterprise"
+        centered
+        width={600}
+        footer={null}
+        onCancel={() => showAbout(false)}
+      >
+        <div className="aboutSky">
+          <button
+            type="button"
+            className="aboutFlight"
+            aria-label="Make Orbi do a space flip"
+            title="Click Orbi!"
+            onClick={({ currentTarget }) => {
+              if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                message.success('Orbi says hi!')
+                return
+              }
+              currentTarget.animate(
+                [
+                  { transform: 'rotate(0) scale(1)' },
+                  { transform: 'rotate(-20deg) scale(.82)', offset: 0.18 },
+                  { transform: 'rotate(375deg) scale(1.1)', offset: 0.82 },
+                  { transform: 'rotate(360deg) scale(1)' },
+                ],
+                { duration: 950, easing: 'ease-in-out' },
+              )
+            }}
+          >
+            <img src="/orbi.svg" alt="" />
+          </button>
+          <div className="aboutWordmark">
+            <img src="/mark.svg" width="46" height="46" alt="" />
+            <h2>
+              Orbitail <span>Enterprise</span>
+            </h2>
+            <p>Keep IT in orbit.</p>
+          </div>
+        </div>
+        <div className="aboutLicense">
+          <div className="aboutHolder">
+            {settings.logo ? (
+              <img src={`/api/files/${settings.logo}?thumbnail=1`} alt="" />
+            ) : (
+              <Building2 aria-hidden />
+            )}
+            <div>
+              <small>Licensed to</small>
+              <strong>{settings.company}</strong>
+              {settings.appName !== settings.company && <span>{settings.appName}</span>}
+            </div>
+            <div className="aboutSeal" aria-hidden="true">
+              <img src="/mark.svg" alt="" />
+            </div>
+          </div>
+          <footer>
+            <span>Build {import.meta.env.VITE_ORBITAIL_BUILD}</span>
+            <a href="https://github.com/ravhirizaldi" target="_blank" rel="noopener noreferrer">
+              © {new Date().getFullYear()} Ravhi Rizaldi <ArrowUpRight aria-hidden />
+            </a>
+          </footer>
+        </div>
+      </Modal>
       <Layout className="shell" hasSider={!mobile}>
         {!mobile && (
           <Layout.Sider width={228} collapsedWidth={64} collapsed={collapsed} className="rail">
@@ -613,16 +709,37 @@ export default function Shell({ me, settings, width }: { me: User; settings: Set
                     )}
                   </Button>
                 </Dropdown>
-                <Tooltip title="Open onsite duty">
+                <Dropdown
+                  trigger={['click']}
+                  disabled={savingOffice}
+                  menu={{
+                    items: [
+                      {
+                        key: 'office',
+                        icon: <Building2 />,
+                        label: `Set Office · Today ${settings.hours.start}–${settings.hours.end}`,
+                      },
+                      { key: 'plan', icon: <MapPin />, label: 'Plan location' },
+                    ],
+                    onClick: ({ key }) => {
+                      if (key === 'office') void setOffice()
+                      else ops.edit('availability', undefined, { status: 'Onsite' })
+                    },
+                  }}
+                >
                   <Button
                     type="text"
-                    aria-label="Open onsite duty"
+                    aria-label={`Set location · ${current}`}
                     icon={<MapPin />}
-                    onClick={() => navigate('/duty')}
+                    loading={savingOffice}
                   >
-                    {!small && current}
+                    {!small && (
+                      <>
+                        {current} <ChevronDown />
+                      </>
+                    )}
                   </Button>
-                </Tooltip>
+                </Dropdown>
               </>
             )}
             <Button
@@ -673,6 +790,7 @@ export default function Shell({ me, settings, width }: { me: User; settings: Set
                             { key: 'settings', label: 'Settings', icon: <Cog /> },
                           ]),
                       { key: 'password', label: 'Change password', icon: <KeyRound /> },
+                      { key: 'about', label: 'About Orbitail', icon: <Info /> },
                     ],
                   },
                   { type: 'divider' },
@@ -683,6 +801,7 @@ export default function Shell({ me, settings, width }: { me: User; settings: Set
                   else if (key === 'alerts') navigate('/alerts')
                   else if (key === 'settings') navigate('/settings')
                   else if (key === 'password') change(true)
+                  else if (key === 'about') showAbout(true)
                   else if (key === 'out') {
                     try {
                       await api('logout', 'POST')

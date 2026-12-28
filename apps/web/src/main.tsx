@@ -1,4 +1,6 @@
 import './zodConfig'
+import { workspaceTitle } from '@ops/shared'
+import { PoweredBy } from './PoweredBy'
 import { StrictMode, lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, RouterProvider, useRouteError } from 'react-router'
@@ -21,7 +23,7 @@ function useBrand(brand?: { appName: string; logo: string }) {
   const { appName, logo } = brand ?? {}
   useEffect(() => {
     if (!appName) return
-    document.title = appName
+    document.title = workspaceTitle(appName)
     document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content', appName)
     const icon = logo ? `/api/brand/icon.png?v=${encodeURIComponent(logo)}` : '/icon-512.png'
     document
@@ -155,6 +157,7 @@ function Login() {
             Sign in
           </Button>
         </Form>
+        <PoweredBy />
       </section>
     </main>
   )

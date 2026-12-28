@@ -2,7 +2,7 @@ import { countText } from './Count'
 import { lazy, Suspense, type ReactNode } from 'react'
 import { usePageURL } from './navigation'
 import { plain } from './Notes'
-import { Button, Drawer, Progress } from 'antd'
+import { Button, Drawer, Pagination } from 'antd'
 import { TeamStrip } from './TeamStrip'
 import {
   ArrowUpRight,
@@ -19,7 +19,6 @@ import {
 } from 'lucide-react'
 import { Link } from 'react-router'
 import { contractStatus, people, type Row } from '@ops/shared'
-import { Contract } from './ProjectSummary'
 import { currentStatus, dayjs, includes, live, pending, useOps } from './store'
 import { Due, Person, Priority, Status, TaskStatus } from './Collection'
 import { useDaily, duration, enrich, chronological, monday, dateKey, type Entry } from './daily'
@@ -29,7 +28,7 @@ import { AgendaItem } from './AgendaItem'
 import { useDay, SignDay } from './DayReports'
 import './personal.css'
 const Detail = lazy(() => import('./Activities').then((m) => ({ default: m.Detail })))
-const Workload = lazy(() => import('./Workload'))
+import Workload from './Workload'
 function PersonalDesk({
   submission,
   day,
@@ -329,16 +328,82 @@ function Panel({
     </section>
   )
 }
+function Deadlines({ renewals }: { renewals: Row[] }) {
+  const { data, today, open, fmt, project } = useOps()
+  const url = usePageURL('deadlines.')
+  const groups: Record<string, Row[]> = {
+    'Expiring soon': renewals.filter((r) => r.contractEnd! >= today),
+    Expired: renewals.filter((r) => r.contractEnd! < today).reverse(),
+    Milestones: data.milestones.filter(pending).sort((a, b) => a.end.localeCompare(b.end)),
+  }
+  const tabs = Object.keys(groups)
+  const [tab, choose] = url.field('group', tabs.find((key) => groups[key].length) || tabs[0], tabs)
+  const rows = groups[tab]
+  const milestone = tab === 'Milestones'
+  const size = 5
+  const page = Math.min(url.page, Math.ceil(rows.length / size) || 1)
+  return (
+    <Panel heading="Project deadlines" to="projects">
+      <div className="deadlineTabs">
+        {tabs.map((key) => (
+          <button key={key} aria-pressed={tab === key} onClick={() => choose(key)}>
+            {key} <b>{countText(groups[key].length)}</b>
+          </button>
+        ))}
+      </div>
+      {rows.slice((page - 1) * size, page * size).map((r) => {
+        const due = (milestone ? r.end : r.contractEnd)!
+        return (
+          <button
+            className="deadlineEntry"
+            key={r.id}
+            onClick={() => open(milestone ? 'milestones' : 'projects', r.id)}
+          >
+            <time dateTime={due} className={due < today ? 'late' : ''}>
+              {dayjs(due).format('DD')}
+              <small>{dayjs(due).format('MMM')}</small>
+            </time>
+            <span>
+              <strong>{milestone ? r.title : r.name}</strong>
+              <small>
+                {[milestone ? project(r.project) : r.client || r.code, fmt(due)]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </small>
+            </span>
+            <ArrowRight />
+          </button>
+        )
+      })}
+      {!rows.length && (
+        <p className="muted">
+          {milestone
+            ? 'No open milestones'
+            : tab === 'Expired'
+              ? 'No expired contracts'
+              : 'No contracts expiring soon'}
+        </p>
+      )}
+      <Pagination
+        size="small"
+        hideOnSinglePage
+        showSizeChanger={false}
+        current={page}
+        pageSize={size}
+        total={rows.length}
+        onChange={url.go}
+      />
+    </Panel>
+  )
+}
 export function Dashboard({ team = false }: { team?: boolean }) {
-  const { data, me, today, now, fmt, open, settings, mobile } = useOps()
+  const { data, me, today, now, fmt, open, settings } = useOps()
   const { field, date } = usePageURL()
   const day = team ? today : date('date', today)
   const [current, select] = field('activity')
   const [review, setReview] = field('review', '', ['', 'Activities', 'Work time', 'Follow-ups'])
   const reports = useDay(today)
   const own = reports.data?.find((r) => r.member === me.id)
-  const dueReports = reports.data?.filter((r) => !['Day off', 'On leave'].includes(r.status)) ?? []
-  const submitted = dueReports.filter((r) => r.submittedAt).length
   const follow = useDaily({ member: team ? undefined : me.id, to: today, required: '1' })
   const todayWork = useDaily({ from: today, to: today, member: team ? undefined : me.id })
   const otherDay = useDaily({ from: day, to: day, member: me.id }, !team && day !== today)
@@ -462,195 +527,100 @@ export function Dashboard({ team = false }: { team?: boolean }) {
               ))
             )}
           </Drawer>
-          <section className="surface teamRoster">
-            <div className="rosterHeading">
-              <h2>Team today</h2>
-              {reports.data && (
-                <Link to="/submissions">
-                  {dueReports.length
-                    ? `${countText(submitted)} of ${countText(dueReports.length)} submitted`
-                    : 'No reports due'}
-                  {!!dueReports.length && (
-                    <Progress
-                      percent={(100 * submitted) / dueReports.length}
-                      showInfo={false}
-                      size="small"
-                    />
-                  )}
-                </Link>
-              )}
-            </div>
-            {reports.isPending ? (
-              <Loading rows={4} />
-            ) : (
-              reports.data && (
-                <div className="rosterRows">
-                  <div className="rosterLine rosterLabels">
-                    <span>Team member</span>
-                    <span>Location now</span>
-                    <span>Activities</span>
-                    <span>Work time</span>
-                    <span>Open tasks</span>
-                    <span>Daily report</span>
-                  </div>
-                  {reports.data.map((r) => {
-                    const location = currentStatus(data, r.member, now, settings)
-                    const visit =
-                      visits.find((v) => includes(v, now) && people(v).includes(r.member)) ??
-                      onsite.find((v) => includes(v, now) && v.member === r.member)
-                    const tasks = active.filter((t) => people(t).includes(r.member))
-                    const overdue = tasks.filter((t) => t.end < today).length
-                    return (
-                      <div className="rosterLine" key={r.member}>
-                        <Person id={r.member} />
-                        <span className="rosterLocation">
-                          {location === 'Onsite' && visit?.location ? (
-                            <Link to="/duty">
-                              <MapPin /> {visit.location}
-                            </Link>
-                          ) : (
-                            location
-                          )}
-                        </span>
-                        <Link to={'/team-activities?member=' + r.member}>
-                          {countText(r.count)}
-                          <span className="rosterMobile"> activities</span>
-                        </Link>
-                        <span>{duration(r.duration)}</span>
-                        <Link to={'/tasks?person=' + r.member}>
-                          {countText(tasks.length)}
-                          <span className="rosterMobile"> open</span>
-                          {!!overdue && <span className="late"> · {countText(overdue)} overdue</span>}
-                        </Link>
-                        <Link to={'/submissions?review=' + r.member}>
-                          <Status value={r.status} />
-                        </Link>
-                      </div>
-                    )
-                  })}
-                </div>
-              )
-            )}
-          </section>
+          <Workload
+            tasks={active}
+            reports={reports.data}
+            loading={reports.isPending}
+            visits={visits}
+            onsite={onsite}
+          />
         </>
       )}
       {reports.error && <Retry error={reports.error} retry={reports.refetch} />}
       {follow.error && <Retry error={follow.error} retry={follow.refetch} />}
       {team ? (
         <div className="dashGrid">
-          <Panel
-            heading={team ? 'Team activities today' : 'Today’s activities'}
-            to={log.slice(1)}
-            extra={team ? null : <small>Due {settings.hours.end}</small>}
-          >
-            {todayWork.error ? (
-              <Retry error={todayWork.error} retry={todayWork.refetch} />
-            ) : todayWork.isPending ? (
-              <Loading rows={3} />
-            ) : entries.length ? (
-              entries.map((r) => (
-                <button className="listitem workEntry" key={r.id} onClick={() => select(r.id)}>
-                  <time>{r.startTime || '—'}</time>
-                  <div className="grow">
-                    <strong>{r.title}</strong>
+          <div className="teamColumn">
+            <Panel heading="Team activities today" to={log.slice(1)}>
+              {todayWork.error ? (
+                <Retry error={todayWork.error} retry={todayWork.refetch} />
+              ) : todayWork.isPending ? (
+                <Loading rows={3} />
+              ) : entries.length ? (
+                entries.map((r) => (
+                  <button className="listitem workEntry" key={r.id} onClick={() => select(r.id)}>
+                    <time>{r.startTime || '—'}</time>
+                    <div className="grow">
+                      <strong>{r.title}</strong>
+                      <small>
+                        {r.reporter} · {r.projectName}
+                      </small>
+                    </div>
+                    <Status value={r.status} />
+                    <span>{r.endTime ? duration(minutes(r)) : '—'}</span>
+                  </button>
+                ))
+              ) : (
+                <EmptyWork icon={NotebookPen} title="No activities logged today" />
+              )}
+            </Panel>
+
+            <Deadlines renewals={renewals} />
+          </div>
+          <div className="teamColumn">
+            <Panel heading="Today’s schedule" to="schedules" extra={<small>{settings.timezone}</small>}>
+              {agenda.map((row) => (
+                <AgendaItem key={row.id} row={row} />
+              ))}
+              {!agenda.length && !standby.length && (
+                <EmptyWork icon={CalendarDays} title="No other events today" />
+              )}
+              {!!standby.length && <h3>On-call coverage</h3>}
+              {standby.map((s) => (
+                <button key={s.id} className="listitem" onClick={() => open('standby', s.id)}>
+                  <Headset />
+                  <div>
+                    {s.category}
                     <small>
-                      {team ? r.reporter : r.category} · {r.projectName}
+                      {team ? data.users.find((u) => u.id === s.member)?.name + ' · ' : ''}
+                      {includes(s, now) ? 'Now' : fmt(s.start)} – {fmt(s.end)}
                     </small>
                   </div>
-                  <Status value={r.status} />
-                  <span>{r.endTime ? duration(minutes(r)) : '—'}</span>
-                </button>
-              ))
-            ) : (
-              <EmptyWork icon={NotebookPen} title="No activities logged today">
-                {!mobile && (
-                  <span>
-                    Record meetings, client work or internal coordination.
-                    <br />A project or task is optional.
-                  </span>
-                )}
-              </EmptyWork>
-            )}
-          </Panel>
-          <Panel heading="Today’s schedule" to="schedules" extra={<small>{settings.timezone}</small>}>
-            {agenda.map((row) => (
-              <AgendaItem key={row.id} row={row} />
-            ))}
-            {!agenda.length && (
-              <EmptyWork
-                icon={CalendarDays}
-                title={team ? 'No other events today' : 'No events today'}
-              />
-            )}
-            {!!standby.length && <h3>On-call coverage</h3>}
-            {standby.map((s) => (
-              <button key={s.id} className="listitem" onClick={() => open('standby', s.id)}>
-                <Headset />
-                <div>
-                  {s.category}
-                  <small>
-                    {team ? data.users.find((u) => u.id === s.member)?.name + ' · ' : ''}
-                    {includes(s, now) ? 'Now' : fmt(s.start)} – {fmt(s.end)}
-                  </small>
-                </div>
-              </button>
-            ))}
-          </Panel>
-          <Panel heading="Onsite duty" to="duty">
-            {!onsite.length && !visits.length && (
-              <EmptyWork icon={MapPin} title="No field assignments today" />
-            )}
-            {visits.map((v) => (
-              <button key={v.id} className="listitem" onClick={() => open('schedules', v.id)}>
-                <div>
-                  {v.location} · {v.title}
-                  <small>
-                    {people(v)
-                      .map((id) => data.users.find((u) => u.id === id)?.name)
-                      .join(', ')}{' '}
-                    · {v.allDay ? 'All day' : `${fmt(v.start, 'time')} – ${fmt(v.end, 'time')}`}
-                  </small>
-                </div>
-              </button>
-            ))}
-            {onsite.map((r) => (
-              <div key={r.id} className="line">
-                <Person id={r.member} />
-                <span>
-                  {[r.location, data.projects.find((p) => p.id === r.project)?.name ?? r.client]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </span>
-                <span>
-                  {fmt(r.start, 'time')} – {fmt(r.end, 'time')}
-                </span>
-              </div>
-            ))}
-          </Panel>
-          <Panel heading="Project deadlines" to="projects">
-            <h3>Contract renewals · {countText(renewals.length)}</h3>
-            {renewals.map((p) => (
-              <button key={p.id} className="listitem" onClick={() => open('projects', p.id)}>
-                {p.name}
-                <Contract row={p} />
-              </button>
-            ))}
-            <h3>Upcoming milestones</h3>
-            {data.milestones
-              .filter(pending)
-              .sort((a, b) => a.end.localeCompare(b.end))
-              .map((r) => (
-                <button className="listitem" key={r.id} onClick={() => open('milestones', r.id)}>
-                  {r.title}
-                  <small>{fmt(r.end)}</small>
                 </button>
               ))}
-          </Panel>
-          <Panel heading="Open tasks by team member" to="tasks">
-            <Suspense fallback={<Loading rows={3} />}>
-              <Workload />
-            </Suspense>
-          </Panel>
+              <Link className="onsiteSummary" to="/duty">
+                <MapPin /> Onsite duty
+                <small>{onsite.length + visits.length || 'No assignments today'}</small>
+                <ArrowUpRight />
+              </Link>
+              {visits.map((v) => (
+                <button key={v.id} className="listitem" onClick={() => open('schedules', v.id)}>
+                  <div>
+                    {v.location} · {v.title}
+                    <small>
+                      {people(v)
+                        .map((id) => data.users.find((u) => u.id === id)?.name)
+                        .join(', ')}{' '}
+                      · {v.allDay ? 'All day' : `${fmt(v.start, 'time')} – ${fmt(v.end, 'time')}`}
+                    </small>
+                  </div>
+                </button>
+              ))}
+              {onsite.map((r) => (
+                <div key={r.id} className="line">
+                  <Person id={r.member} />
+                  <span>
+                    {[r.location, data.projects.find((p) => p.id === r.project)?.name ?? r.client]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                  <span>
+                    {fmt(r.start, 'time')} – {fmt(r.end, 'time')}
+                  </span>
+                </div>
+              ))}
+            </Panel>
+          </div>
         </div>
       ) : (
         <PersonalDesk

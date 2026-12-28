@@ -31,6 +31,7 @@ type State = {
   collapsed: boolean
   compact: boolean
   hidden: Record<string, string[]>
+  projectViews?: Record<string, 'Grid' | 'Table'>
   boards?: Record<string, { columns: string[]; cards: string[]; collapsed: string[] }>
   set: (v: Partial<State>) => void
 }

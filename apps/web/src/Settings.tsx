@@ -39,7 +39,7 @@ const sections = [
     title: settingsSections.workspace,
     icon: Building2,
     description:
-      'The name and logo are public on sign-in and app icons. They also appear in navigation, notifications and exported reports.',
+      'Your application name and logo are public on sign-in and app icons. They also appear in navigation, notifications and reports. Orbitail Enterprise branding stays visible when you customize your workspace.',
     fields: ['appName', 'company', 'logo'],
   },
   {
