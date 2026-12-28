@@ -1,5 +1,5 @@
 import { ChevronRight } from 'lucide-react'
-import { Link } from 'react-router'
+import { PreviewLink as Link } from './PreviewLink'
 import type { Row } from '@ops/shared'
 import { dayjs, useOps } from './store'
 import { dateKey } from './daily'

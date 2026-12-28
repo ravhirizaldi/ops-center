@@ -115,13 +115,15 @@ export const workspaceQuery = (userId: string) => ({
   queryKey: ['workspace', userId],
   queryFn: workspace,
 })
-export function useInbox(page = 1, filter = 'All') {
+export function useInbox(page: number, filter: string, limit: number) {
   return useQuery({
-    queryKey: ['notices', page, filter],
+    queryKey: ['notices', page, filter, limit],
     queryFn: async () =>
       z
         .object({ items: z.array(noticeSchema), more: z.boolean(), unread: z.number() })
-        .parse(await api(`notifications?page=${page}&filter=${encodeURIComponent(filter)}`)),
+        .parse(
+          await api(`notifications?page=${page}&limit=${limit}&filter=${encodeURIComponent(filter)}`),
+        ),
   })
 }
 export function useLive() {
@@ -132,6 +134,19 @@ export function useLive() {
       timer: number,
       delay = 1000
     const seen = new Set<string>()
+    let alertTimer: number | undefined
+    function refreshAlerts() {
+      alertTimer = undefined
+      void client.invalidateQueries({
+        predicate: ({ queryKey: [key] }) =>
+          typeof key === 'string' &&
+          (key === 'alert' ||
+            key.startsWith('alerts?') ||
+            key.endsWith('/alerts') ||
+            key === 'project-counts' ||
+            key === 'notices'),
+      })
+    }
     function connect() {
       ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/live`)
       ws.onopen = () => {
@@ -143,7 +158,9 @@ export function useLive() {
         if (!seen.has(e.data)) {
           seen.add(e.data)
           if (seen.size > 250) seen.clear()
-          void refresh()
+          if (typeof e.data === 'string' && e.data.startsWith('alerts:')) {
+            alertTimer ??= window.setTimeout(refreshAlerts, 250)
+          } else void refresh()
         }
       }
       ws.onclose = () => {
@@ -158,6 +175,7 @@ export function useLive() {
     return () => {
       disposed = true
       clearTimeout(timer)
+      clearTimeout(alertTimer)
       ws?.close()
     }
   }, [])
@@ -233,7 +251,7 @@ export function currentStatus(data: Data, id: string, now: string, settings: Set
   return settings.workingDays.includes(local.day()) &&
     time >= settings.hours.start &&
     time < settings.hours.end
-    ? 'Office assumed'
+    ? 'Office'
     : 'Off hours'
 }
 export const drafts = new Set<symbol>()

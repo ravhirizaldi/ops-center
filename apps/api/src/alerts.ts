@@ -1,20 +1,22 @@
+import { renderAlertEmail } from '@ops/shared/alert-email'
 import { timingSafeEqual } from 'node:crypto'
 import { Buffer } from 'node:buffer'
 import { z } from 'zod'
 import {
   monitorEvent,
+  alertRecipients,
   people,
-  renderAlertEmail,
   responseTimes,
   severities,
   type AlertSource,
+  type AlertOverview,
   type MonitoringAlert,
   type Settings,
 } from '@ops/shared'
 import dayjs from 'dayjs'
 import utc from 'dayjs/plugin/utc'
 import timezone from 'dayjs/plugin/timezone'
-import { digest, policyFor, sourceColumns } from './alertConfig'
+import { activeAlertCount, digest, policyFor, sourceColumns } from './alertConfig'
 import { alertUrl, deliverAlerts, stamp, telegram, type AlertEnv } from './alertDelivery'
 import { body, configuration, fail, log, page, uuid, type Ctx } from './core'
 import { read } from './records'
@@ -26,14 +28,55 @@ dayjs.extend(timezone)
 const access = `(?1=1 OR p.owner=?2 OR EXISTS(SELECT 1 FROM project_members WHERE project=p.id AND user=?2))`
 const columns = `a.id,a.version,a.project,a.integration,a.sensorId,a.title,a.message,a.severity,a.occurrences,
   a.openedAt,a.lastAt,a.deadline,a.backupAt,a.responder,a.acknowledgedAt,a.recoveredAt,a.closedAt,a.stage,a.routedTo`
+const muteEnd = `max(coalesce(s.muteUntil,''),coalesce(g.policy->>'muteUntil',''))`
+const alertJoins = `FROM alerts a JOIN projects p ON p.id=a.project
+    JOIN alert_sources s ON s.id=a.integration
+    LEFT JOIN clients cl ON cl.id=p.clientId LEFT JOIN alert_policies g ON g.project=p.id`
+
+async function overview(c: Ctx, filters: string[], args: (string | number)[]) {
+  const db = c.env.DB
+  const now = Date.now()
+  const asOf = new Date(now).toISOString()
+  const start = new Date(now - 86400000).toISOString()
+  const scope = filters.length ? ` AND ${filters.join(' AND ')}` : ''
+  // One snapshot for the open queue and both edges of each incident.
+  const hourly = (field: 'openedAt' | 'recoveredAt') =>
+    db
+      .prepare(
+        `SELECT CAST((unixepoch(a.${field})-unixepoch(?))/3600 AS INTEGER) bucket, count(*) total
+      ${alertJoins} WHERE a.${field}>=? AND a.${field}<=?${scope} GROUP BY bucket`,
+      )
+      .bind(start, start, asOf, ...args)
+  const [active, opened, recovered] = await db.batch([
+    db
+      .prepare(
+        `SELECT severity, sum(muted) muted,
+      sum(NOT muted AND responder IS NULL) waiting,
+      sum(NOT muted AND responder IS NOT NULL) owned,
+      sum(NOT muted AND responder IS NULL AND deadline<=?) overdue
+      FROM (SELECT a.severity,a.responder,a.deadline,${muteEnd}>? muted
+        ${alertJoins} WHERE a.recoveredAt IS NULL${scope}) GROUP BY severity`,
+      )
+      .bind(asOf, asOf, ...args),
+    hourly('openedAt'),
+    hourly('recoveredAt'),
+  ])
+  const hours = Array.from({ length: 24 }, () => ({ opened: 0, recovered: 0 }))
+  for (const [key, result] of [
+    ['opened', opened],
+    ['recovered', recovered],
+  ] as const) {
+    for (const row of result.results as { bucket: number; total: number }[])
+      hours[Math.min(23, row.bucket)][key] = row.total
+  }
+  return c.json({ asOf, open: active.results as AlertOverview['open'], hours } satisfies AlertOverview)
+}
 export async function listAlerts(c: Ctx) {
   const db = c.env.DB,
     me = c.var.me
   const args: (string | number)[] = []
   if (c.req.query('view') === 'count') {
-    const count = await db
-      .prepare('SELECT count(*) AS total FROM alerts WHERE recoveredAt IS NULL')
-      .first<number>('total')
+    const count = await db.prepare(activeAlertCount).first<number>('count(*)')
     return c.json({ count })
   }
   if (c.req.query('view') === 'integrations') {
@@ -48,16 +91,23 @@ export async function listAlerts(c: Ctx) {
   }
   const query = page
     .extend({
-      view: z.enum(['active', 'history']).default('active'),
+      view: z.enum(['active', 'history', 'overview']).default('active'),
+      q: z.string().trim().max(150).optional(),
       project: z.uuid().optional(),
       customer: z.string().max(250).optional(),
       severity: z.enum(severities).optional(),
-      ack: z.enum(['waiting', 'owned']).optional(),
+      ack: z.enum(['waiting', 'owned', 'overdue', 'muted', 'pending', 'responding']).optional(),
       responder: z.uuid().optional(),
     })
     .parse(c.req.query())
   const history = query.view === 'history'
-  const conditions = [history ? 'a.recoveredAt IS NOT NULL' : 'a.recoveredAt IS NULL']
+  const conditions: string[] = []
+  if (query.q) {
+    conditions.push(
+      `instr(lower(a.id||' '||a.title||' '||a.message||' '||s.name||' '||p.name||' '||coalesce(a.sensorId,'')),lower(?))>0`,
+    )
+    args.push(query.q)
+  }
   if (query.project) {
     conditions.push('p.id=?')
     args.push(query.project)
@@ -66,20 +116,40 @@ export async function listAlerts(c: Ctx) {
     conditions.push('coalesce(cl.name,p.client)=?')
     args.push(query.customer)
   }
+  if (query.view === 'overview') return overview(c, conditions, args)
+  conditions.push(history ? 'a.recoveredAt IS NOT NULL' : 'a.recoveredAt IS NULL')
   if (query.severity) {
     conditions.push('a.severity=?')
     args.push(query.severity)
   }
-  if (query.ack)
-    conditions.push(query.ack === 'owned' ? 'a.responder IS NOT NULL' : 'a.responder IS NULL')
+  if (query.ack) {
+    const now = new Date().toISOString()
+    if (query.ack === 'muted') {
+      conditions.push(`${muteEnd}>?`)
+      args.push(now)
+    } else {
+      conditions.push(
+        query.ack === 'owned' || query.ack === 'responding'
+          ? 'a.responder IS NOT NULL'
+          : 'a.responder IS NULL',
+      )
+      if (query.ack !== 'owned' && query.ack !== 'waiting') {
+        conditions.push(`${muteEnd}<=?`)
+        args.push(now)
+      }
+      if (query.ack === 'overdue') {
+        conditions.push('a.deadline<=?')
+        args.push(now)
+      }
+    }
+  }
   if (query.responder) {
     conditions.push('coalesce(a.responder,a.routedTo)=?')
     args.push(query.responder)
   }
   const rows = await db
     .prepare(
-      `SELECT ${columns},g.policy->>'muteUntil' muteUntil FROM alerts a JOIN projects p ON p.id=a.project
-    LEFT JOIN clients cl ON cl.id=p.clientId LEFT JOIN alert_policies g ON g.project=p.id
+      `SELECT ${columns},s.name source,s.provider,nullif(${muteEnd},'') muteUntil ${alertJoins}
     WHERE ${conditions.join(' AND ')} ORDER BY ${history ? 'a.recoveredAt DESC' : 'a.responder IS NOT NULL,a.deadline'},a.id LIMIT ? OFFSET ?`,
     )
     .bind(...args, query.limit + 1, (query.page - 1) * query.limit)
@@ -223,13 +293,15 @@ async function route(
   settings: Settings,
   a: Pick<
     MonitoringAlert,
-    'project' | 'id' | 'stage' | 'severity' | 'deadline' | 'backupAt' | 'version'
+    'project' | 'id' | 'title' | 'stage' | 'severity' | 'deadline' | 'backupAt' | 'version'
   >,
   now: number,
+  sourceMute?: string | null,
 ) {
   const db = env.DB,
     policy = await policyFor(db, a.project),
     iso = new Date(now).toISOString()
+  if (sourceMute && sourceMute > (policy.muteUntil ?? '')) policy.muteUntil = sourceMute
   if (policy.muteUntil && policy.muteUntil > iso) {
     return [
       db
@@ -267,19 +339,13 @@ async function route(
         )
         .bind(a.project, iso, iso, policy.category, policy.category, JSON.stringify(members))
         .first<{ member: string; backup: string | null }>()
-  const active = (id?: string | null) => (id && members.includes(id) ? id : null)
-  const backup = active(shift?.backup) ?? active(policy.backup)
-  const pic = active(policy.pic) ?? active(project.owner)
+  const { backup, pic, officeRecipients } = alertRecipients(policy, members, project.owner, shift)
   let stage = a.stage + 1
   if (stage === 1 && !office && !shift) stage = backup ? 2 : 3
   if (stage === 2 && !backup) stage = 3
   if (now >= Date.parse(a.deadline) - 59999) stage = 3
   const target = stage === 3 ? pic : stage === 2 ? backup : (shift?.member ?? null)
-  const recipients = target
-    ? [target]
-    : stage === 1 && office
-      ? members.filter((id) => !policy.recipients.length || policy.recipients.includes(id))
-      : []
+  const recipients = target ? [target] : stage === 1 && office ? officeRecipients : []
   const chat = office ? policy.officeGroup : policy.nightGroup
   const label = stage === 3 ? 'PM/PIC' : stage === 2 ? 'Backup' : office ? 'Project team' : 'L1'
   const next =
@@ -321,6 +387,7 @@ async function route(
     )
     if (policy.email) {
       const email = renderAlertEmail(policy, {
+        event: a.title,
         id: a.id.slice(0, 8),
         severity: a.severity,
         route: label,
@@ -330,10 +397,10 @@ async function route(
       writes.push(
         db
           .prepare(
-            `INSERT INTO alert_mail(id,alert,user,subject,body)
-      SELECT j.value->>'id',?,c.user,?,? FROM json_each(?) j JOIN alert_contacts c ON c.user=j.value->>'user' WHERE c.email IS NOT NULL`,
+            `INSERT INTO alert_mail(id,alert,user,subject,body,html)
+      SELECT j.value->>'id',?,c.user,?,?,? FROM json_each(?) j JOIN alert_contacts c ON c.user=j.value->>'user' WHERE c.email IS NOT NULL`,
           )
-          .bind(a.id, email.subject, email.text, rows),
+          .bind(a.id, email.subject, email.text, email.html, rows),
       )
     }
   }
@@ -418,8 +485,17 @@ async function recordEvent(
         ...(await route(
           env,
           settings,
-          { id, project: source.project, version: 1, stage: 0, severity: event.severity, ...times },
+          {
+            id,
+            title: event.title || event.sensorId,
+            project: source.project,
+            version: 1,
+            stage: 0,
+            severity: event.severity,
+            ...times,
+          },
           now,
+          source.muteUntil,
         )),
       )
     } else {
@@ -525,7 +601,7 @@ async function checkSites(env: Env, now: number) {
     )
     .bind(next, now)
     .all<AlertSource>()
-  if (!checks.results.length) return false
+  if (!checks.results.length) return
   const settings = await configuration(db)
   let changed = false
   for (let i = 0; i < checks.results.length; i += 5) {
@@ -565,20 +641,21 @@ async function checkSites(env: Env, now: number) {
       }),
     )
   }
-  return changed
+  return changed ? settings : undefined
 }
 export async function alertTick(env: Env, now: number) {
   const db = env.DB
-  const changed = await checkSites(env, now)
+  const checkSettings = await checkSites(env, now)
   const due = await db
     .prepare(
       `SELECT ${columns} FROM alerts a LEFT JOIN alert_policies g ON g.project=a.project
-    WHERE a.nextAt<=?1 AND coalesce(g.policy->>'muteUntil','')<=?1 ORDER BY a.nextAt LIMIT 40`,
+    JOIN alert_sources s ON s.id=a.integration
+    WHERE a.nextAt<=?1 AND coalesce(g.policy->>'muteUntil','')<=?1 AND coalesce(s.muteUntil,'')<=?1 ORDER BY a.nextAt LIMIT 40`,
     )
     .bind(new Date(now).toISOString())
     .all<MonitoringAlert>()
-  if (changed || due.results.length) {
-    const settings = await configuration(db)
+  if (checkSettings || due.results.length) {
+    const settings = checkSettings ?? (await configuration(db))
     for (const alert of due.results) {
       try {
         await db.batch(await route(env, settings, alert, now))
@@ -586,7 +663,7 @@ export async function alertTick(env: Env, now: number) {
         if (!String(error).includes('NOT NULL constraint failed: alerts.version')) throw error
       }
     }
-    await env.ROOM.getByName('operations').broadcast(uuid())
+    await env.ROOM.getByName('operations').broadcast('alerts:' + uuid())
     if (settings.notifications) await env.ROOM.getByName('operations').sendPush()
   }
   await deliverAlerts(env)

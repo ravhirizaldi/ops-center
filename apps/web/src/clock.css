@@ -1,0 +1,95 @@
+.activityDateMenu .ant-picker-panel-container {
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+}
+.activityDateMenu .ant-picker-date-panel .ant-picker-header {
+  background: var(--soft);
+  color: var(--blue);
+}
+.activityDateMenu .ant-picker-date-panel .ant-picker-content {
+  height: auto;
+}
+.activityDateMenu .ant-picker-date-panel td.ant-picker-cell {
+  padding-block: clamp(1px, calc(2dvh - 10px), 6px);
+}
+.deskClock {
+  width: min(352px, calc(100vw - 64px));
+  font-variant-numeric: tabular-nums;
+  max-height: calc(100dvh - 60px);
+  overflow: auto;
+}
+@media (min-width: 992px) and (max-width: 1030px) {
+  .deskClock {
+    width: 314px;
+  }
+}
+.deskClock header,
+.deskClock footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.deskClock header {
+  padding: 10px 12px;
+  border-radius: 13px;
+  background: var(--soft);
+  color: var(--blue);
+  font:
+    650 17px Bricolage,
+    sans-serif;
+}
+.deskClock header time {
+  margin-left: auto;
+  color: var(--ink);
+  font:
+    700 21px ui-monospace,
+    monospace;
+}
+.hourGrid,
+.minuteGrid {
+  display: grid;
+  gap: 4px;
+  padding-block: 12px;
+  grid-template-columns: repeat(6, 1fr);
+}
+.minuteGrid {
+  grid-template-columns: repeat(10, 1fr);
+}
+.deskClock button:not(.ant-btn) {
+  border: 1px solid transparent;
+  border-radius: 9px;
+  padding: 0;
+  height: 34px;
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    500 14px Inter,
+    sans-serif;
+  cursor: pointer;
+}
+.deskClock button[data-mark='true'],
+.deskClock button:not(.ant-btn):hover {
+  background: var(--soft);
+  color: var(--blue);
+  font-weight: 700;
+}
+.deskClock button[data-current='true'] {
+  border-color: var(--blue);
+}
+.deskClock button:not(.ant-btn)[aria-pressed='true'] {
+  background: #6242bf;
+  color: white;
+}
+.deskClock footer {
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+}
+.activityToday {
+  color: var(--blue);
+  background: var(--soft);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 7px;
+  border-radius: 7px;
+}

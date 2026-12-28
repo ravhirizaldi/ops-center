@@ -1,6 +1,6 @@
 import { countText } from './Count'
-import { lazy, Suspense, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Drawer, Input, Pagination, Segmented, Tag, Tooltip } from 'antd'
 import {
@@ -14,6 +14,11 @@ import {
   Building2,
   Calculator,
   Cable,
+  Boxes,
+  Copy,
+  Layers,
+  Monitor,
+  ShipWheel,
   ChevronRight,
   Cpu,
   DatabaseBackup,
@@ -38,6 +43,7 @@ import {
   labLink,
   labTarget,
   type Calculator as CalculatorKey,
+  type Command,
   type LabEntry,
   type LabLink,
 } from '@ops/shared'
@@ -48,6 +54,15 @@ import { Popconfirm, Select } from './Pickers'
 import { blankCommand, labNumber, loadLabs, referenceName, toolName, type EditorDraft } from './labStore'
 import { recipes } from './labRecipes'
 import './labs.css'
+
+const platformIcons = new Map<string, LucideIcon>([
+  ['docker', Boxes],
+  ['kubernetes', ShipWheel],
+  ['linux', Terminal],
+  ['windows powershell', Monitor],
+  ['vmware powercli', Server],
+  ['veeam powershell', DatabaseBackup],
+])
 
 const Editor = lazy(() => import('./LabEditor'))
 const Sizing = lazy(() => import('./LabCalculator'))
@@ -170,6 +185,9 @@ export default function Labs() {
   const { data, me, name, fmt, run, mobile } = useOps()
   const message = useFeedback()
   const path = useParams()['*'] ?? ''
+  const locationEntry = useLocation()
+  const navigate = useNavigate()
+  const scroll = useRef<HTMLDivElement>(null)
   const url = usePageURL()
   const [query, search] = url.field('q')
   const team = data.teams.find((t) => t.id === me.team && !t.archived)
@@ -186,6 +204,18 @@ export default function Labs() {
   const [linking, showLinks] = useState(false)
   const library = useQuery({ queryKey: ['labs', me.id, team?.id], queryFn: () => loadLabs(), gcTime: 0 })
   const entries = library.data ?? []
+  // Store the anchor on this browser history entry, not on the calculator URL.
+  useLayoutEffect(() => {
+    const anchor = window.history.state?.labAnchor
+    if (!anchor || !scroll.current) return
+    const link = Array.from(scroll.current.querySelectorAll<HTMLAnchorElement>('.labTool > a')).find(
+      (el) => el.pathname === anchor.path,
+    )
+    if (!link) return
+    scroll.current.scrollTop +=
+      link.getBoundingClientRect().top - scroll.current.getBoundingClientRect().top - anchor.offset
+    link.focus({ preventScroll: true })
+  }, [locationEntry.key])
   const cache = useQueryClient()
   const starKey = ['lab-stars', me.id]
   const favorites = useQuery({
@@ -219,12 +249,22 @@ export default function Labs() {
   const home = !path,
     book = path === 'cookbook',
     catalog = path === 'calculators'
-  const [section, id] = path.split('/')
-  const item = section === 'items' ? entries.find((e) => e.id === id) : undefined
+  const preview = (home || book) && url.params.get('command')
+  const [section, id] = (preview || path).split('/')
+  function commandLink(command: string) {
+    const params = new URLSearchParams(url.params)
+    params.set('command', command)
+    return '?' + params.toString()
+  }
+  const item =
+    section === 'items'
+      ? entries.find((e) => e.id === id && (!preview || e.content.tool === 'cookbook'))
+      : undefined
   const recipe = section === 'cookbook' && Object.hasOwn(recipes, id) ? recipes[id] : undefined
   const content = item?.content ?? recipe?.command
   const tool =
-    content?.tool ?? (section === 'calculators' ? calculatorKey.safeParse(id).data : undefined)
+    content?.tool ??
+    (!preview && section === 'calculators' ? calculatorKey.safeParse(id).data : undefined)
   const own = item?.owner === me.id
   const heading =
     item?.title ??
@@ -258,8 +298,25 @@ export default function Labs() {
     const spec = k === 'cookbook' ? null : calculators[k]
     const Icon = icons[k] ?? icons[spec?.group ?? ''] ?? Calculator
     return (
-      <article key={k} className="labTool">
-        <Link to={withLink(k === 'cookbook' ? '/labs/cookbook' : `/labs/calculators/${k}`)}>
+      <article key={k} className="labTool" data-group={spec?.group}>
+        <Link
+          to={withLink(k === 'cookbook' ? '/labs/cookbook' : `/labs/calculators/${k}`)}
+          state={{ fromLabList: true }}
+          onClick={(e) => {
+            if (!scroll.current || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+            const link = e.currentTarget
+            window.history.replaceState(
+              {
+                ...window.history.state,
+                labAnchor: {
+                  path: link.pathname,
+                  offset: link.getBoundingClientRect().top - scroll.current.getBoundingClientRect().top,
+                },
+              },
+              '',
+            )
+          }}
+        >
           <Icon aria-hidden />
           <span>
             <strong>{title}</strong>
@@ -275,12 +332,16 @@ export default function Labs() {
   const tools = calculatorKeys.filter((k) =>
     matches(toolName(k), calculators[k].group, calculators[k].hint),
   )
-  const platforms = [
-    ...new Set([
-      ...Object.values(recipes).map((r) => r.command.platform),
-      ...entries.flatMap((r) => (r.content.tool === 'cookbook' ? [r.content.platform] : [])),
-    ]),
-  ].sort()
+  const platformKey = (value: string) => value.trim().replace(/\s+/g, ' ').toLowerCase()
+  const platformNames = new Map<string, string>()
+  for (const label of [
+    ...Object.values(recipes).map((r) => r.command.platform),
+    ...entries.flatMap((r) => (r.content.tool === 'cookbook' ? [r.content.platform] : [])),
+  ]) {
+    const key = platformKey(label)
+    if (!platformNames.has(key)) platformNames.set(key, label.trim())
+  }
+  const platforms = [...platformNames.values()].sort((a, b) => a.localeCompare(b))
   const [platform, selectPlatform] = url.field('platform', '', platforms)
   const related = (r: LabEntry) =>
     !linked ||
@@ -295,7 +356,6 @@ export default function Labs() {
   const filtered = entries.filter(
     (r) =>
       (book ? r.content.tool === 'cookbook' : catalog ? r.content.tool !== 'cookbook' : true) &&
-      (!book || !platform || (r.content.tool === 'cookbook' && r.content.platform === platform)) &&
       related(r) &&
       (scope === 'Archived' ? r.archived : !r.archived) &&
       (scope !== 'Team' || (team && r.team === team.id)) &&
@@ -314,14 +374,15 @@ export default function Labs() {
           : []),
       ),
   )
-  const page = Math.min(url.page, Math.ceil(filtered.length / 12) || 1)
-  const top = home && !term ? (['cookbook', ...featured] as const) : []
-  const pinned =
-    home && !term ? (['cookbook', ...calculatorKeys] as const).filter((k) => stars.has(k)) : []
-  const starter = Object.entries(recipes).filter(
-    ([, r]) =>
-      (!book || !platform || r.command.platform === platform) &&
-      matches(r.title, r.command.platform, r.command.code),
+  const [category, changeCategory] = url.field('category', 'Quick picks', ['Quick picks', ...groups])
+  const picks = [...new Set([...calculatorKeys.filter((k) => stars.has(k)), ...featured])]
+  const quickTools =
+    category === 'Quick picks' ? picks : tools.filter((k) => calculators[k].group === category)
+  const commands =
+    entries.filter((r) => !r.archived && r.content.tool === 'cookbook').length +
+    Object.keys(recipes).length
+  const starter = Object.entries(recipes).filter(([, r]) =>
+    matches(r.title, r.command.platform, r.command.code),
   )
   async function archive(entry: LabEntry) {
     const keepTeam = entry.team === team?.id ? entry.team : null
@@ -330,54 +391,261 @@ export default function Labs() {
       entry.archived ? 'Restored' : 'Archived',
     ).catch(() => null)
   }
-  return (
-    <section className="page labs">
-      <header className="toolbar">
-        {!home && (
-          <Link to={withLink(back)} aria-label="Back" className="labBack">
-            <ArrowLeft />
+  function savedRow(r: LabEntry) {
+    const Icon = r.content.tool === 'cookbook' ? Terminal : Calculator
+    return (
+      <article className="labRow" key={r.id}>
+        <Link
+          to={
+            r.content.tool === 'cookbook'
+              ? commandLink('items/' + r.id)
+              : withLink(`/labs/items/${r.id}`)
+          }
+        >
+          <Icon />
+          <span>
+            <strong>{r.title}</strong>
+            <small>
+              {r.content.tool === 'cookbook'
+                ? `${r.content.platform} · ${r.content.impact}`
+                : toolName(r.content.tool)}
+              {r.tags.length ? ' · ' + r.tags.join(', ') : ''}
+              {r.links.length ? ` · ${countText(r.links.length)} linked` : ''}
+            </small>
+          </span>
+          <span className="labByline">
+            <Audience item={r} />
+            <small>
+              {name(r.owner)} · {fmt(r.updatedAt, 'date')}
+            </small>
+          </span>
+        </Link>
+        {star(r.id, r.title)}
+      </article>
+    )
+  }
+  function starterCard([key, r]: (typeof starter)[number]) {
+    return (
+      <article className="labTool" key={key}>
+        <Link to={commandLink('cookbook/' + key)}>
+          <Terminal />
+          <span>
+            <strong>{r.title}</strong>
+            <small>{r.command.platform}</small>
+          </span>
+          <ChevronRight />
+        </Link>
+      </article>
+    )
+  }
+  const groupsByPlatform = new Map<string, React.ReactNode[]>()
+  function groupCommand(path: string, title: string, command: Command, entry?: LabEntry) {
+    const key = platformKey(command.platform)
+    const rows = groupsByPlatform.get(key) ?? []
+    const href = commandLink(path)
+    const params = /\{\{[a-zA-Z]\w*\}\}/.test(command.code)
+    rows.push(
+      <article className="recipeRow" key={path}>
+        <Link to={href}>
+          <strong>{title}</strong>
+          <code>{command.code.split('\n', 1)[0]}</code>
+          <span className="recipeSource">
+            {entry ? name(entry.owner) : 'Starter'}
+            {command.impact !== 'Read-only' && <Tag color="orange">{command.impact}</Tag>}
+          </span>
+        </Link>
+        {entry && star(entry.id, title)}
+        {params ? (
+          <Link className="recipeFill" to={href} aria-label={'Fill parameters: ' + title}>
+            Fill in <ChevronRight />
           </Link>
-        )}
-        <h1>{heading}</h1>
-        {tool && !recipe && star(item?.id ?? tool, heading)}
-        {book && star('cookbook', heading)}
-        <div className="spacer" />
-        {item && (
-          <Tooltip title="Copy link">
+        ) : (
+          <Tooltip title="Copy command">
             <Button
-              icon={<Link2 />}
-              aria-label="Copy link"
+              type="text"
+              icon={<Copy />}
+              aria-label={'Copy command: ' + title}
               onClick={async () => {
                 try {
-                  await navigator.clipboard.writeText(`${location.origin}/labs/items/${item.id}`)
-                  message.success('Link copied')
+                  await navigator.clipboard.writeText(command.code)
+                  message.success('Command copied')
                 } catch {
-                  message.error('Copy the page URL from the address bar.')
+                  message.error('Open the command to copy it manually.')
                 }
               }}
             />
           </Tooltip>
         )}
-        {item && own && (
-          <>
-            {item.version > 1 && (
-              <Button icon={<History />} aria-label="Version history" onClick={() => showHistory(true)}>
-                {!mobile && 'History'}
-              </Button>
-            )}
-            <Popconfirm
-              title={item.archived ? 'Restore this item?' : 'Archive this item?'}
-              onConfirm={() => archive(item)}
+      </article>,
+    )
+    groupsByPlatform.set(key, rows)
+  }
+  if (book) {
+    for (const r of filtered)
+      if (r.content.tool === 'cookbook') groupCommand('items/' + r.id, r.title, r.content, r)
+    if (scope === 'All')
+      for (const [key, r] of starter) groupCommand('cookbook/' + key, r.title, r.command)
+  }
+  const visiblePlatforms = platforms.filter(
+    (label) => (!platform || platform === label) && groupsByPlatform.has(platformKey(label)),
+  )
+  const pageSize = 12
+  const total = book
+    ? visiblePlatforms.reduce((sum, label) => sum + groupsByPlatform.get(platformKey(label))!.length, 0)
+    : filtered.length
+  const page = Math.min(url.page, Math.ceil(total / pageSize) || 1)
+  const startIndex = (page - 1) * pageSize
+  const pagination = (
+    <Pagination
+      hideOnSinglePage
+      showSizeChanger={false}
+      pageSize={pageSize}
+      current={page}
+      total={total}
+      onChange={url.go}
+    />
+  )
+  let offset = 0
+  const pageGroups = visiblePlatforms
+    .map((label) => {
+      const key = platformKey(label)
+      const group = groupsByPlatform.get(key)!
+      const rows = group.slice(
+        Math.max(0, startIndex - offset),
+        Math.max(0, startIndex + pageSize - offset),
+      )
+      offset += group.length
+      return { key, label, rows }
+    })
+    .filter((group) => group.rows.length)
+  function platformNav(label: string) {
+    const key = platformKey(label)
+    const Icon = label ? (platformIcons.get(key) ?? Terminal) : Layers
+    const count = label
+      ? (groupsByPlatform.get(key)?.length ?? 0)
+      : filtered.length + (scope === 'All' ? starter.length : 0)
+    return (
+      <button
+        key={label}
+        type="button"
+        aria-pressed={platform === label}
+        onClick={() => selectPlatform(label)}
+      >
+        <Icon />
+        <span>{label || 'All platforms'}</span>
+        <small>{countText(count)}</small>
+      </button>
+    )
+  }
+  const actions = item && (
+    <div className="row labButtons">
+      <Tooltip title="Copy link">
+        <Button
+          icon={<Link2 />}
+          aria-label="Copy link"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(`${location.origin}/labs/items/${item.id}`)
+              message.success('Link copied')
+            } catch {
+              message.error('Copy the page URL from the address bar.')
+            }
+          }}
+        />
+      </Tooltip>
+      {own && (
+        <>
+          {item.version > 1 && (
+            <Button icon={<History />} aria-label="Version history" onClick={() => showHistory(true)}>
+              {!mobile && 'History'}
+            </Button>
+          )}
+          <Popconfirm
+            title={item.archived ? 'Restore this item?' : 'Archive this item?'}
+            onConfirm={() => archive(item)}
+          >
+            <Button
+              icon={item.archived ? <ArchiveRestore /> : <Archive />}
+              aria-label={item.archived ? 'Restore' : 'Archive'}
             >
-              <Button
-                icon={item.archived ? <ArchiveRestore /> : <Archive />}
-                aria-label={item.archived ? 'Restore' : 'Archive'}
-              >
-                {!mobile && (item.archived ? 'Restore' : 'Archive')}
-              </Button>
-            </Popconfirm>
-          </>
+              {!mobile && (item.archived ? 'Restore' : 'Archive')}
+            </Button>
+          </Popconfirm>
+        </>
+      )}
+    </div>
+  )
+  const detail = (
+    <>
+      {item && (
+        <div className="labMeta">
+          <div className="row labButtons">
+            {item.archived && <Tag>Archived</Tag>}
+            <strong>{name(item.owner)}</strong>
+            <span>
+              <Audience item={item} /> · {fmt(item.updatedAt)} · v{item.version}
+            </span>
+            {item.tags.map((t) => (
+              <Tag key={t}>{t}</Tag>
+            ))}
+          </div>
+          {item.notes && <p className="copy">{item.notes}</p>}
+          <References links={item.links} entries={entries} />
+        </div>
+      )}
+      <Suspense fallback={<Loading />}>
+        {content?.tool === 'cookbook' ? (
+          <Cookbook
+            key={id}
+            command={content}
+            own={own && !item?.archived}
+            save={(copy) => start(content, copy)}
+          />
+        ) : tool && tool !== 'cookbook' ? (
+          <Sizing
+            key={item?.version}
+            tool={tool}
+            title={item?.title}
+            initial={content}
+            own={own && !item?.archived}
+            save={(v, copy) => start(v, copy)}
+          />
+        ) : (
+          (preview || (!home && !book && !catalog)) &&
+          (library.isPending ? (
+            <Loading />
+          ) : (
+            <EmptyWork icon={LockKeyhole} title="Item unavailable">
+              <Link to="/labs">Return to Engineering Labs</Link>
+            </EmptyWork>
+          ))
         )}
+      </Suspense>
+    </>
+  )
+  return (
+    <section className={book ? 'page labs cookbookPage' : home ? 'page labs labHome' : 'page labs'}>
+      <header className="toolbar">
+        {!home && (
+          <Link
+            to={withLink(book ? '/labs' : back)}
+            aria-label="Back"
+            className="labBack"
+            onClick={(e) => {
+              if (!locationEntry.state?.fromLabList || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
+                return
+              e.preventDefault()
+              navigate(-1)
+            }}
+          >
+            <ArrowLeft />
+          </Link>
+        )}
+        <h1>{book ? 'Command Cookbook' : home ? 'Engineering Labs' : heading}</h1>
+        {!preview && actions}
+        {!preview && tool && !recipe && star(item?.id ?? tool, heading)}
+        {book && star('cookbook', heading)}
+        <div className="spacer" />
         {(home || book) && (
           <Button type="primary" icon={<Plus />} onClick={() => start(blankCommand)}>
             New command
@@ -396,7 +664,7 @@ export default function Labs() {
             allowClear
             onChange={(e) => search(e.target.value)}
           />
-          {book && (
+          {book && mobile && (
             <Select
               aria-label="Platform or vendor"
               placeholder="All platforms"
@@ -406,16 +674,26 @@ export default function Labs() {
               onChange={selectPlatform}
             />
           )}
-          {!home && <Link to={withLink('/labs')}>All tools</Link>}
-          {catalog && <Link to={withLink('/labs/cookbook')}>Cookbook</Link>}
-          {!catalog && (
-            <Link to={withLink('/labs/calculators')}>
-              All calculators <ArrowRight />
+          {book && (
+            <Select
+              aria-label="Command collection"
+              options={scopes.map((value) => ({
+                value,
+                label: value === 'All' ? 'All commands' : value,
+              }))}
+              value={scope}
+              onChange={choose}
+            />
+          )}
+          {catalog && (
+            <Link to={withLink('/labs/cookbook')}>
+              <BookOpen />
+              Cookbook
             </Link>
           )}
         </div>
       )}
-      <div className="labScroll">
+      <div className="labScroll" ref={scroll}>
         {linked && (
           <div className="row labContext">
             <Link2 />
@@ -464,18 +742,52 @@ export default function Labs() {
         {library.error && <Retry error={library.error} retry={library.refetch} />}
         {home && !term && (
           <>
-            {!!pinned.length && (
-              <section>
-                <h2>Favorite tools</h2>
-                <div className="labTools">{pinned.map(toolCard)}</div>
-              </section>
-            )}
-            {top.some((k) => !stars.has(k)) && (
-              <section>
-                <h2>Engineering tools</h2>
-                <div className="labTools">{top.filter((k) => !stars.has(k)).map(toolCard)}</div>
-              </section>
-            )}
+            <div className="labDestinations">
+              <article>
+                <Link to={withLink('/labs/cookbook')}>
+                  <img src="/lab-console.svg" alt="" />
+                  <span>
+                    <strong>Command Cookbook</strong>
+                    <small>
+                      {countText(commands)} commands · {platforms.length} platforms
+                    </small>
+                  </span>
+                  <ArrowRight />
+                </Link>
+                {star('cookbook', 'Command Cookbook')}
+              </article>
+              <article>
+                <Link to={withLink('/labs/calculators')}>
+                  <img src="/lab-tools.svg" alt="" />
+                  <span>
+                    <strong>Calculators</strong>
+                    <small>
+                      {calculatorKeys.length} tools · {groups.length} categories
+                    </small>
+                  </span>
+                  <ArrowRight />
+                </Link>
+              </article>
+            </div>
+            <section className="labPicks">
+              <div className="labCategories">
+                {['Quick picks', ...groups].map((label) => {
+                  const Icon = icons[label] ?? Star
+                  return (
+                    <button
+                      type="button"
+                      key={label}
+                      aria-pressed={category === label}
+                      onClick={() => changeCategory(label)}
+                    >
+                      <Icon />
+                      {label}
+                    </button>
+                  )
+                })}
+              </div>
+              <div className="labTools">{quickTools.map(toolCard)}</div>
+            </section>
           </>
         )}
         {(home || catalog || book) && (
@@ -484,7 +796,7 @@ export default function Labs() {
               groups.map((group) => {
                 const list = tools.filter((k) => calculators[k].group === group)
                 return list.length ? (
-                  <section key={group}>
+                  <section key={group} className="labCatalog">
                     <h2>{group}</h2>
                     <div className="labTools">{list.map(toolCard)}</div>
                   </section>
@@ -493,176 +805,144 @@ export default function Labs() {
             {home && term && matches('Command Cookbook commands runbooks') && (
               <div className="labTools">{toolCard('cookbook')}</div>
             )}
-            <section className="surface flush labLibrary">
-              <div className="row labHeading">
-                <h2>{book ? 'Saved commands' : catalog ? 'Saved calculations' : 'Saved work'}</h2>
-                {team && (
-                  <span className="muted">
-                    <Users /> {team.name}
-                  </span>
-                )}
-                <div className="spacer" />
-                {mobile ? (
-                  <Select
-                    aria-label="Show saved work"
-                    options={scopes.map((value) => ({ value, label: value }))}
-                    value={scope}
-                    onChange={choose}
-                  />
-                ) : (
-                  <Segmented
-                    aria-label="Show saved work"
-                    options={scopes}
-                    value={scope}
-                    onChange={choose}
-                  />
-                )}
-              </div>
-              {library.isPending ? (
+            {book ? (
+              library.isPending ? (
                 <Loading rows={3} />
-              ) : !filtered.length ? (
-                <EmptyWork
-                  icon={scope === 'Team' ? Users : book ? Terminal : Calculator}
-                  title={
-                    term
-                      ? 'No matching saved work'
-                      : scope === 'Team' || scope === 'Workspace'
-                        ? 'No shared work yet'
-                        : scope === 'Favorites'
-                          ? 'No favorites yet'
-                          : scope === 'Archived'
-                            ? 'No archived items'
-                            : 'No saved work yet'
-                  }
-                >
-                  {scope === 'Team'
-                    ? `Choose “My team · ${team?.name}” when saving a calculation or command.`
-                    : scope === 'Workspace'
-                      ? 'Choose “All workspace members” when saving a calculation or command.'
-                      : scope === 'Favorites'
-                        ? 'Star a saved item to find it here.'
-                        : linked
-                          ? 'Save a calculation or command here to link it to this record.'
-                          : scope === 'Archived' || term
-                            ? null
-                            : 'Save a calculation or add a command to start your library.'}
-                </EmptyWork>
               ) : (
-                filtered.slice((page - 1) * 12, page * 12).map((r) => {
-                  const Icon = r.content.tool === 'cookbook' ? Terminal : Calculator
-                  return (
-                    <article className="labRow" key={r.id}>
-                      <Link to={withLink(`/labs/items/${r.id}`)}>
-                        <Icon />
-                        <span>
-                          <strong>{r.title}</strong>
-                          <small>
-                            {r.content.tool === 'cookbook'
-                              ? `${r.content.platform} · ${r.content.impact}`
-                              : toolName(r.content.tool)}
-                            {r.tags.length ? ' · ' + r.tags.join(', ') : ''}
-                            {r.links.length ? ` · ${countText(r.links.length)} linked` : ''}
-                          </small>
-                        </span>
-                        <span className="labByline">
-                          <Audience item={r} />
-                          <small>
-                            {name(r.owner)} · {fmt(r.updatedAt, 'date')}
-                          </small>
-                        </span>
-                      </Link>
-                      {star(r.id, r.title)}
-                    </article>
-                  )
-                })
-              )}
-              <Pagination
-                hideOnSinglePage
-                showSizeChanger={false}
-                pageSize={12}
-                current={page}
-                total={filtered.length}
-                onChange={url.go}
-              />
-            </section>
-            {(book || (home && term)) && !!starter.length && (
+                <div className="recipeLibrary">
+                  {!mobile && (
+                    <nav aria-label="Platforms">
+                      {platformNav('')}
+                      {platforms.map(platformNav)}
+                    </nav>
+                  )}
+                  <div className="recipeList" key={`${platform}:${page}:${scope}`}>
+                    {pageGroups.map(({ label, key, rows }) => {
+                      const Icon = platformIcons.get(key) ?? Terminal
+                      return (
+                        <section key={key}>
+                          <h2>
+                            <Icon />
+                            {label}
+                          </h2>
+                          {rows}
+                        </section>
+                      )
+                    })}
+                    {!visiblePlatforms.length && (
+                      <EmptyWork icon={Terminal} title="No matching commands" />
+                    )}
+                    {pagination}
+                  </div>
+                </div>
+              )
+            ) : (
+              <section className="surface flush labLibrary">
+                <div className="row labHeading">
+                  <h2>{catalog ? 'Saved calculations' : 'Saved work'}</h2>
+                  {team && scope === 'Team' && (
+                    <span className="muted">
+                      <Users /> {team.name}
+                    </span>
+                  )}
+                  <div className="spacer" />
+                  {mobile ? (
+                    <Select
+                      aria-label="Show saved work"
+                      options={scopes.map((value) => ({ value, label: value }))}
+                      value={scope}
+                      onChange={choose}
+                    />
+                  ) : (
+                    <Segmented
+                      aria-label="Show saved work"
+                      options={scopes}
+                      value={scope}
+                      onChange={choose}
+                    />
+                  )}
+                </div>
+                {library.isPending ? (
+                  <Loading rows={3} />
+                ) : !filtered.length ? (
+                  <EmptyWork
+                    icon={scope === 'Team' ? Users : Calculator}
+                    title={
+                      term
+                        ? 'No matching saved work'
+                        : scope === 'Team' || scope === 'Workspace'
+                          ? 'No shared work yet'
+                          : scope === 'Favorites'
+                            ? 'No favorites yet'
+                            : scope === 'Archived'
+                              ? 'No archived items'
+                              : 'No saved work yet'
+                    }
+                  >
+                    {scope === 'Team'
+                      ? `Choose “My team · ${team?.name}” when saving a calculation or command.`
+                      : scope === 'Workspace'
+                        ? 'Choose “All workspace members” when saving a calculation or command.'
+                        : scope === 'Favorites'
+                          ? 'Star a saved item to find it here.'
+                          : linked
+                            ? 'Save a calculation or command here to link it to this record.'
+                            : scope === 'Archived' || term
+                              ? null
+                              : 'Save a calculation or command to find it here.'}
+                  </EmptyWork>
+                ) : (
+                  filtered.slice(startIndex, startIndex + pageSize).map(savedRow)
+                )}
+                {pagination}
+              </section>
+            )}
+            {home && term && !!starter.length && (
               <section>
                 <h2>Starter commands</h2>
-                <div className="labTools">
-                  {starter.map(([key, r]) => (
-                    <article className="labTool" key={key}>
-                      <Link to={withLink(`/labs/cookbook/${key}`)}>
-                        <Terminal />
-                        <span>
-                          <strong>{r.title}</strong>
-                          <small>{r.command.platform}</small>
-                        </span>
-                        <ChevronRight />
-                      </Link>
-                    </article>
-                  ))}
-                </div>
+                <div className="labTools">{starter.map(starterCard)}</div>
               </section>
             )}
           </>
         )}
-        {item && (
-          <div className="labMeta">
-            <div className="row labButtons">
-              {item.archived && <Tag>Archived</Tag>}
-              <strong>{name(item.owner)}</strong>
-              <span>
-                <Audience item={item} /> · {fmt(item.updatedAt)} · v{item.version}
-              </span>
-              {item.tags.map((t) => (
-                <Tag key={t}>{t}</Tag>
-              ))}
-            </div>
-            {item.notes && <p className="copy">{item.notes}</p>}
-            <References links={item.links} entries={entries} />
-          </div>
-        )}
-        <Suspense fallback={<Loading />}>
-          {content?.tool === 'cookbook' ? (
-            <Cookbook
-              command={content}
-              own={own && !item?.archived}
-              save={(copy) => start(content, copy)}
-            />
-          ) : tool && tool !== 'cookbook' ? (
-            <Sizing
-              key={item?.version}
-              tool={tool}
-              title={item?.title}
-              initial={content}
-              own={own && !item?.archived}
-              save={(v, copy) => start(v, copy)}
-            />
-          ) : (
-            !home &&
-            !book &&
-            !catalog &&
-            (library.isPending ? (
-              <Loading />
-            ) : (
-              <EmptyWork icon={LockKeyhole} title="Item unavailable">
-                <Link to="/labs">Return to Engineering Labs</Link>
-              </EmptyWork>
-            ))
-          )}
-          {history && item && own && (
-            <Versions
-              item={item}
-              close={() => showHistory(false)}
-              copy={(row) => {
-                showHistory(false)
-                start(row.content, true, row)
-              }}
-            />
-          )}
-          {draft && <Editor draft={draft} entries={entries} close={() => edit(undefined)} />}
-        </Suspense>
+        {!preview && detail}
       </div>
+      {preview ? (
+        <Drawer
+          open
+          size={mobile ? '100%' : 600}
+          title={heading}
+          onClose={() => url.update({ command: undefined }, true)}
+          extra={item && star(item.id, heading)}
+        >
+          <div className="commandPreview">
+            {actions}
+            {detail}
+          </div>
+        </Drawer>
+      ) : null}
+      <Suspense fallback={<Loading />}>
+        {history && item && own && (
+          <Versions
+            item={item}
+            close={() => showHistory(false)}
+            copy={(row) => {
+              showHistory(false)
+              start(row.content, true, row)
+            }}
+          />
+        )}
+        {draft && (
+          <Editor
+            draft={draft}
+            entries={entries}
+            close={() => edit(undefined)}
+            onCreatedCommand={
+              home || book ? (id) => url.update({ command: 'items/' + id }, !!preview) : undefined
+            }
+          />
+        )}
+      </Suspense>
     </section>
   )
 }

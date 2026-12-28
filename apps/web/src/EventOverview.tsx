@@ -1,6 +1,7 @@
 import { countText } from './Count'
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { PreviewLink as Link } from './PreviewLink'
+import { discardChanges } from './Feedback'
 import { App, Button, Tag } from 'antd'
 import { Clock, MapPin, NotebookPen, Pencil, Plus, Users } from 'lucide-react'
 import { conflicts, people, type Entity } from '@ops/shared'
@@ -43,15 +44,7 @@ export function EventOverview({ event: e }: { event: Event }) {
     }
   }
   async function cancel() {
-    if (
-      !dirty ||
-      (await modal.confirm({
-        title: 'Discard changes to the minutes?',
-        okText: 'Discard',
-        cancelText: 'Keep editing',
-      }))
-    )
-      setDraft(undefined)
+    if (!dirty || (await modal.confirm(discardChanges))) setDraft(undefined)
   }
   return (
     <div className="eventLayout">

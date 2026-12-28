@@ -6,8 +6,11 @@ import { read } from './records'
 import { emailTransport } from './alertDelivery'
 
 export const digest = (value: string) => createHash('sha256').update(value).digest('hex')
+export const activeAlertCount = `SELECT count(*) FROM alerts a
+  JOIN alert_sources s ON s.id=a.integration LEFT JOIN alert_policies g ON g.project=a.project
+  WHERE a.recoveredAt IS NULL AND max(coalesce(s.muteUntil,''),coalesce(g.policy->>'muteUntil',''))<=strftime('%Y-%m-%dT%H:%M:%fZ','now')`
 export const sourceColumns =
-  'id,project,name,provider,version,disabled,checkUrl,checkSeverity,checkedAt,result'
+  'id,project,name,provider,version,disabled,checkUrl,checkSeverity,checkedAt,result,muteUntil'
 export async function policyFor(db: D1Database, project: string) {
   const stored = await db
     .prepare('SELECT policy,version FROM alert_policies WHERE project=?')
@@ -108,15 +111,50 @@ export async function changeSource(c: Ctx) {
     ])
     return c.json(check ? { id } : { id, token }, 201)
   }
-  const { version, action } = z
-    .object({ version: z.int().positive(), action: z.enum(['disable', 'rotate', 'resume']) })
+  const change = z
+    .discriminatedUnion('action', [
+      z.object({ version: z.int().positive(), action: z.enum(['disable', 'rotate', 'resume']) }),
+      z.object({
+        version: z.int().positive(),
+        action: z.literal('mute'),
+        minutes: z.literal([0, 60, 240, 1440, 10080]),
+      }),
+    ])
     .parse(input)
+  const { version, action } = change
   const id = z.uuid().parse(c.req.param('source'))
   const source = await db
     .prepare(`SELECT ${sourceColumns} FROM alert_sources WHERE id=? AND project=?`)
     .bind(id, project.id)
     .first<AlertSource>()
   if (!source || source.version !== version) fail(409, 'Integration changed. Refresh first.')
+  if (action === 'mute') {
+    const now = Date.now()
+    const muteUntil = change.minutes ? new Date(now + change.minutes * 60000).toISOString() : null
+    await db.batch([
+      db
+        .prepare(
+          'UPDATE alert_sources SET muteUntil=?,version=CASE WHEN version=? THEN version+1 END WHERE id=? AND project=?',
+        )
+        .bind(muteUntil, version, id, project.id),
+      db
+        .prepare(
+          'UPDATE alerts SET nextAt=? WHERE integration=? AND stage=0 AND responder IS NULL AND recoveredAt IS NULL',
+        )
+        .bind(muteUntil ?? new Date(now).toISOString(), id),
+      log(
+        db,
+        c.var.me.id,
+        muteUntil ? 'Muted integration' : 'Unmuted integration',
+        'projects',
+        project.id,
+        { id, muteUntil: source.muteUntil },
+        { id, muteUntil },
+        true,
+      ),
+    ])
+    return c.json({ id })
+  }
   if (source.provider === 'HTTP') {
     admin(c)
     if (action === 'rotate' || (action === 'resume') !== !!source.disabled)

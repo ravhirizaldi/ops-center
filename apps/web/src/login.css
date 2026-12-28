@@ -6,7 +6,28 @@
 }
 .loginScene {
   order: 1;
-  background: #471c40 url('/skyline.svg') center 52% / cover no-repeat;
+  position: relative;
+  overflow: hidden;
+  background: #231c46 url('/cosmos.svg') center / cover no-repeat;
+}
+.loginScene img {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 64%;
+  height: 62%;
+  object-fit: contain;
+}
+.loginScene::before {
+  content: '';
+  position: absolute;
+  top: 9%;
+  left: 32%;
+  width: 22%;
+  height: 3px;
+  transform: rotate(-32deg);
+  background: linear-gradient(90deg, #fff7d9, transparent);
+  border-radius: 50%;
 }
 .signin {
   display: grid;
@@ -71,8 +92,33 @@
   gap: 10px;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .loginScene {
-    background-image: url('/skyline.svg#train');
+  .loginScene img {
+    animation: drift 6s ease-in-out infinite alternate;
+  }
+  .loginScene::before {
+    animation: meteor 8s infinite;
+  }
+  @keyframes drift {
+    from {
+      transform: translateY(-2%) rotate(-2deg);
+    }
+    to {
+      transform: translateY(2%) rotate(2deg);
+    }
+  }
+  @keyframes meteor {
+    0%,
+    24%,
+    100% {
+      opacity: 0;
+    }
+    7% {
+      opacity: 1;
+    }
+    24%,
+    100% {
+      transform: rotate(-32deg) translateX(-210%);
+    }
   }
   .signin .lucide-arrow-right {
     transition: transform 0.2s ease-out;
@@ -89,6 +135,12 @@
   }
   .loginScene {
     order: 0;
+    background-size: 100% auto;
+    background-position: center 37%;
+  }
+  .loginScene img {
+    height: 83%;
+    bottom: 14px;
   }
   .signin {
     position: relative;
@@ -182,6 +234,14 @@
   font-size: 12px;
 }
 @media (max-height: 350px) {
+  .signin .ant-input-affix-wrapper,
+  .signin .ant-btn-primary {
+    padding-block: 2px;
+    min-height: 40px;
+  }
+  .loginChallenge {
+    margin-bottom: 4px;
+  }
   .signin h1 {
     position: absolute;
     clip-path: inset(50%);

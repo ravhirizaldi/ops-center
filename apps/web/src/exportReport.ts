@@ -1,11 +1,11 @@
 import { minutes, type Settings } from '@ops/shared'
 import type { Content, TableCell } from 'pdfmake/interfaces'
-import { duration, distributions, groups, metrics, monday, type Entry } from './daily'
+import { duration, distributions, groups, metrics, monday, reportTrend, type Entry } from './daily'
 import { dayjs } from './store'
 
-const navy = '142D50',
-  blue = '125EC8',
-  pale = 'EEF4FC'
+const navy = '241C43',
+  blue = '5941B1',
+  pale = 'F2EFFF'
 const evidence = (r: Entry) => [
   ...r.links,
   ...r.files.map((f) => `${f.name}: ${location.origin}/api/files/${f.id}`),
@@ -49,18 +49,19 @@ async function logo(id: string) {
   return canvas.toDataURL()
 }
 export async function exportReport(
-  format: string,
+  format: 'pdf' | 'xlsx',
   rows: Entry[],
   settings: Settings,
   title: string,
   from: string,
   to: string,
   scope: string,
+  byMonth: boolean,
 ) {
   const mark = await logo(settings.logo)
   const period = `${from} – ${to}  ·  ${settings.timezone}`
   const brand = `${settings.company}  /  ${settings.appName}`
-  const file = `Activities_${from}_${to}.${format}`
+  const file = `${byMonth ? 'Monthly' : 'Weekly'}_Activities_${from}_${to}.${format}`
   const members = groups(rows, (r) => r.member).map(([, list]) => [
     list[0].reporter,
     list[0].position,
@@ -256,10 +257,13 @@ export async function exportReport(
     table(Object.keys(summary), [Object.values(summary)]),
     { text: rule, margin: [0, 5, 0, 10] },
     table(memberTitles, members),
-    heading('Weekly trends'),
+    heading(byMonth ? 'Weekly trends' : 'Daily trends'),
     table(
-      ['Week of', ...Object.keys(summary)],
-      weekly.map(([date, list]) => [date, ...Object.values(metrics(list))]),
+      [byMonth ? 'Week of' : 'Date', ...Object.keys(summary)],
+      reportTrend(rows, from, to, byMonth).map(([date, list]) => [
+        date,
+        ...Object.values(metrics(list)),
+      ]),
     ),
     heading('Activity distribution'),
     table(
@@ -325,12 +329,20 @@ export async function exportReport(
         const minimum = node.id === 'details' ? 3 : node.headlineLevel
         return !!minimum && page.getFollowingNodesOnPage().length < minimum
       },
-      info: { title, author: settings.company },
+      info: { title, author: settings.company, creator: settings.appName },
       defaultStyle: { fontSize: 9, color: '#' + navy },
       footer: (n, total) => ({
-        text: `${settings.company}     /     ${dayjs(from).format(settings.dateFormat)} – ${dayjs(to).format(settings.dateFormat)}     /     ${n} of ${total}`,
-        alignment: 'right',
-        margin: [0, 10, 34, 0],
+        columns: [
+          { image: mark, width: 22 },
+          { text: brand, bold: true, color: '#' + blue, margin: [8, 5, 0, 0] },
+          {
+            text: `${dayjs(from).format(settings.dateFormat)} – ${dayjs(to).format(settings.dateFormat)}     /     ${n} of ${total}`,
+            alignment: 'right',
+            width: 230,
+            margin: [0, 5, 0, 0],
+          },
+        ],
+        margin: [34, 6, 34, 0],
       }),
       content,
     })

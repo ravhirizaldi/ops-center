@@ -1,13 +1,14 @@
 import { countText } from './Count'
+import { TeamStrip } from './TeamStrip'
 import { lazy, Suspense, useState, type ReactNode } from 'react'
-import { viewIcon, viewOption } from './viewIcons'
+import { viewIcon } from './viewIcons'
 import { LabShortcut } from './LabShortcut'
 import { PhoneAdd, PhoneWeek } from './PhoneWeek'
-import { Dropdown, Popconfirm, Popover, Select } from './Pickers'
+import { HomeTabs } from './PhoneNav'
+import { Popconfirm, Popover, Select } from './Pickers'
 import {
   Button,
   DatePicker,
-  Modal,
   Drawer,
   Pagination,
   Input,
@@ -44,9 +45,8 @@ import {
   Link2,
   Pencil,
   Trash2,
-  Users,
 } from 'lucide-react'
-import { Link } from 'react-router'
+import { PreviewLink as Link } from './PreviewLink'
 import { Notes, plain } from './Notes'
 import { FileLabel } from './FileLabel'
 import { api, dayjs, options, projectGroups, useOps, useUI } from './store'
@@ -62,6 +62,7 @@ import {
   groups,
   metrics,
   monday,
+  reportTrend,
   useDaily,
   type Entry,
 } from './daily'
@@ -103,7 +104,6 @@ type Filter =
 type Show = (r: Entry) => void
 export function Detail({ r, close }: { r: Entry; close: () => void }) {
   const { logWork, me, admin, fmt, run, edit, data, mobile } = useOps()
-  const Panel = mobile ? Drawer : Modal
   const { file, preview } = usePageURL()
   const doc = r.files.find((d) => d.id === file)
   const writable = admin || r.member === me.id
@@ -115,7 +115,7 @@ export function Detail({ r, close }: { r: Entry; close: () => void }) {
     </Link>
   )
   return (
-    <Panel
+    <Drawer
       open
       {...(mobile
         ? {
@@ -126,7 +126,7 @@ export function Detail({ r, close }: { r: Entry; close: () => void }) {
             closable: { placement: 'end' as const },
             onClose: close,
           }
-        : { centered: true, width: 720, onCancel: close })}
+        : { placement: 'right' as const, size: 640, onClose: close })}
       className="activityDetail"
       title={
         <time className="activityDate" dateTime={r.date}>
@@ -321,21 +321,114 @@ export function Detail({ r, close }: { r: Entry; close: () => void }) {
           <Preview doc={doc} close={() => preview(undefined)} gallery={r.files} />
         </Suspense>
       )}
-    </Panel>
+    </Drawer>
   )
 }
 
-function Report({ rows, show }: { rows: Entry[]; show: Show }) {
-  const { fmt, mobile } = useOps()
+function Report({
+  rows,
+  show,
+  monthly,
+  from,
+  to,
+}: {
+  rows: Entry[]
+  show: Show
+  monthly: boolean
+  from: string
+  to: string
+}) {
+  const { fmt, settings } = useOps()
+  const [focus, inspect] = useState('')
+  const trend = reportTrend(rows, from, to, monthly)
+  const peak = Math.max(1, ...trend.map(([, entries]) => entries.length))
+  const selected = trend.find(([date]) => date === focus)?.[1]
+  const totals = summarize(rows)
   const explanation = (
     <small>
       Open includes in progress, pending and blocked. Completion rate is completed divided by all
       activities, including cancellations.
     </small>
   )
-  const weeks = groups(rows, (r) => monday(r.date))
   return (
     <div className="surface reportBody">
+      <div className="reportHero">
+        <div className="reportIdentity">
+          <div>
+            <img alt="" src={settings.logo ? `/api/files/${settings.logo}?thumbnail=1` : '/mark.svg'} />
+            <div>
+              <b>{settings.company}</b>
+              <small>{settings.appName}</small>
+            </div>
+          </div>
+          <div className="reportRate">
+            <Progress
+              type="circle"
+              size={78}
+              percent={totals.rate}
+              strokeColor="#86efd0"
+              railColor="#ffffff30"
+              format={() => `${totals.rate}%`}
+            />
+            <div>
+              <b>Completed</b>
+              <small>
+                {totals.counts.Completed} of {totals.total} activities
+              </small>
+            </div>
+          </div>
+        </div>
+        <section className="reportPlot">
+          <div className="row">
+            <h3>{monthly ? 'Weekly' : 'Daily'} activity</h3>
+            <div className="spacer" />
+            <small>{duration(totals.duration)} logged</small>
+          </div>
+          <div className="reportBars">
+            {trend.map(([date, entries]) => {
+              const done = entries.filter((r) => r.status === 'Completed').length
+              return (
+                <button
+                  key={date}
+                  disabled={!entries.length}
+                  aria-label={`${fmt(date)}: ${entries.length} activities, ${done} completed`}
+                  onClick={() => inspect(date)}
+                >
+                  <b>{entries.length}</b>
+                  <span style={{ height: `${(72 * entries.length) / peak}px` }}>
+                    <i style={{ height: `${(100 * done) / (entries.length || 1)}%` }} />
+                  </span>
+                  {dayjs(date).format(monthly ? 'D MMM' : 'ddd')}
+                </button>
+              )
+            })}
+          </div>
+          <div className="chartKey">
+            <span>Completed</span>
+            <span>Other statuses</span>
+          </div>
+        </section>
+      </div>
+      {selected && (
+        <Drawer
+          open
+          title={`${monthly ? 'Week starting ' : ''}${fmt(focus)}`}
+          onClose={() => inspect('')}
+          size={480}
+        >
+          {selected.map((r) => (
+            <button key={r.id} className="listitem" onClick={() => show(r)}>
+              <div>
+                {r.title}
+                <small>
+                  {r.reporter} · {fmt(r.date)}
+                </small>
+              </div>
+              <Tag>{r.status}</Tag>
+            </button>
+          ))}
+        </Drawer>
+      )}
       <div className="reportSummary">
         {Object.entries(metrics(rows)).map(([label, n]) => (
           <div key={label}>
@@ -344,29 +437,25 @@ function Report({ rows, show }: { rows: Entry[]; show: Show }) {
           </div>
         ))}
       </div>
-      {mobile ? (
-        <details>
-          <summary>How totals are calculated</summary>
-          {explanation}
-        </details>
-      ) : (
-        explanation
-      )}
+      <details>
+        <summary>How totals are calculated</summary>
+        {explanation}
+      </details>
       {rows.length > 0 && (
         <>
-          <h3>Weekly trends</h3>
+          <h3>{monthly ? 'Weekly' : 'Daily'} breakdown</h3>
           <div style={{ overflowX: 'auto' }}>
             <table className="weeklyTrend">
               <thead>
                 <tr>
-                  <th>Week of</th>
+                  <th>{monthly ? 'Week of' : 'Date'}</th>
                   {['Total', ...dailyStates, 'Duration'].map((s) => (
                     <th key={s}>{s}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {weeks.map(([date, entries]) => {
+                {trend.map(([date, entries]) => {
                   const s = summarize(entries)
                   return (
                     <tr key={date}>
@@ -459,7 +548,13 @@ function Records({
       <>
         {rows.slice((page - 1) * 30, page * 30).map((r) =>
           journal ? (
-            <button key={r.id} className="journalEntry" aria-label={r.title} onClick={() => show(r)}>
+            <button
+              key={r.id}
+              className="journalEntry"
+              data-status={r.status}
+              aria-label={r.title}
+              onClick={() => show(r)}
+            >
               <span className="journalTime">
                 <time>{r.startTime || 'No time'}</time>
                 {r.endTime && <small>{r.endTime}</small>}
@@ -648,7 +743,7 @@ export default function Activities({
   const [search, find] = url.field('q'),
     [group, groupBy] = url.field('group', 'Ungrouped', ['Ungrouped', 'Project', 'Date', 'Member']),
     [selected, open] = url.field('activity'),
-    [working, work] = useState(false)
+    [working, work] = useState<'pdf' | 'xlsx'>()
   const date = report ? requested : today
   const [from, to] =
     period === 'All dates'
@@ -665,9 +760,7 @@ export default function Activities({
   const daily = mine && period === 'Today'
   const phoneLog = phone && mine
   const [showTools, setTools] = useState(false)
-  const planned = daily
-    ? assignedEvents(data, me.id).filter((e) => onDate(e, day, settings.timezone))
-    : []
+  const planned = daily ? assignedEvents(data, me.id).filter(onDate(day, settings.timezone)) : []
   const overlaps = overlappingEvents(data.schedules, mine ? me.id : undefined)
   const reports = useDay(day, daily)
   const own = reports.data?.find((r) => r.member === me.id)
@@ -727,10 +820,12 @@ export default function Activities({
     ])
   }
   const term = search.trim().toLowerCase()
-  const rows = all
+  const scoped = all
     .filter(
       (r) =>
-        keys.every((k) => !filters[k] || String(r[k]) === filters[k]) &&
+        keys.every(
+          (k) => ((team || mine) && k === 'status') || !filters[k] || String(r[k]) === filters[k],
+        ) &&
         (!term ||
           [
             r.title,
@@ -754,7 +849,10 @@ export default function Activities({
     .sort((a, b) =>
       report || (journal && a.date === b.date) ? chronological(a, b) : chronological(b, a),
     )
-  const summary = summarize(rows)
+  const rows =
+    (team || mine) && filters.status ? scoped.filter((r) => r.status === filters.status) : scoped
+  const overview = summarize(scoped)
+  const summary = rows === scoped ? overview : summarize(rows)
   const batches = groups(rows, (r) =>
     journal
       ? r.date
@@ -767,8 +865,7 @@ export default function Activities({
             : '',
   )
   const active = keys.filter((k) => filters[k])
-  const secondary = keys.filter((k) => phone || !team || k !== 'member')
-  const filterCount = secondary.filter((k) => filters[k]).length
+  const filterCount = active.length
   const show = (r: Entry) => open(r.id)
   const select = (k: Filter) => (
     <Select<string>
@@ -788,7 +885,7 @@ export default function Activities({
       placement="bottomRight"
       content={
         <div className="stack dailyFilters">
-          {secondary.map((k) => (
+          {keys.map((k) => (
             <label key={k}>
               {(!phone || filters[k]) && <small>{labels[k]}</small>}
               {select(k)}
@@ -801,8 +898,8 @@ export default function Activities({
       <Button icon={<Funnel />}>Filters{filterCount ? ` (${filterCount})` : ''}</Button>
     </Popover>
   )
-  async function download(format: string) {
-    work(true)
+  async function download(format: 'pdf' | 'xlsx') {
+    work(format)
     try {
       const { exportReport } = await import('./exportReport')
       const scope =
@@ -823,19 +920,20 @@ export default function Activities({
         from!,
         to!,
         scope,
+        view === 'monthly',
       )
       message.success('Report exported')
     } catch (e) {
       message.error(`Export failed: ${(e as Error).message}`)
     } finally {
-      work(false)
+      work(undefined)
     }
   }
   return (
     <section className={phoneLog ? 'page activityPage phoneLog' : 'page activityPage'}>
       {!related && (
         <div className="toolbar">
-          <h1>{phoneLog ? 'Daily log' : titles[view]}</h1>
+          <h1>{phoneLog ? 'Home' : titles[view]}</h1>
           <div className="spacer" />
           {report ? (
             <>
@@ -859,21 +957,18 @@ export default function Activities({
                   format={view === 'monthly' ? 'MMMM YYYY' : settings.dateFormat}
                 />
               )}
-              <Dropdown
-                disabled={!rows.length || !!query.error || query.isFetching || working}
-                trigger={['click']}
-                menu={{
-                  items: [
-                    { key: 'xlsx', label: 'Excel (.xlsx)' },
-                    { key: 'pdf', label: 'PDF' },
-                  ],
-                  onClick: ({ key }) => download(key),
-                }}
-              >
-                <Button type="primary" loading={working} icon={<Download />}>
-                  Export
+              {(['xlsx', 'pdf'] as const).map((format) => (
+                <Button
+                  key={format}
+                  type={format === 'pdf' ? 'primary' : 'default'}
+                  loading={working === format}
+                  disabled={!rows.length || !!query.error || query.isFetching || !!working}
+                  icon={<Download />}
+                  onClick={() => download(format)}
+                >
+                  {format === 'pdf' ? 'Export PDF' : 'Excel'}
                 </Button>
-              </Dropdown>
+              ))}
             </>
           ) : team ? (
             <Link className="teamReview" to={'/submissions?date=' + day}>
@@ -907,12 +1002,13 @@ export default function Activities({
           )}
         </div>
       )}
+      {phoneLog && <HomeTabs />}
       {phoneLog && daily && (
         <PhoneWeek pastOnly date={day} pick={(date) => url.update({ date, page: '' })} />
       )}
       {(!phoneLog || showTools || !daily || !!search || active.length > 0) && (
         <div
-          className={related ? 'toolbar activityControls relatedControls' : 'toolbar activityControls'}
+          className={`toolbar activityControls${related ? ' relatedControls' : !report && !phone ? ' logTools' : ''}`}
         >
           {report ? (
             <>
@@ -924,27 +1020,17 @@ export default function Activities({
             </>
           ) : (
             <>
-              {phone || related ? (
-                <Select
-                  aria-label="Activity period"
-                  options={periods.map((value) => ({
-                    value,
-                    label: value === 'Today' && day !== today ? 'Day' : value,
-                  }))}
-                  value={period}
-                  onChange={(period) => url.update({ period, date: '', page: '' })}
-                />
-              ) : (
-                <Segmented
-                  options={periods.map((p) => ({
-                    value: p,
-                    icon: viewIcon(p),
-                    label: p === 'Today' && day !== today ? 'Day' : p,
-                  }))}
-                  value={period}
-                  onChange={(period) => url.update({ period, date: '', page: '' })}
-                />
-              )}
+              <Select
+                className="periodChoice"
+                aria-label="Activity period"
+                prefix={phone ? undefined : viewIcon(period)}
+                options={periods.map((value) => ({
+                  value,
+                  label: value === 'Today' && day !== today ? 'Day' : value,
+                }))}
+                value={period}
+                onChange={(period) => url.update({ period, date: '', page: '' })}
+              />
               {((!phoneLog && daily) || (team && period === 'Today')) && (
                 <DayPicker date={day} pick={(date) => url.update({ date, page: '' })} />
               )}
@@ -978,7 +1064,6 @@ export default function Activities({
                     }}
                   />
                 ))}
-              {team && !phone && select('member')}
               <Input
                 prefix={<Search />}
                 placeholder="Search activities"
@@ -987,6 +1072,24 @@ export default function Activities({
                 onChange={(e) => find(e.target.value)}
               />
               {filterButton}
+              {mine && !phone && (
+                <Segmented
+                  className="journalMode"
+                  aria-label="Activity layout"
+                  options={['Journal', 'Table'].map((value) => ({
+                    value,
+                    label: (
+                      <Tooltip title={value}>
+                        <span role="img" aria-label={value}>
+                          {viewIcon(value)}
+                        </span>
+                      </Tooltip>
+                    ),
+                  }))}
+                  value={layout}
+                  onChange={changeLayout}
+                />
+              )}
               {!mine && (
                 <Select
                   aria-label="Group by"
@@ -1027,22 +1130,15 @@ export default function Activities({
               )}
             </div>
           )}
-          {!report && !phoneLog && (!related || rows.length > 0) && (
+          {related && rows.length > 0 && (
             <div className="toolbar dailyCounts">
-              {team && (
-                <span className="memberCount">
-                  <Users /> {countText(new Set(rows.map((r) => r.member)).size)} reporting
-                </span>
-              )}
               <strong>
                 {countText(rows.length)} {rows.length === 1 ? 'activity' : 'activities'}
               </strong>
               <span>{duration(summary.duration)}</span>
-              {related && (
-                <Tooltip title={[...new Set(rows.map((r) => r.reporter))].join(', ')}>
-                  <span>Members · {countText(new Set(rows.map((r) => r.member)).size)}</span>
-                </Tooltip>
-              )}
+              <Tooltip title={[...new Set(rows.map((r) => r.reporter))].join(', ')}>
+                <span>Members · {countText(new Set(rows.map((r) => r.member)).size)}</span>
+              </Tooltip>
               {dailyStates
                 .filter((s) => summary.counts[s])
                 .map((s) => (
@@ -1055,19 +1151,35 @@ export default function Activities({
                   {countText(summary.followUps)} {summary.followUps === 1 ? 'follow-up' : 'follow-ups'}
                 </span>
               )}
-              {daily && !!own?.coverage && <span>{duration(own.coverage)} standby</span>}
-              {mine && !phone && (
-                <Segmented
-                  className="journalMode"
-                  size="small"
-                  options={['Journal', 'Table'].map(viewOption)}
-                  value={layout}
-                  onChange={changeLayout}
-                />
-              )}
             </div>
           )}
           <div className="scroll dailyScroll">
+            {(team || (mine && !phone)) && (
+              <TeamStrip
+                journal={team}
+                personal={mine}
+                title={`${countText(scoped.length)} ${scoped.length === 1 ? 'activity' : 'activities'}`}
+                caption={`${team ? countText(new Set(scoped.map((r) => r.member)).size) + ' reporting · ' : ''}${duration(overview.duration)} · ${countText(overview.followUps)} follow-ups${daily && own?.coverage ? ' · ' + duration(own.coverage) + ' standby' : ''}`}
+              >
+                {dailyStates.map((status) => (
+                  <button
+                    key={status}
+                    aria-pressed={filters.status === status}
+                    onClick={() =>
+                      url.update({ status: filters.status === status ? '' : status, page: '' })
+                    }
+                  >
+                    <b>{countText(overview.counts[status])}</b>
+                    <span>{status}</span>
+                    <progress
+                      aria-label={status}
+                      value={overview.counts[status]}
+                      max={scoped.length || 1}
+                    />
+                  </button>
+                ))}
+              </TeamStrip>
+            )}
             {!!planned.length && (
               <section className="surface plannedEvents">
                 <h3>Scheduled events · {countText(planned.length)}</h3>
@@ -1103,21 +1215,30 @@ export default function Activities({
             )}
             {report && (
               <>
-                <Report rows={rows} show={show} />
+                <Report
+                  key={from}
+                  rows={rows}
+                  show={show}
+                  monthly={view === 'monthly'}
+                  from={from!}
+                  to={to!}
+                />
                 <h3>Detailed activity report · {countText(rows.length)}</h3>
               </>
             )}
-            {!rows.length && (!planned.length || active.length > 0 || !!term) && (
-              <div className="surface">
-                {daily && !active.length && !term ? (
-                  <EmptyWork icon={NotebookPen} title="No activities logged">
-                    <span>Log work or meetings, then submit the day. A task is optional.</span>
-                  </EmptyWork>
-                ) : (
-                  <EmptyWork icon={Search} title="No activities match this period and filters." />
-                )}
-              </div>
-            )}
+            {!rows.length &&
+              (!planned.length || active.length > 0 || !!term) &&
+              (daily && !active.length && !term ? (
+                <section className="blankJournal">
+                  <time dateTime={day}>{dayjs(day).format('dddd, D MMMM')}</time>
+                  <h2>No activities logged</h2>
+                  <button className="plain link" onClick={() => logWork({ initial: { date: day } })}>
+                    <NotebookPen /> Start your first entry
+                  </button>
+                </section>
+              ) : (
+                <EmptyWork icon={Search} title="No activities match this period and filters." />
+              ))}
             {batches.map(([label, entries], i) => (
               <div
                 className={journal ? 'surface flush dailyTable journal' : 'surface flush dailyTable'}

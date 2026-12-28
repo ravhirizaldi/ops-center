@@ -3,7 +3,10 @@ import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { HTTPException } from 'hono/http-exception'
 import { ZodError } from 'zod'
-import { authenticate, changePassword, logout, signIn } from './auth'
+import { authenticate, changePassword, devices, editProfile, logout, signIn } from './auth'
+import { phoneChallenge, pager, verifyRequest } from './android'
+import { androidPush, sendFirebase } from './firebase'
+import { drill, drills } from './drills'
 import { fail, log, throttled, updateConfig, uuid, type Bind } from './core'
 import { kind, list, read, save, snapshot, moveProject, promoteClient } from './records'
 import { activity, comment, details, file, inbox, mark, projectCounts, upload } from './collaboration'
@@ -37,7 +40,10 @@ export class Workspace extends DurableObject<Env> {
     return true
   }
   async sendPush() {
-    await deliverPush(this.env, this.ctx.storage)
+    await Promise.all([
+      deliverPush(this.env, this.ctx.storage),
+      sendFirebase(this.env).catch(() => console.warn({ event: 'android_push_failed' })),
+    ])
   }
   fetch() {
     const pair = new WebSocketPair()
@@ -114,19 +120,25 @@ api.use('*', async (c, next) => {
     fail(403, 'Invalid request origin')
   const key = c.req.header('CF-Connecting-IP') ?? 'local'
   if (!(await c.env.API_BURST.limit({ key })).success) throttled(c, 10)
-  if (c.req.path === '/api/login' && !(await c.env.ACTION_LIMIT.limit({ key: `login:${key}` })).success)
+  if (
+    ['/api/login', '/api/android/login', '/api/android/challenge'].includes(c.req.path) &&
+    !(await c.env.ACTION_LIMIT.limit({ key: `login:${key}` })).success
+  )
     throttled(c, 60)
   await next()
   if (
     write &&
     c.res.ok &&
     c.req.path !== '/api/login' &&
+    !c.req.path.startsWith('/api/android/') &&
     c.req.path !== '/api/hooks/telegram' &&
     c.req.path !== '/api/push' &&
     c.req.path !== '/api/labs/stars' &&
     !c.req.path.endsWith('/transfer')
   ) {
-    c.executionCtx.waitUntil(c.env.ROOM.getByName('operations').broadcast(uuid()))
+    c.executionCtx.waitUntil(
+      c.env.ROOM.getByName('operations').broadcast(hook ? 'alerts:' + uuid() : uuid()),
+    )
     if (c.var.config.notifications)
       c.executionCtx.waitUntil(c.env.ROOM.getByName('operations').sendPush())
   }
@@ -140,6 +152,8 @@ api.get('/login/config', async (c) =>
 api.get('/brand/icon.png', brandIcon)
 api.get('/manifest.webmanifest', manifest)
 api.post('/login', limitBody(8192), signIn)
+api.post('/android/login', limitBody(70000), signIn)
+api.post('/android/challenge', limitBody(512), phoneChallenge)
 api.post('/hooks/prtg', limitBody(32768), receiveAlert)
 api.post('/hooks/json', limitBody(32768), receiveAlert)
 api.post('/hooks/telegram', limitBody(32768), telegramCallback)
@@ -169,9 +183,20 @@ api.use('*', async (c, next) => {
       : path === '/api/password'
         ? 8192
         : 256 * 1024
-  return limitBody(maxSize)(c, next)
+  return limitBody(c.var.androidKey ? Math.min(maxSize, 6 * 1048576) : maxSize)(c, next)
 })
+api.use('*', async (c, next) => {
+  if (c.var.androidKey) await verifyRequest(c, c.var.androidKey, c.var.hash)
+  await next()
+})
+api.get('/android/pager', pager)
+api.on(['PUT', 'DELETE'], '/android/push', androidPush)
+api.post('/android/test', androidPush)
+api.on(['GET', 'POST'], '/drills', drills)
+api.on(['GET', 'PUT'], '/drills/:id', drill)
 api.get('/me', (c) => c.json({ me: c.var.me, settings: c.var.config }))
+api.put('/me', editProfile)
+api.on(['GET', 'DELETE'], '/me/devices', devices)
 api.get('/workspace', snapshot)
 api.get('/alerts', listAlerts)
 api.on(['GET', 'PUT'], '/alerts/contacts', alertContacts)
@@ -270,6 +295,7 @@ export default {
   async scheduled(event, env) {
     await Promise.all([
       alertTick(env, event.scheduledTime),
+      sendFirebase(env).catch(() => console.warn({ event: 'android_push_retry_failed' })),
       event.cron !== '1-59 * * * *' || new Date(event.scheduledTime).getUTCMinutes() % 5 === 0
         ? renewalTick(env, event.scheduledTime)
         : undefined,

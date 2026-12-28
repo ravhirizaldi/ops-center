@@ -1,4 +1,5 @@
 **/dist
+apps/mobile/
 **/.wrangler
 worker-configuration.d.ts
 migrations

@@ -7,7 +7,7 @@ async function signIn(page: Page, username = login.username) {
   await page.getByLabel('Username').fill(username)
   await page.getByLabel('Password', { exact: true }).fill(login.password)
   await page.getByRole('button', { name: 'Sign in' }).click()
-  await expect(page.locator('h1')).toHaveText('My Workspace', { timeout: 15000 })
+  await expect(page.locator('.personalDesk .flightDeck h1')).toBeVisible({ timeout: 15000 })
 }
 test('phone sign-in fits with verification and field errors in both orientations', async ({ page }) => {
   await page.route('**/api/login/config', (route) => route.fulfill({ json: { sitekey: 'test' } }))
@@ -71,6 +71,7 @@ test('two sessions receive task creates, comments, files and archive changes', a
   await expect(page.locator('.ant-drawer')).toHaveCount(0)
   await expect(member.getByText(title)).toBeVisible({ timeout: 8000 })
   await member.getByText(title).click()
+  await member.getByRole('button', { name: 'Open full page' }).click()
   await member.getByRole('tab', { name: 'Comments' }).click()
   await expect(member).toHaveURL(/tab=comments/)
   await member.reload()
@@ -85,6 +86,7 @@ test('two sessions receive task creates, comments, files and archive changes', a
     /^\/users\//,
   )
   await page.getByText(title).click()
+  await page.getByRole('button', { name: 'Open full page' }).click()
   await expect(page.locator('h1')).toHaveText(title)
   const session = 'Field work ' + Date.now()
   await page.getByRole('button', { name: 'Add activity' }).click()
@@ -125,8 +127,8 @@ test('two sessions receive task creates, comments, files and archive changes', a
   await expect(link).toBeVisible()
   const url = await link.getAttribute('href')
   expect((await member.request.get(url!)).headers()['content-type']).toBe('image/png')
-  await page.getByRole('button', { name: 'Archive' }).click()
-  await page.getByRole('button', { name: 'OK' }).click()
+  await page.getByRole('button', { name: 'Delete', exact: true }).click()
+  await page.locator('.ant-popconfirm').getByRole('button', { name: 'Delete' }).click()
   await member.getByRole('tab', { name: 'Overview' }).click()
   await expect(member.getByText('Archived', { exact: true })).toBeVisible()
   expect(errors).toEqual([])
@@ -243,8 +245,10 @@ test('two engineers share a morning visit, then split into separate Jakarta visi
     await expect(itinerary).toHaveCount(3)
     await expect(itinerary.first()).toContainText('DJKI')
     for (const name of names) await expect(itinerary.first()).toContainText(name)
-    await page.getByRole('combobox', { name: 'Engineer', exact: true }).fill(names[0])
-    await page.locator('.ant-select-item-option-content').getByText(names[0], { exact: true }).click()
+    await page.getByRole('button', { name: 'Calendar filters' }).click()
+    await page.getByRole('combobox', { name: 'Engineer', exact: true }).click()
+    await page.locator('.phoneOptions').getByRole('button', { name: names[0] }).click()
+    await expect(page).toHaveURL(/person=/)
     await page.reload()
     await expect(itinerary).toHaveCount(2)
     await expect(itinerary.last()).toContainText('DPR')
@@ -252,6 +256,7 @@ test('two engineers share a morning visit, then split into separate Jakarta visi
     await expect(
       page.locator('.fc-timeGridWeek-view .calVisits').filter({ hasText: prefix }),
     ).toHaveCount(2)
+    await page.setViewportSize({ width: 1280, height: 720 })
     await page.goto('/duty?date=' + date)
     await page.getByPlaceholder('Search visits').pressSequentially('Arif')
     await expect(visits).toHaveCount(2)
@@ -289,7 +294,7 @@ test('all main routes fit desktop and tablet viewports', async ({ page }) => {
   for (const [route, selector] of Object.entries({
     home: '.dashGrid',
     overview: '.dashGrid',
-    projects: '.gridtable',
+    projects: '.portfolioSwitch',
     mine: '.gridtable',
     tasks: '.gridtable',
     daily: '.dailyScroll',
@@ -316,6 +321,22 @@ test('all main routes fit desktop and tablet viewports', async ({ page }) => {
       dispatchEvent(new PopStateEvent('popstate'))
     }, route)
     await expect(page.locator('main ' + selector).first(), route).toBeVisible()
+    if (route === 'schedules') {
+      await page.getByLabel('Calendar date').click()
+      await expect(page.locator('.ant-picker-month-panel:visible td')).toHaveCount(12)
+      await page.keyboard.press('Escape')
+      const mounted = await page.locator('.calendar .fc').elementHandle()
+      await page.getByRole('button', { name: 'Next period' }).click()
+      await expect(page.locator('.calendar .fc')).toBeVisible()
+      expect(await mounted.evaluate((el) => el.isConnected)).toBe(true)
+      const grid = page.locator('.calendar .fc-col-header')
+      const initial = await grid.evaluate((el) => el.clientWidth)
+      const toggle = page.getByRole('button', { name: 'Toggle sidebar' })
+      await toggle.click()
+      await expect.poll(() => grid.evaluate((el) => el.clientWidth)).toBeGreaterThan(initial + 150)
+      await toggle.click()
+      await expect.poll(() => grid.evaluate((el) => el.clientWidth)).toBe(initial)
+    }
     for (const [width, height] of [
       [1280, 720],
       [1366, 768],
@@ -351,7 +372,7 @@ test('all main routes fit desktop and tablet viewports', async ({ page }) => {
       if (width === 390) {
         await expect(page.locator('.phoneDock')).toBeInViewport()
         if (route === 'home')
-          await expect(page.getByRole('heading', { name: 'Daily log' })).toBeVisible()
+          await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible()
         if (route === 'schedules')
           await expect(page.getByRole('region', { name: 'Choose a day' })).toBeVisible()
         if (route === 'notifications') {

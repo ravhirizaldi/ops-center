@@ -69,7 +69,7 @@
     padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
     height: var(--dock-height);
     border-block-start: 1px solid var(--line);
-    box-shadow: 0 -6px 24px #46132e08;
+    box-shadow: 0 -6px 24px #30224a08;
     background: var(--paper);
   }
   .phoneDock a {
@@ -83,11 +83,57 @@
     border-radius: 14px;
   }
   .phoneDock span {
+    position: relative;
     display: grid;
     place-items: center;
     border-radius: 18px;
     width: 50px;
     height: 32px;
+  }
+  .phoneDock .navCount {
+    position: absolute;
+    top: -5px;
+    left: calc(50% + 7px);
+    min-width: 18px;
+    padding: 0 4px;
+    font-size: 11px;
+    line-height: 18px;
+    box-shadow: 0 0 0 2px var(--paper);
+  }
+  .phoneRoot .ant-segmented {
+    flex: none;
+    padding: 4px;
+    border-radius: 15px;
+    scrollbar-width: none;
+  }
+  .phoneRoot .ant-segmented :is(.ant-segmented-item, .ant-segmented-thumb) {
+    border-radius: 11px;
+    font-weight: 600;
+  }
+  .phoneRoot .ant-segmented .ant-segmented-item-selected {
+    box-shadow: 0 1px 3px #3a172016;
+  }
+  .phoneRoot .ant-segmented .ant-segmented-item-label {
+    min-height: 44px;
+    align-content: center;
+  }
+  .phoneRoot :is(.homeTabs.ant-segmented, .phoneAlerts .ant-segmented) {
+    background: var(--line);
+  }
+  .main.phoneRoot :is(.homeTabs, .phoneAlerts) .ant-segmented-item-label:has(.ant-segmented-item-icon) {
+    display: flex;
+    gap: 6px;
+    min-height: 44px;
+    padding: 0;
+    font-size: 14px;
+  }
+  .phoneEventsLink {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding-inline: 6px;
+    font-weight: 600;
   }
   .phoneDock a[aria-current] {
     color: var(--blue);
@@ -141,6 +187,20 @@
   .phoneWeek {
     border-radius: 24px;
     padding: 8px 12px 14px;
+    background-image: linear-gradient(#38296ad9, #38296ad9), url('/orbit.svg');
+    background-position: center;
+    background-size: cover;
+  }
+  .phoneWeek > div:first-child::before {
+    content: '';
+    width: 40px;
+    height: 40px;
+    background: url('/orbi.svg') center / contain no-repeat;
+  }
+  @media (max-width: 379px) {
+    .phoneWeek > div:first-child:has(button:nth-of-type(3))::before {
+      display: none;
+    }
   }
   .phoneWeek > div:first-child,
   .phoneScope,
@@ -212,7 +272,7 @@
     font-size: 11px;
     font-weight: 500;
     min-height: 60px;
-    color: #ffdaea;
+    color: #e1d8ff;
   }
   .phoneWeek b {
     font-size: 17px;
@@ -226,7 +286,7 @@
   }
   .phoneWeek > div:last-child button[aria-pressed='true'],
   .phoneWeek button[aria-pressed='true'] b {
-    color: #48162e;
+    color: #2b214f;
     background: #ffd2b6;
   }
   .phoneTotals {
@@ -283,8 +343,7 @@
     background: var(--soft);
     color: var(--blue);
   }
-  .phoneItem,
-  .phoneList > .emptyWork {
+  .phoneItem {
     display: flex;
     gap: 12px;
     align-items: center;
@@ -345,7 +404,7 @@
     grid-template-columns: minmax(0, 1fr);
     padding: 14px 16px;
     gap: 8px;
-    box-shadow: 0 2px 5px #48162e06;
+    box-shadow: 0 2px 5px #2b214f06;
   }
   .workCard .phoneSheetTrigger {
     position: relative;
@@ -366,17 +425,21 @@
     font-weight: 600;
     color: var(--blue);
   }
-  .phoneList > .emptyWork {
-    justify-content: center;
-    flex-direction: column;
-    padding-block: 42px;
+  .phoneRoot :is(.phoneList, .phoneLog, .phoneAlerts) .surface:has(> .emptyWork:only-child) {
+    padding: 18px 24px;
+    border-radius: 18px;
+    box-shadow: none;
   }
-  .phoneList > .emptyWork .lucide {
-    width: 32px;
-    height: 32px;
-    color: var(--blue);
+  .phoneRoot :is(.phoneList, .phoneLog, .phoneAlerts) .surface > .emptyWork {
+    min-height: 150px;
+    padding: 0;
   }
-  .phoneList > .emptyWork button {
+  .phoneRoot :is(.phoneList, .phoneLog, .phoneAlerts) .emptyWork > span {
+    max-width: 34ch;
+    text-wrap: balance;
+    line-height: 1.55;
+  }
+  .phoneList .emptyWork button {
     min-height: 44px;
   }
   .phoneDetailHead,
@@ -742,6 +805,22 @@
     color: var(--blue);
     font-weight: 650;
   }
+  .phoneSectionIcon {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    height: 20px;
+  }
+  .phoneSectionIcon .sectionCount {
+    min-width: 17px;
+    font-size: 10px;
+    line-height: 17px;
+    padding: 0 3px;
+  }
+  .phoneSections button[aria-current] .sectionCount {
+    background: var(--blue);
+    color: var(--paper);
+  }
   .phoneSectionTitle,
   .phoneTimeline h3 {
     margin: 6px 0 10px;
@@ -801,7 +880,7 @@
     width: 56px;
     height: 56px;
     font-size: 23px;
-    box-shadow: 0 4px 14px #48162e38;
+    box-shadow: 0 4px 14px #2b214f38;
   }
   .phoneRoot .phoneCollection > .toolbar:first-child,
   .phoneRoot .phoneCollection .toolbar.filters,
@@ -860,16 +939,24 @@
     min-width: 0;
     flex: 1;
   }
-  .phoneRoot .calControls > .phonePicker {
-    flex: 1;
+  .phoneRoot .calControls > .ant-segmented {
+    width: 100%;
+    background: var(--line);
+  }
+  .phoneRoot .calControls .ant-segmented-item-label {
+    padding-inline: 2px;
+    font-size: 13px;
+  }
+  .phoneRoot .calRange {
+    gap: 0;
   }
   .phoneRoot .calDate {
+    margin-right: auto;
     min-height: 44px;
     font-size: 14px;
     font-weight: 600;
   }
   .phoneRoot :is(.submissions, .activityPage, .adminPage, .renewals) > .toolbar:first-child,
-  .phoneRoot .calTitle.toolbar,
   .phoneRoot .renewals .toolbar {
     flex-wrap: wrap;
     max-height: none;
@@ -1228,6 +1315,13 @@
   }
 }
 @media (max-width: 360px) {
+  .phoneDetailHead .projectHeading + .phoneActions {
+    gap: 4px;
+  }
+  .phoneActions > .ant-btn {
+    font-size: 13px;
+    padding-inline: 8px;
+  }
   .phoneRoot .toolbar .ant-btn-primary {
     padding-inline: 10px;
   }

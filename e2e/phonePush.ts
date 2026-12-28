@@ -6,6 +6,9 @@ export async function phonePush(page: Page) {
     route.fulfill({ json: { enabled: true, publicKey: 'test' } }),
   )
   await page.addInitScript(() => {
+    Object.defineProperty(Notification, 'permission', {
+      get: () => sessionStorage.getItem('testPermission') ?? 'granted',
+    })
     Object.defineProperty(navigator.serviceWorker, 'getRegistration', {
       value: async () => ({ pushManager: { getSubscription: async () => ({ endpoint: 'test' }) } }),
     })

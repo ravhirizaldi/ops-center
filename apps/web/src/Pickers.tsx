@@ -1,6 +1,8 @@
 import { countText } from './Count'
 import {
   cloneElement,
+  createContext,
+  useContext,
   isValidElement,
   useId,
   useState,
@@ -27,21 +29,27 @@ import {
   type PopoverProps,
   type SelectProps,
 } from 'antd'
-import { Check, ChevronDown, Plus, Search } from 'lucide-react'
+import { ArrowLeft, Check, ChevronDown, Plus, Search } from 'lucide-react'
 import { useOps } from './store'
 
 type Trigger = ReactElement<ButtonHTMLAttributes<HTMLButtonElement>>
+type SheetPage = { title: ReactNode; content: (back: () => void) => ReactNode }
+const SheetNavigation = createContext<((page: SheetPage) => void) | undefined>(undefined)
 
 export function PhoneSheet({
+  inlineChoices,
   trigger,
   title,
   children,
 }: {
+  inlineChoices?: boolean
   trigger: Trigger
   title?: ReactNode
   children: (close: () => void) => ReactNode
 }) {
   const id = useId()
+  const [page, setPage] = useState<SheetPage>()
+  const back = () => setPage(undefined)
   const [open, show] = useState<boolean>()
   const [label, setLabel] = useState('')
   const close = () => show(false)
@@ -69,14 +77,27 @@ export function PhoneSheet({
           placement="bottom"
           size="auto"
           push={false}
-          title={title || label}
+          title={
+            page ? (
+              <Button type="text" aria-label="Back to filters" icon={<ArrowLeft />} onClick={back}>
+                {page.title}
+              </Button>
+            ) : (
+              title || label
+            )
+          }
           open={open}
           onClose={close}
           afterOpenChange={(shown) => {
-            if (!shown) show(undefined)
+            if (!shown) {
+              back()
+              show(undefined)
+            }
           }}
         >
-          {children(close)}
+          <SheetNavigation.Provider value={inlineChoices ? setPage : undefined}>
+            {page ? page.content(back) : children(close)}
+          </SheetNavigation.Provider>
         </Drawer>
       )}
     </>
@@ -212,6 +233,7 @@ function Choices({
 }
 
 function Picker({ field, custom }: { field: SelectProps; custom?: number }) {
+  const navigate = useContext(SheetNavigation)
   const { componentDisabled } = ConfigProvider.useConfig()
   const { id, value, options, placeholder, style, className, prefix } = field
   const selected: Value[] = Array.isArray(value) ? value : value == null || value === '' ? [] : [value]
@@ -251,13 +273,15 @@ function Picker({ field, custom }: { field: SelectProps; custom?: number }) {
       <ChevronDown aria-hidden />
     </button>
   )
-  return (
-    <PhoneSheet trigger={trigger}>
-      {(close) => (
-        <Choices field={field} items={items} selected={selected} close={close} custom={custom} />
-      )}
-    </PhoneSheet>
+  const content = (close: () => void) => (
+    <Choices field={field} items={items} selected={selected} close={close} custom={custom} />
   )
+  if (navigate)
+    return cloneElement(trigger, {
+      'aria-expanded': false,
+      onClick: () => navigate({ title: placeholder, content }),
+    })
+  return <PhoneSheet trigger={trigger}>{content}</PhoneSheet>
 }
 
 export function Select<V = string>(props: SelectProps<V>) {
@@ -283,7 +307,7 @@ export function AssignmentPicker({
     .sort((a, b) => a.name.localeCompare(b.name))
   const people = users.map((u) => ({
     value: u.id,
-    label: u.active ? u.name : `${u.name} (inactive)`,
+    label: u.archived ? `${u.name} (Deleted user)` : u.active ? u.name : `${u.name} (inactive)`,
   }))
   const teams = data.teams
     .filter((t) => !t.archived)

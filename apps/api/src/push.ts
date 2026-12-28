@@ -134,6 +134,7 @@ export async function sendPending(db: D1Database, vapid: z.infer<typeof config>)
     AND ((n.kind='renewals' AND EXISTS(SELECT 1 FROM renewals WHERE id=n.entity AND deleted=0)
       AND coalesce((SELECT value FROM app_settings WHERE key='renewalPush'),'true')='true')
       OR (n.kind='alerts' AND EXISTS(SELECT 1 FROM alerts a JOIN projects p ON p.id=a.project
+        JOIN alert_sources src ON src.id=a.integration AND coalesce(src.muteUntil,'')<=strftime('%Y-%m-%dT%H:%M:%fZ','now')
         LEFT JOIN alert_policies g ON g.project=p.id WHERE a.id=n.entity AND p.archived=0
         AND (p.owner=u.id OR EXISTS(SELECT 1 FROM project_members WHERE project=p.id AND user=u.id))
         AND coalesce(g.policy->>'muteUntil','')<=strftime('%Y-%m-%dT%H:%M:%fZ','now'))))

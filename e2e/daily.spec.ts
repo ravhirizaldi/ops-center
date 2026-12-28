@@ -96,15 +96,21 @@ test('mobile report uses Jakarta dates, restores links and reopens after a corre
   const existing = await (await req.get(`/api/daily?member=${me.id}&from=${date}&to=${date}`)).json()
   test.skip(!!existing.items.length, 'Keep existing reports intact')
   try {
+    await page.addInitScript(() => {
+      sessionStorage.testPermission ??= 'default'
+    })
     await page.goto('/')
     const dock = page.getByRole('navigation', { name: 'My work' })
     await expect(page.getByRole('heading', { name: 'Notifications required' })).toBeVisible()
     await expect(dock).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Not now' })).toHaveCount(0)
     await page.context().grantPermissions(['notifications'])
+    await page.evaluate(() => {
+      sessionStorage.testPermission = 'granted'
+    })
     await page.reload()
-    await expect(dock.getByRole('link')).toHaveText(['Daily', 'Events', 'Tasks', 'On duty', 'Schedule'])
-    await expect(dock.getByRole('link', { name: 'Daily' })).toHaveAttribute('aria-current', 'page')
+    await expect(dock.getByRole('link')).toHaveText(['Home', /Alerts$/, 'Tasks', 'On duty', 'Schedule'])
+    await expect(dock.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page')
     async function addActivity() {
       await page.getByRole('button', { name: 'Add', exact: true }).click()
       const sheet = page.getByRole('dialog', { name: 'Add', exact: true })
@@ -221,9 +227,10 @@ test('engineer records sessions and exports the same persisted work from reports
     await page.getByLabel('Activity title').fill(title + ' copy')
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.locator('.dailyCounts')).toContainText('3 activities')
-    await expect(page.locator('.dailyTable .anticon-paper-clip')).toHaveCount(1)
+    await expect(page.locator('.dailyTable .lucide-paperclip')).toHaveCount(1)
     await page.goto('/team-activities')
     await page.getByPlaceholder('Search activities').fill(title)
+    await page.getByRole('combobox', { name: 'Activity period' }).click()
     await page.getByText('This week', { exact: true }).click()
     await page.getByRole('combobox', { name: 'Group by' }).press('Enter')
     await page.getByText('By member', { exact: true }).click()
@@ -241,14 +248,13 @@ test('engineer records sessions and exports the same persisted work from reports
     await page.locator('.ant-select-item-option').getByText(title).click()
     await expect(page.locator('.reportSummary strong').first()).toHaveText('3')
     await expect(page.getByRole('button', { name: title, exact: true }).last()).toBeVisible()
-    for (const label of ['Excel (.xlsx)', 'PDF']) {
-      await page.getByRole('button', { name: 'Export' }).click()
+    for (const label of ['Excel', 'Export PDF']) {
       const [download] = await Promise.all([
         page.waitForEvent('download', { timeout: 20000 }),
-        page.getByRole('menuitem', { name: label }).click(),
+        page.getByRole('button', { name: label }).click(),
       ])
       const bytes = readFileSync(await download.path())
-      if (label === 'PDF') expect(bytes.subarray(0, 5).toString()).toBe('%PDF-')
+      if (label === 'Export PDF') expect(bytes.subarray(0, 5).toString()).toBe('%PDF-')
       else {
         const archive = unzipSync(bytes),
           strings = strFromU8(archive['xl/sharedStrings.xml'])

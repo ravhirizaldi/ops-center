@@ -1,0 +1,1 @@
+ALTER TABLE `alert_sources` ADD `muteUntil` text;

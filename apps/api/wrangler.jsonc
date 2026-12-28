@@ -30,7 +30,12 @@
       "minify": true,
       "vars": { "TURNSTILE_SITEKEY": "0x4AAAAAAG9ZmGhuDMXp6JIX" },
       "secrets": {
-        "required": ["TURNSTILE_SECRET", "TELEGRAM_BOT_TOKEN", "TELEGRAM_WEBHOOK_SECRET"],
+        "required": [
+          "TURNSTILE_SECRET",
+          "TELEGRAM_BOT_TOKEN",
+          "TELEGRAM_WEBHOOK_SECRET",
+          "FCM_PRIVATE_KEY",
+        ],
       },
       "name": "ops-center",
       "workers_dev": false,

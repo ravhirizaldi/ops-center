@@ -30,36 +30,213 @@
 }
 .labSearch {
   flex-wrap: wrap;
-  gap: 16px;
+  gap: 12px;
 }
 .labs .labSearch > .ant-input-affix-wrapper {
   flex: 1 1 240px;
   min-width: 0;
-  max-width: 540px;
+  max-width: none;
   margin-right: auto;
 }
 .labScroll {
   display: grid;
   align-content: start;
   grid-template-columns: minmax(0, 1fr);
-  gap: 22px;
+  gap: 16px;
   overflow: auto;
   overscroll-behavior: contain;
   padding: 4px 4px 24px;
   margin: 0 -4px;
 }
 .labTools {
-  margin-top: 10px;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
-  gap: 1px;
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: var(--surface-radius);
-  overflow: clip;
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 .labTool {
-  outline: 1px solid var(--line);
+  flex: 1 1 245px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.labDestinations {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.labDestinations article {
+  position: relative;
+  background: linear-gradient(110deg, #342453, #6043a9);
+  border-radius: 18px;
+  overflow: hidden;
+}
+.labDestinations article:last-child {
+  background: linear-gradient(110deg, #19344b, #12776e);
+}
+.labDestinations article::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(#fff3 1px, transparent 1px) 0 0/14px 14px;
+  mask-image: linear-gradient(to left, black, transparent 55%);
+  pointer-events: none;
+}
+.labDestinations a {
+  position: relative;
+  display: flex;
+  height: 100%;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  color: white;
+}
+.labDestinations img {
+  width: 25%;
+  max-width: 124px;
+}
+.labDestinations strong {
+  display: block;
+  font:
+    700 clamp(18px, 1.6vw, 24px)/1.15 Bricolage,
+    sans-serif;
+}
+.labDestinations small {
+  display: block;
+  margin-top: 6px;
+  font-size: 13px;
+  color: #fffe;
+}
+.labDestinations a > svg {
+  margin-left: auto;
+  align-self: flex-end;
+  width: 20px;
+  height: 20px;
+}
+.labDestinations .labStar {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  color: white;
+}
+.labs .labDestinations .labStar[aria-pressed='true'] {
+  color: #ffce78;
+}
+.labCategories {
+  display: flex;
+  gap: 6px;
+  overflow: auto;
+  border-bottom: 1px solid var(--line);
+}
+.labCategories button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+  padding: 10px 12px;
+  background: none;
+  color: var(--muted);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  font: inherit;
+  font-weight: 550;
+  cursor: pointer;
+}
+.labCategories button:hover,
+.labCategories button[aria-pressed='true'] {
+  color: var(--blue);
+  border-bottom-color: currentColor;
+}
+.labCatalog h2,
+.labs .labHeading h2,
+.labs .labCalc h2 {
+  font:
+    700 18px Bricolage,
+    sans-serif;
+  margin: 0;
+}
+.labLibrary .emptyWork {
+  flex-direction: row;
+  flex-wrap: wrap;
+  min-height: 0;
+  justify-content: flex-start;
+  text-align: left;
+  border-top: 1px solid var(--line);
+  padding: 16px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.labLibrary .emptyWork svg {
+  width: 18px;
+  height: 18px;
+}
+.labLibrary .emptyWork strong {
+  font-size: 14px;
+  color: var(--ink);
+}
+.labPicks .labTool {
+  flex-basis: 210px;
+}
+.labPicks .labTool > a {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px;
+}
+.labPicks .labTool {
+  position: relative;
+  padding-right: 0;
+}
+.labPicks .labTool .labStar {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+}
+.labTools .labTool > a > svg:first-child {
+  width: 32px;
+  height: 32px;
+  padding: 7px;
+  border-radius: 10px;
+  background: var(--soft);
+}
+.labTools [data-group='Networking'] > a > svg:first-child {
+  color: light-dark(#087669, #94f4d6);
+  background: light-dark(#d9f6ef, #1c4946);
+}
+.labTools [data-group='Compute & virtualization'] > a > svg:first-child {
+  color: light-dark(#215697, #abcdff);
+  background: light-dark(#e3efff, #293958);
+}
+.labTools [data-group='Data center'] > a > svg:first-child,
+.labTools .labTool > a > svg.lucide-database-backup:first-child {
+  color: light-dark(#9d4b14, #ffc786);
+  background: light-dark(#ffeedb, #553121);
+}
+.labTool a:focus-visible,
+.labDestinations a:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -3px;
+  border-radius: 14px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .labDestinations img {
+    transition: transform 0.22s ease;
+  }
+  .labDestinations a:hover img {
+    transform: rotate(-5deg) translateY(-2px);
+  }
+}
+@media (max-width: 1100px) {
+  .labPicks .labTool {
+    flex-basis: 42%;
+  }
+  .labCategories button {
+    font-size: 13px;
+    padding-inline: 8px;
+  }
+  .labDestinations a {
+    padding: 12px;
+    gap: 8px;
+  }
 }
 .labTool,
 .labRow,
@@ -76,6 +253,230 @@
 }
 .labLibrary {
   overflow: clip;
+}
+.labs.cookbookPage .labSearch {
+  gap: 10px;
+}
+.labs.cookbookPage .labSearch > .ant-input-affix-wrapper {
+  max-width: none;
+}
+.cookbookPage .labScroll {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.recipeLibrary {
+  display: grid;
+  grid-template-columns: clamp(190px, 19vw, 248px) minmax(0, 1fr);
+  min-height: 0;
+  flex: 1;
+  gap: 20px;
+}
+.recipeLibrary nav,
+.recipeList {
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.recipeLibrary nav {
+  padding-right: 14px;
+  border-right: 1px solid var(--line);
+}
+.recipeLibrary nav button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  width: 100%;
+  cursor: pointer;
+  border: 0;
+  border-radius: 11px;
+  padding: 11px 12px;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 500;
+  background: none;
+  overflow-wrap: anywhere;
+  margin-bottom: 3px;
+}
+.recipeLibrary nav button:first-child {
+  margin-bottom: 12px;
+}
+.recipeLibrary nav button:hover,
+.recipeRow:hover {
+  background: var(--soft);
+}
+.recipeLibrary nav button[aria-pressed='true'] {
+  background: var(--soft);
+  color: var(--blue);
+  font-weight: 650;
+}
+.recipeLibrary nav small {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.recipeList {
+  padding-right: 6px;
+  container-type: inline-size;
+}
+.recipeList section {
+  margin-bottom: 18px;
+}
+.recipeList h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 7px;
+  font:
+    700 17px Bricolage,
+    sans-serif;
+}
+.recipeList h2 svg {
+  width: 28px;
+  height: 28px;
+  padding: 5px;
+  border-radius: 9px;
+  color: var(--blue);
+  background: var(--soft);
+}
+.recipeList section:nth-child(3n + 2) h2 svg {
+  color: light-dark(#126957, #96edd5);
+  background: light-dark(#dcf5eb, #214542);
+}
+.recipeList section:nth-child(3n + 3) h2 svg {
+  color: light-dark(#a04814, #ffc59f);
+  background: light-dark(#ffecd9, #503125);
+}
+.recipeRow {
+  display: flex;
+  align-items: center;
+  background: var(--paper);
+  padding-right: 10px;
+  border: 1px solid var(--line);
+  gap: 4px;
+}
+.recipeRow:first-of-type {
+  border-radius: 14px 14px 0 0;
+}
+.recipeRow:last-child {
+  border-radius: 0 0 14px 14px;
+}
+.recipeRow:only-of-type {
+  border-radius: 14px;
+}
+.recipeRow + .recipeRow {
+  border-top: none;
+}
+.recipeRow > a:first-child {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: center;
+  min-width: 0;
+  flex: 1;
+  padding: 11px 14px;
+  color: var(--ink);
+}
+.recipeRow code {
+  grid-column: 1;
+  color: var(--muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+.recipeRow code::before {
+  content: '$ ';
+  color: var(--blue);
+}
+.recipeSource {
+  grid-column: 2;
+  grid-row: 1/3;
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  max-width: 150px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.recipeFill {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 13px;
+  min-height: 36px;
+  font-weight: 550;
+}
+.recipeRow > .ant-btn {
+  color: var(--muted);
+}
+@container (max-width:520px) {
+  .recipeRow > a:first-child {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 10px;
+  }
+  .recipeSource {
+    grid-column: 1;
+    grid-row: auto;
+    max-width: none;
+  }
+}
+@media (max-width: 699px) {
+  .labDestinations {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .labDestinations img {
+    width: 68px;
+  }
+  .labDestinations a {
+    padding: 10px 14px;
+  }
+  .labDestinations article:first-child a > svg {
+    display: none;
+  }
+  .labDestinations article:first-child a {
+    padding-right: 48px;
+  }
+  .labDestinations .labStar {
+    top: 50%;
+    transform: translateY(-50%);
+  }
+  .labPicks .labTool > a {
+    padding: 10px;
+  }
+  .labPicks .labTool .labStar {
+    top: 3px;
+    right: 3px;
+  }
+  .labPicks small {
+    display: none;
+  }
+  .recipeLibrary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .recipeList {
+    padding-right: 0;
+  }
+  .labs.cookbookPage .labSearch .ant-select {
+    flex: 1;
+    min-width: 0;
+    max-width: none;
+  }
+  .labs.cookbookPage .labSearch > .ant-input-affix-wrapper {
+    flex-basis: 100%;
+  }
+}
+.commandPreview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+.commandPreview .labCommand {
+  padding: 0;
+  border: none;
+  box-shadow: none;
 }
 .labRow {
   border-top: 1px solid var(--line);
@@ -232,21 +633,21 @@
 }
 pre.labCode {
   padding: 18px;
-  color: #fff2f7;
-  background: #2c1929;
+  color: #f7f5ff;
+  background: #211b35;
   line-height: 1.7;
   border-radius: 10px;
   white-space: pre-wrap;
   tab-size: 4;
 }
 .labCode span {
-  color: #ffbfd8;
+  color: #d5c6ff;
 }
 .labCode .parameter {
   color: #ffd58a;
 }
 .labCode .comment {
-  color: #ceb6c4;
+  color: #c5bedc;
 }
 .labMatches {
   display: grid;

@@ -6,6 +6,8 @@ export default [
       '**/dist/**',
       '**/.wrangler/**',
       '**/worker-configuration.d.ts',
+      'apps/mobile/build/**',
+      'apps/mobile/.dart_tool/**',
       'test-results/**',
       'playwright-report/**',
     ],

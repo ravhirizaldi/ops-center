@@ -1,13 +1,31 @@
-# Operate: shift desk
+# Orbitail web: shift desk
 
 ## Direction contract
 
-- Burgundy actions, a dark plum navigation rail, warm white surfaces and rose selection states. Dark mode pairs aubergine surfaces with light rose text accents.
-- Share the Jakarta skyline mask across the workspace. On wide personal dashboards it sits in the burgundy summary strip; elsewhere it sits behind content. Keep record surfaces opaque and controls clear of the illustration.
+- Deep space plum navigation (#241c43), violet actions (#5941b1), lilac selection (#eeeaff) and warm orange (#ffa44e) for the planet mark. Use Bricolage Grotesque for branding and Inter for operational data.
+- Orbi is the ginger astronaut in `apps/web/public/orbi.svg`. The workspace pilot, project surveyor and service technician have separate SVGs. Keep record surfaces opaque and controls clear of the illustration. Respect reduced motion.
+- Projects & services opens in Grid view. The illustrated switches count unarchived records for each delivery model; the result count reflects the selected filters. Keep Table available for sorting and column controls.
+- Project titles open the full workspace. Use the separate Preview action for a quick look at progress, dates, people and upcoming work. Keep filter actions in the drawer footer.
+- Group visible Cookbook commands by platform across authors, ignoring case and extra whitespace. Show a code preview, keep the platform list on the left on desktop, and use the phone platform picker on narrow screens. Commands with parameters open the drawer for input before copying.
+- Keep the main calendar flush to the workspace edges. Observe the calendar container for sidebar and toolbar changes, including in the renewal tracker. Calendar filters and creation actions belong in the date navigation bar.
+- Size desktop selection menus to their content, wrap long labels, and hide unavailable row actions. Discard prompts use one warning icon and focus Keep editing.
+- Use `orbi-loader.svg` for page waits and spinners. Keep skeletons for loading rows. Use the shared rounded dropdown and popover styles for desktop actions; keep sheet navigation on phones. Name the selection scope explicitly in bulk menus.
+- Titled modals and drawers share a static Orbi illustration, a lilac or plum header and Bricolage headings. Keep warning indicators and close controls separate from the decorative artwork.
 - Project cards, task status and priority, agenda entries, activity details and day summaries share the same components across sizes. Keep sortable tables, board actions and richer project data on desktop. Use dropdowns for pointer input and sheets on phones.
-- Below 700px, open the personal daily log, with a fixed five-item bottom dock and a shared week strip for Daily, On duty and Schedule. Use native calendar inputs, time wheels, bottom sheets, 16px text entry and thumb-sized targets. Keep the skyline behind content and urgency colors separate from priority. Respect reduced motion.
+- Below 700px, open the personal daily log, with a fixed five-item bottom dock and a shared week strip for Daily, On duty and Schedule. Use native calendar inputs, time wheels, bottom sheets, 16px text entry and thumb-sized targets. Keep urgency colors separate from priority.
 - First viewport: a compact command bar and work queues alongside a chronological daily agenda. Keep the date and current coverage visible.
 - Hierarchy: system sans, tabular times, thin dividers, deliberate color for urgency and assignment state.
 - Interaction: open a row in place, change status and see the rest of the workspace reconcile. Short native transitions.
 - Constraints: fixed browser viewport, local scroll, keyboard alternatives to dragging, narrow tablet rail.
 - Finish: inspect browser workflows, light and dark states and viewport bounds.
+
+## Native Android: field notebook
+
+The signed Flutter app has its own layout. Use plum ink on warm paper by day and true black behind dark pages at night. Bundle Bricolage Grotesque for headlines and Inter for records, with tabular times. Both fonts and their OFL licenses are in `apps/mobile/assets/`.
+
+- Give each destination a job and a paper color: butter day log, lilac assignments, mint standby, blue calendar. The incident queue changes from mint to coral when incidents are active. Always express urgency and connection state in text too.
+- The ginger cat writes, works at a laptop, sleeps next to the radio and rides on a van. These original SVGs live in `apps/mobile/assets/` alongside the siren. Artwork never contains record text. The selected date moves along the week strip and respects reduced motion.
+- Keep the five destinations fixed within thumb reach. Home and Schedule share a movable floating creation button above the dock, with extra scroll clearance below the last record. Search opens on working shortcuts and relevant records. Sheets group related actions; editors keep Save reachable independently of the scrolling fields.
+- Keep lock-screen alarms separate: high-contrast countdown, explicit drill labeling, generic incident information and immediate acknowledgement.
+- Pager health uses one continuous lilac sky and a full-width radio relay illustration. Keep status text in the clear sky. Pair the volume meter with its numeric level. The four launcher shortcuts use matching circular backgrounds and plum line icons.
+- Move opaque pages horizontally with a smaller shift underneath. Respect reduced motion. Keep time controls on blue or butter paper, and keep task actions fixed below the scrolling preview.

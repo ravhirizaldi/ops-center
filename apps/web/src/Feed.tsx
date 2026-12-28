@@ -50,16 +50,16 @@ const events = {
 function NoticeList({ items }: { items: Notice[] }) {
   const navigate = useNavigate()
   const { fmt, run, open, today, settings, data } = useOps()
-  const date = (n: Notice) => dayjs(n.createdAt).tz(settings.timezone).format('YYYY-MM-DD')
+  const dates = items.map((n) => dayjs(n.createdAt).tz(settings.timezone))
   const yesterday = dayjs(today).subtract(1, 'day').format('YYYY-MM-DD')
   const mark = (n: Notice) => run(() => api('notifications/' + n.id, 'PUT'), '').catch(() => null)
   return items.map((n, i) => {
-    const day = date(n)
+    const day = dates[i].format('YYYY-MM-DD')
     const actor = data.users.find((u) => u.id === n.actor)
     const [Icon, label] = events[n.category]
     return (
       <div key={n.id}>
-        {(!i || day !== date(items[i - 1])) && (
+        {(!i || day !== dates[i - 1].format('YYYY-MM-DD')) && (
           <h2>{day === today ? 'Today' : day === yesterday ? 'Yesterday' : fmt(day)}</h2>
         )}
         <article className={n.seen ? 'notice' : 'notice unread'}>
@@ -94,7 +94,7 @@ function NoticeList({ items }: { items: Notice[] }) {
                     : n.kind === 'alerts'
                       ? 'Monitoring alert'
                       : labels[n.kind]}
-                <time dateTime={n.createdAt}>{fmt(n.createdAt, 'time')}</time>
+                <time dateTime={n.createdAt}>{dates[i].format(settings.timeFormat)}</time>
               </small>
               <span>{n.text}</span>
             </span>
@@ -118,8 +118,8 @@ function NoticeList({ items }: { items: Notice[] }) {
 export function Notifications() {
   const { page, go, field } = usePageURL(),
     [filter, change] = field('filter', 'All', inboxFilters),
-    { data, error, isPending, refetch } = useInbox(page, filter),
-    { run, mobile } = useOps()
+    { run, mobile, phone } = useOps(),
+    { data, error, isPending, refetch } = useInbox(page, filter, phone ? 15 : 50)
   return (
     <section className="page inbox">
       <div className="toolbar">

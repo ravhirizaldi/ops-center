@@ -243,8 +243,7 @@ export default function Duty() {
         <aside className="surface">
           <div className="line">
             <h2>
-              <Building2 /> {workday ? 'Office assumed' : 'Office scheduled'} ·{' '}
-              {countText(office.length)}
+              <Building2 /> Office · {countText(office.length)}
             </h2>
           </div>
           {office.slice(0, expanded ? office.length : visibleCount).map((u) => (

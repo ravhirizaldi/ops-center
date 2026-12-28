@@ -1,5 +1,5 @@
 import { Children, lazy, Suspense, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { PreviewLink as Link } from './PreviewLink'
 import { commentMention } from '@ops/shared'
 import type { BoxProps } from './TextBox'
 

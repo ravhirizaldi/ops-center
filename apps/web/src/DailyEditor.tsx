@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { BriefcaseBusiness, ChevronDown } from 'lucide-react'
-import { App, Button, Checkbox, DatePicker, Drawer, Form, Input, Space, type UploadFile } from 'antd'
+import { App, Button, Checkbox, Drawer, Form, Input, Space, type UploadFile } from 'antd'
 import { FileDrop } from './FileDrop'
 import {
   dailyInput,
@@ -13,8 +13,8 @@ import {
 } from '@ops/shared'
 import { api, dayjs, options, projectGroups, refresh, useGuard, useOps, type DailyDraft } from './store'
 import { assignedEvents, eventFields, onDate, dateKey, duration, useDaily } from './daily'
-import { useFeedback } from './Feedback'
-import { Clock, PhoneDate } from './Clock'
+import { discardChanges, useFeedback } from './Feedback'
+import { Clock, PhoneDate, DrawerDate } from './Clock'
 import { AutoComplete, Select } from './Pickers'
 import { TextBox } from './Notes'
 
@@ -41,7 +41,7 @@ export default function DailyEditor({ draft, close }: { draft: DailyDraft; close
   const member = row?.member ?? me.id
   const events = assignedEvents(data, member)
   const overlaps = overlappingEvents(events, member)
-  const choices = events.filter((e) => onDate(e, date, settings.timezone))
+  const choices = events.filter(onDate(date, settings.timezone))
   const selectedEvent = data.schedules.find((e) => e.id === eventId)
   const dayEntries = useDaily({ member, from: date, to: date })
   const client = Form.useWatch('client', form)
@@ -113,10 +113,16 @@ export default function DailyEditor({ draft, close }: { draft: DailyDraft; close
     if (
       !busy &&
       (!(dirty || files.length) ||
-        (await modal.confirm({
-          title: saved ? 'Leave without the remaining evidence?' : 'Discard unsaved activity changes?',
-          okText: 'Discard',
-        })))
+        (await modal.confirm(
+          saved
+            ? {
+                ...discardChanges,
+                title: 'Leave without uploading?',
+                content: 'Your activity is saved. The remaining evidence won’t be uploaded.',
+                okText: 'Leave',
+              }
+            : discardChanges,
+        )))
     )
       close()
   }
@@ -374,7 +380,12 @@ export default function DailyEditor({ draft, close }: { draft: DailyDraft; close
           {mobile ? (
             <PhoneDate max={today} />
           ) : (
-            <DatePicker allowClear={false} format={settings.dateFormat} style={{ width: '100%' }} />
+            <DrawerDate
+              allowClear={false}
+              format={settings.dateFormat}
+              style={{ width: '100%' }}
+              prefix={date === today ? <span className="activityToday">Today</span> : undefined}
+            />
           )}
         </Form.Item>
         <Form.Item name="status" label="Work status">

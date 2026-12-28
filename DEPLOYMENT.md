@@ -2,6 +2,16 @@
 
 `apps/api/wrangler.jsonc` uses local emulation by default. The `production` environment binds the `ops-center` Worker at `https://office.codifiedtech.id` with workers.dev and preview URLs disabled. The remote migration, bootstrap and deploy scripts select that environment. Run through migration `0006` for the directories and project fields.
 
+## Directory account deletion
+
+Apply migration `0035_user_archive.sql` before deploying the updated Worker. Reassign current work and standby coverage before removing an engineer. In Directory → Users, use Filters → Deleted users only → Restore, then Edit to enable sign-in if appropriate.
+
+## Android sideload
+
+Apply through `0034` before deploying Android sessions, Firebase wake-ups and standby drills. Set `FCM_PRIVATE_KEY` to the PEM private key for `ops-pager@ops-center-codifiedtech.iam.gserviceaccount.com` via Worker secrets. This account only needs `cloudmessaging.messages.create`. Keep sender keys out of the APK. Build with `bash apps/mobile/build-sideload.sh` on the signing host. See [Android instructions](apps/mobile/README.md) for resource limits, device requirements and pager checks.
+
+With the updated APK installed, administrators can use **Alert Center → Standby drills** to page one registered engineer. The five-minute window starts when the drill is queued. A registration is not proof of delivery. The drawer shows acknowledgement time, expiry and cancellation. **Cancel drill** stops the rehearsal on the next signed sync. Real urgent incidents take priority.
+
 ## Alert Center rollout
 
 With release approval, back up D1 and apply through `0026` before deploying. Verify the `0 * * * *` and `1-59 * * * *` triggers. They run Alert Center every minute, renewals every five minutes and cleanup hourly. Use `pnpm dev` and seeded local D1 for development. Wrangler's local scheduler can be invoked manually at `http://localhost:8787/__scheduled?cron=1-59+*+*+*+*`.

@@ -15,7 +15,7 @@ export async function exportCalculation(
     await pdf
       .createPdf({
         content: [
-          { text: company, color: '#85234e', bold: true },
+          { text: company, color: '#5941b1', bold: true },
           { text: title, fontSize: 18, bold: true, margin: [0, 6, 0, 16] },
           {
             layout: 'lightHorizontalLines',
@@ -25,7 +25,7 @@ export async function exportCalculation(
               body: rows.map((row, i) =>
                 row.map((text) =>
                   i === 0 || row[0] === 'Results'
-                    ? { text, fillColor: '#501c3b', color: 'white', bold: true }
+                    ? { text, fillColor: '#342a61', color: 'white', bold: true }
                     : text,
                 ),
               ),
@@ -45,7 +45,7 @@ export async function exportCalculation(
   sheet.addRow([title]).font = { bold: true, size: 15 }
   for (const [i, values] of rows.entries()) {
     const row = sheet.addRow(values)
-    if (i === 0 || values[0] === 'Results') row.font = { bold: true, color: { argb: 'FF85234E' } }
+    if (i === 0 || values[0] === 'Results') row.font = { bold: true, color: { argb: 'FF5941B1' } }
   }
   const note = sheet.addRow([formula])
   sheet.mergeCells(note.number, 1, note.number, rows[0].length)

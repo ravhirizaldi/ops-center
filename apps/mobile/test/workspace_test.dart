@@ -1,0 +1,746 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:opscenter/main.dart';
+import 'package:timezone/data/latest.dart' as tz;
+import 'package:timezone/timezone.dart' as zone;
+
+void main() {
+  setUpAll(tz.initializeTimeZones);
+  test(
+    'conflicts use shared attendance, not dispatchers or touching boundaries',
+    () {
+      final visit = <String, dynamic>{
+        'id': 'visit',
+        'type': 'Onsite Visit',
+        'organizer': 'dispatcher',
+        'participants': ['engineer'],
+        'start': '2026-12-28T00:00:00Z',
+        'end': '2026-12-28T01:00:00Z',
+      };
+      final meeting = {
+        ...visit,
+        'id': 'meeting',
+        'type': 'Meeting',
+        'participants': <String>[],
+      };
+      expect(conflictsWith(visit, meeting), isFalse);
+      expect(conflictsWith(visit, visit), isFalse);
+      meeting['organizer'] = 'engineer';
+      expect(conflictsWith(visit, meeting), isTrue);
+      expect(
+        conflictsWith(visit, {
+          ...meeting,
+          'start': visit['end'],
+          'end': '2026-12-28T02:00:00Z',
+        }),
+        isFalse,
+      );
+      expect(
+        conflictsWith(visit, {...meeting, 'status': 'Cancelled'}),
+        isFalse,
+      );
+    },
+  );
+  testWidgets(
+    'search starts with work, combines live incidents and clears late results',
+    (tester) async {
+      final pending = Completer<String>();
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(native, (
+        call,
+      ) async {
+        if (call.method != 'request') return null;
+        final path = call.arguments['path'] as String;
+        if (path.startsWith('search?')) return pending.future;
+        return jsonEncode(switch (path.split('?').first) {
+          'me' => {
+            'me': {'id': 'me', 'name': 'Ada'},
+            'settings': {'timezone': 'Asia/Jakarta'},
+          },
+          'users' => {
+            'items': [
+              {'id': 'me', 'name': 'Ada', 'active': true},
+            ],
+          },
+          'tasks' => {
+            'items': [
+              {
+                'archived': false,
+                'assignee': 'me',
+                'title': 'Inspect router',
+                'id': 'ref',
+                'status': 'To Do',
+                'end': dateKey(now()),
+              },
+            ],
+          },
+          'day-reports' => [
+            {'member': 'me', 'duration': 0, 'coverage': 0, 'status': 'Draft'},
+          ],
+          'alerts' => {
+            'count': 1,
+            'items': [
+              if (path.contains('q=router'))
+                {
+                  'source': 'Router down',
+                  'severity': 'P1',
+                  'title': 'Offline',
+                  'id': 'alarm',
+                },
+            ],
+            'more': false,
+          },
+          _ => {'items': [], 'more': false},
+        });
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: opsTheme(Brightness.light),
+          home: Workspace(logout: () {}),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Search workspace'));
+      await tester.pumpAndSettle();
+      expect(find.text('My open tasks'), findsOneWidget);
+      expect(find.text('Inspect router'), findsOneWidget);
+      expect(find.text('Log work'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'router');
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('Inspect router'), findsOneWidget);
+      await tester.tap(find.byTooltip('Clear search'));
+      pending.complete('[]');
+      await tester.pumpAndSettle();
+      expect(find.text('Router down'), findsNothing);
+      await tester.enterText(find.byType(TextField), 'router');
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+      expect(find.text('Router down'), findsOneWidget);
+      await tester.tap(find.text('Incidents').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Inspect router'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+  testWidgets('cold launcher task waits for unlock and posts checklist once', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final auth = Completer<bool>();
+    final writes = <RowData>[];
+    var read = false;
+    var intent = true;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(native, (
+      call,
+    ) async {
+      if (call.method == 'check') return true;
+      if (call.method == 'intent') {
+        final first = intent;
+        intent = false;
+        return {if (first) 'shortcut': 'task'};
+      }
+      if (call.method == 'unlock') return auth.future;
+      if (call.method == 'health') {
+        return {
+          for (final key in pagerPermissions.keys) key: true,
+          'lastSync': 1,
+        };
+      }
+      if (call.method != 'request') return null;
+      expect(auth.isCompleted, isTrue);
+      final path = (call.arguments['path'] as String).split('?').first;
+      if (path == 'notifications/notice') {
+        expect(call.arguments['method'], 'PUT');
+        read = true;
+        return '{}';
+      }
+      if (path == 'tasks/new' && call.arguments['method'] == 'PUT') {
+        final row = jsonDecode(call.arguments['body']) as RowData;
+        expect(row['version'], writes.length);
+        writes.add(row);
+        return jsonEncode({...row, 'version': writes.length});
+      }
+      if (call.arguments['method'] == 'POST') {
+        expect(path, 'tasks');
+        writes.add(jsonDecode(call.arguments['body']));
+        return jsonEncode({
+          ...writes.last,
+          'version': 1,
+          'id': 'new',
+          'archived': false,
+        });
+      }
+      return jsonEncode(switch (path) {
+        'me' => {
+          'me': {'id': 'me', 'name': 'Ada'},
+          'settings': {'timezone': 'Asia/Jakarta'},
+        },
+        'users' => {
+          'items': [
+            {'active': true, 'name': 'Ada', 'id': 'me'},
+            {'active': true, 'name': 'Ben', 'id': 'b'},
+            {'active': true, 'name': 'Cleo', 'id': 'c'},
+          ],
+        },
+        'day-reports' => [
+          {'member': 'me', 'duration': 0, 'coverage': 0, 'status': 'Draft'},
+        ],
+        'alerts' => {'count': 0, 'items': [], 'more': false},
+        'notifications' => {
+          'unread': 1,
+          'more': false,
+          'items': [
+            {
+              'id': 'notice',
+              'entity': 'new',
+              'kind': 'tasks',
+              'text': 'New assignment',
+              'createdAt': '2026-12-28T01:00:00Z',
+              'seen': 0,
+            },
+          ],
+        },
+        'tasks/new' => {...writes.last, 'id': 'new', 'version': 1},
+        _ => {'items': [], 'more': false},
+      });
+    });
+    await tester.pumpWidget(const OpsApp());
+    await tester.pumpAndSettle();
+    expect(find.text('Task title'), findsNothing);
+    await tester.tap(find.text('Unlock workspace'));
+    await tester.pump();
+    expect(find.text('Verifying…'), findsOneWidget);
+    auth.complete(true);
+    await tester.pumpAndSettle();
+    expect(find.text('Task title'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, 'Inspect backups');
+    final collaborators = find.text('Collaborators');
+    await tester.ensureVisible(collaborators);
+    await tester.tap(collaborators);
+    await tester.pumpAndSettle();
+    expect(find.byType(CheckboxListTile), findsNWidgets(2));
+    await tester.tap(find.text('Ben'));
+    await tester.pump();
+    expect(find.text('Done (1)'), findsOneWidget);
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Search by name'),
+      'cle',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Ben'), findsNothing);
+    await tester.tap(find.text('Cleo'));
+    await tester.pump();
+    await tester.tap(find.text('Done (2)'));
+    await tester.pumpAndSettle();
+    expect(find.byType(InputChip), findsNWidgets(2));
+    await tester.tap(collaborators);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ben').last);
+    await tester.pump();
+    expect(find.text('Done (1)'), findsOneWidget);
+    await tester.tap(find.byTooltip('Close').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Add item'));
+    await tester.tap(find.text('Add item'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'Check retention');
+    await tester.tap(find.text('Create task'));
+    await tester.pumpAndSettle();
+    expect(writes.single['assignee'], 'me');
+    expect(writes.single['collaborators'], ['b', 'c']);
+    expect(writes.single['checklist'], [
+      {'label': 'Check retention', 'done': false},
+    ]);
+    expect(find.text('Mine'), findsOneWidget);
+    expect(find.text('Task created'), findsOneWidget);
+    await tester.tap(find.byTooltip('Dismiss'));
+    await tester.pumpAndSettle();
+    expect(find.text('Task created'), findsNothing);
+    await tester.tap(find.text('On duty'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Team'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ada'), findsOneWidget);
+    expect(find.text('No scheduled commitments'), findsNWidgets(3));
+    await tester.tap(find.byTooltip('Inbox'));
+    await tester.pumpAndSettle();
+    expect(read, isFalse);
+    await tester.tap(find.text('New assignment'));
+    await tester.pumpAndSettle();
+    expect(read, isTrue);
+    expect(find.text('Inspect backups'), findsOneWidget);
+    expect(find.text('Check retention'), findsOneWidget);
+    await tester.tap(find.text('Check retention'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 of 1 done'), findsOneWidget);
+    await tester.tap(find.byTooltip('Task status'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('In Review'));
+    await tester.pumpAndSettle();
+    expect(writes.last['status'], 'In Review');
+    expect(writes.last['checklist'].single['done'], isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+  testWidgets(
+    'calendar matches Jakarta dates, midnight endings and leap years',
+    (tester) async {
+      final previous = zone.local;
+      zone.setLocalLocation(zone.getLocation('Asia/Jakarta'));
+      addTearDown(() => zone.setLocalLocation(previous));
+      var day = DateTime(2028, 1, 31);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, change) => AgendaCalendar(
+                month: true,
+                day: day,
+                pick: (d) => change(() => day = d),
+                events: const [
+                  {
+                    'start': '2028-02-27T20:00:00Z',
+                    'end': '2028-02-28T17:00:00Z',
+                  },
+                ],
+                shifts: const [
+                  {
+                    'start': '2028-02-28T15:00:00Z',
+                    'end': '2028-02-28T23:00:00Z',
+                  },
+                ],
+                tasks: const [
+                  {'end': '2028-02-28', 'status': 'Done'},
+                  {'end': '2028-02-29', 'status': 'Open'},
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byTooltip('Next month'));
+      await tester.pumpAndSettle();
+      expect(day, DateTime(2028, 2, 29));
+      expect(
+        find.bySemanticsLabel(RegExp('February 28, 2028, Events, On duty\$')),
+        findsOneWidget,
+      );
+      expect(
+        find.bySemanticsLabel(
+          RegExp('February 29, 2028, On duty, Tasks due\$'),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('28'));
+      expect(day, DateTime(2028, 2, 28));
+    },
+  );
+  test('deadline and stale pager status never imply a successful response', () {
+    final deadline = DateTime.utc(2026, 12, 27);
+    expect(
+      countdown(deadline, deadline.subtract(const Duration(minutes: 4))),
+      '00:04:00',
+    );
+    expect(
+      countdown(deadline, deadline.add(const Duration(seconds: 1))),
+      '00:00:01 overdue',
+    );
+    expect(pagerStatus({'running': true, 'lastSync': 1}), 'Offline');
+  });
+  testWidgets('missing pager access blocks workspace requests after unlock', (
+    tester,
+  ) async {
+    final session = Completer<bool>();
+    final settings = {
+      for (final k in pagerPermissions.keys) k: true,
+      'overApps': false,
+      'vendor': 'Xiaomi',
+    };
+    final calls = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(native, (
+      call,
+    ) async {
+      calls.add(call.method);
+      if (call.method == 'intent') return {};
+      if (call.method == 'health') return settings;
+      if (call.method == 'check') return session.future;
+      if (call.method == 'welcome') return 'Ada';
+      if (call.method == 'unlock') {
+        return calls.where((s) => s == 'unlock').length > 1;
+      }
+      return null;
+    });
+    await tester.pumpWidget(const OpsApp());
+    expect(find.text('Opening workspace…'), findsOneWidget);
+    expect(find.text('Sign in'), findsNothing);
+    expect(calls, isNot(contains('request')));
+    session.complete(true);
+    await tester.pumpAndSettle();
+    expect(calls, isNot(contains('unlock')));
+    expect(calls, contains('ensurePager'));
+    expect(find.textContaining('Ada!'), findsOneWidget);
+    await tester.tap(find.text('Unlock workspace'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Workspace), findsNothing);
+    await tester.tap(find.text('Unlock workspace'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pager setup'), findsOneWidget);
+    expect(find.byType(Workspace), findsNothing);
+    expect(calls, isNot(contains('request')));
+    settings['overApps'] = true;
+    expect(pagerReady(settings), isTrue);
+  });
+  testWidgets(
+    'pager health exposes missing access and opens the right settings',
+    (tester) async {
+      String? opened;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(native, (
+        call,
+      ) async {
+        if (call.method == 'settings') {
+          opened = call.arguments;
+          return null;
+        }
+        return {
+          for (final k in pagerPermissions.keys) k: true,
+          'overApps': false,
+          'vendor': 'Xiaomi',
+          'sound': true,
+          'volume': 3,
+          'maxVolume': 15,
+          'running': true,
+          'registered': true,
+          'enabled': true,
+          'dndOff': true,
+          'lastSync': DateTime.now().millisecondsSinceEpoch,
+        };
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: opsTheme(Brightness.dark),
+          home: const PagerHealth(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Check pager'), findsOneWidget);
+      await tester.tap(find.text('3 / 15'));
+      expect(opened, 'sound');
+      final row = find.text('Display over other apps');
+      await tester.ensureVisible(row);
+      await tester.pumpAndSettle();
+      await tester.tap(row);
+      expect(opened, 'overApps');
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'a silenced drill can still be acknowledged and returns to work',
+    (tester) async {
+      var acknowledgements = 0;
+      var quiet = false;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(native, (
+        call,
+      ) async {
+        if (call.method == 'health') return {'running': true};
+        if (call.method == 'silence') {
+          expect(call.arguments, 'drill:abc');
+          quiet = true;
+          return null;
+        }
+        if (call.method == 'refresh') return null;
+        expect(call.arguments['path'], 'drills/abc');
+        if (call.arguments['method'] == 'PUT') {
+          expect(jsonDecode(call.arguments['body']), {
+            'action': 'acknowledge',
+            'version': 1,
+          });
+          acknowledgements++;
+          return '{}';
+        }
+        return jsonEncode({
+          'alert': {
+            'version': 1,
+            'severity': 'P1',
+            'title': 'Standby rehearsal',
+            'deadline': '2026-12-27T06:15:00Z',
+          },
+          'canClaim': true,
+        });
+      });
+      await tester.pumpWidget(
+        const MaterialApp(home: Scaffold(body: Text('Work'))),
+      );
+      final navigator = Navigator.of(tester.element(find.text('Work')));
+      navigator.push(
+        workPage<void>(
+          Incident(id: 'drill:abc', project: (_) => '', name: (_) => ''),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(); // Render the async pager health result.
+      await tester.ensureVisible(find.text('Silence 1 min'));
+      await tester.tap(find.text('Silence 1 min'));
+      await tester.pump();
+      expect(quiet, isTrue);
+      expect(acknowledgements, 0);
+      await tester.ensureVisible(find.text('Acknowledge drill'));
+      await tester.tap(find.text('Acknowledge drill'));
+      await tester.pumpAndSettle();
+      expect(acknowledgements, 1);
+      expect(find.text('Work'), findsOneWidget);
+      expect(find.text('Done'), findsNothing);
+      expect(find.text('Drill acknowledged'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'lock-screen acknowledgement stays on the private alarm channel',
+    (tester) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      const alarm = MethodChannel('ops/alarm');
+      const deadline = '2026-12-27T06:15:00Z';
+      final actions = <String>[];
+      var reads = 0;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(native, (
+        call,
+      ) async {
+        fail('Workspace access was requested: ${call.method}');
+      });
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(alarm, (
+        call,
+      ) async {
+        if (call.method == 'deadline') {
+          reads++;
+          return {'deadline': deadline, 'drill': true};
+        }
+        expect(call.arguments, deadline);
+        actions.add(call.method);
+        return true;
+      });
+      await tester.pumpWidget(const MaterialApp(home: AlarmScreen()));
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump(const Duration(minutes: 1));
+      expect(reads, 1);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump(const Duration(seconds: 1));
+      expect(reads, 2);
+      await tester.ensureVisible(find.text('Acknowledge drill'));
+      await tester.tap(find.text('Acknowledge drill'));
+      await tester.pump();
+      expect(actions, ['acknowledge']);
+      expect(find.text('Acknowledging…'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('opening a drill never claims it and cancellation dismisses it', (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    var cancelled = false;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(native, (
+      call,
+    ) async {
+      if (call.method == 'health') return {'running': true};
+      expect(call.arguments['method'], 'GET');
+      return jsonEncode({
+        'alert': {
+          'version': 1,
+          'severity': 'P1',
+          'title': 'Standby rehearsal',
+          'deadline': '2026-12-27T06:15:00Z',
+        },
+        'canClaim': !cancelled,
+        'result': cancelled ? 'Drill cancelled' : 'Drill waiting',
+      });
+    });
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: Text('Work'))),
+    );
+    Navigator.of(tester.element(find.text('Work'))).push(
+      workPage<void>(
+        Incident(id: 'drill:abc', project: (_) => '', name: (_) => ''),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Acknowledge drill'), findsOneWidget);
+    cancelled = true;
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pumpAndSettle();
+    expect(find.text('Drill cancelled'), findsOneWidget);
+    expect(find.text('Work'), findsOneWidget);
+  });
+
+  for (final brightness in Brightness.values) {
+    testWidgets(
+      'phone ${brightness.name}: blocked devices do not load the workspace',
+      (tester) async {
+        tester.platformDispatcher.platformBrightnessTestValue = brightness;
+        addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(native, (
+          call,
+        ) async {
+          expect(call.method, 'check');
+          throw PlatformException(code: 'blocked');
+        });
+        await tester.pumpWidget(const OpsApp());
+        await tester.pumpAndSettle();
+        expect(find.text('Device check failed'), findsOneWidget);
+        expect(find.byType(TextField), findsNothing);
+      },
+    );
+    testWidgets(
+      'phone ${brightness.name}: sign-in contains only native fields',
+      (tester) async {
+        tester.view.physicalSize = const Size(360, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        tester.platformDispatcher.platformBrightnessTestValue = brightness;
+        addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(native, (
+          call,
+        ) async {
+          if (call.method == 'intent') return <String, String>{};
+          if (call.method == 'login') {
+            throw PlatformException(
+              code: 'server',
+              message: 'Invalid username or password',
+            );
+          }
+          return false;
+        });
+        await tester.pumpWidget(const OpsApp());
+        await tester.pumpAndSettle();
+        expect(find.byType(AndroidView), findsNothing);
+        expect(find.byType(TextField), findsNWidgets(2));
+        await tester.enterText(find.byType(TextField).first, 'engineer');
+        await tester.enterText(find.byType(TextField).last, 'test-password');
+        await tester.ensureVisible(find.byType(FilledButton));
+        await tester.tap(find.byType(FilledButton));
+        await tester.pumpAndSettle();
+        expect(find.text('Invalid username or password'), findsOneWidget);
+      },
+    );
+    testWidgets(
+      'phone ${brightness.name}: active alert opens and waits for server acknowledgement',
+      (tester) async {
+        tester.view.physicalSize = const Size(360, 780);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        var ack = false;
+        final alert = {
+          'id': '12345678-1234-1234-1234-123456789012',
+          'source': 'DPR Live',
+          'severity': 'P1',
+          'title': 'DPR Live · HTTP 521',
+          'version': 3,
+          'openedAt': '2026-12-27T06:00:00Z',
+          'deadline': '2026-12-27T06:15:00Z',
+          'occurrences': 1,
+          'message': 'No response',
+        };
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(native, (
+          call,
+        ) async {
+          if (call.method == 'health') return {'running': false};
+          if (call.method == 'refresh') return null;
+          final path = call.arguments['path'] as String;
+          if (call.arguments['method'] == 'PUT') {
+            expect(jsonDecode(call.arguments['body']), {
+              'action': 'acknowledge',
+              'version': 3,
+            });
+            ack = true;
+            return '{}';
+          }
+          return jsonEncode(switch (path.split('?').first) {
+            'me' => {
+              'me': {'id': 'me', 'name': 'Ada'},
+              'settings': {'timezone': 'Asia/Jakarta'},
+            },
+            'day-reports' => [
+              {
+                'member': 'me',
+                'duration': 90,
+                'status': 'Draft',
+                'coverage': 0,
+              },
+            ],
+            'alerts' =>
+              path.endsWith('count')
+                  ? {'count': 1}
+                  : {
+                      'items': [alert],
+                      'more': false,
+                    },
+            final id when id.startsWith('alerts/') => {
+              'alert': {...alert, if (ack) 'responder': 'me'},
+              'source': 'DPR Live',
+              'events': [],
+              'canClaim': true,
+              'assigned': true,
+            },
+            _ => {'items': [], 'more': false},
+          });
+        });
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: opsTheme(brightness),
+            home: Workspace(logout: () {}),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('1h 30m logged'), findsOneWidget);
+        expect(find.text('Home'), findsOneWidget);
+        final add = find.byTooltip('Add activity or event');
+        final initial = tester.getRect(add);
+        expect(
+          initial.bottom,
+          lessThan(tester.getTopLeft(find.byType(WorkDock)).dy),
+        );
+        await tester.drag(add, const Offset(-230, -110));
+        await tester.pumpAndSettle();
+        expect(tester.getRect(add).right, lessThan(initial.left));
+        expect(tester.getRect(add).top, lessThan(initial.top));
+        expect(find.text('Activity'), findsNothing);
+        await tester.tap(add);
+        await tester.pumpAndSettle();
+        expect(find.text('Activity'), findsOneWidget);
+        expect(find.text('Event'), findsOneWidget);
+        await tester.tapAt(const Offset(20, 100));
+        await tester.pumpAndSettle();
+        for (final tab in ['Tasks', 'Schedule', 'On duty', 'Schedule']) {
+          await tester.tap(
+            find.descendant(
+              of: find.byType(WorkDock),
+              matching: find.text(tab),
+            ),
+          );
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 70));
+        }
+        await tester.tap(find.text('Alerts'));
+        await tester.pumpAndSettle();
+        expect(find.byType(FloatingActionButton), findsNothing);
+        await tester.tap(find.text('DPR Live'));
+        await tester.pumpAndSettle();
+        expect(ack, isFalse);
+        await tester.tap(find.text('Acknowledge'));
+        await tester.pumpAndSettle();
+        expect(ack, isTrue);
+        expect(find.text('Acknowledge'), findsNothing);
+        expect(find.text('HTTP 521'), findsOneWidget);
+        expect(find.text('Add note'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+}

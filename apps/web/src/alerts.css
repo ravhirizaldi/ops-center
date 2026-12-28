@@ -1,5 +1,531 @@
+.phoneSheet .phoneAlertFilters {
+  gap: 2px;
+}
+.phoneSheet .phoneAlertFilters .phonePicker {
+  border: 0;
+  gap: 12px;
+  padding: 12px 14px;
+  min-height: 50px;
+  font-size: 16px;
+  font-weight: 500;
+}
+.phoneAlertFilters .phonePicker .muted {
+  color: var(--ink);
+}
+.phoneAlertFilters .phonePicker > span:not(.muted) {
+  color: var(--blue);
+}
+.phoneAlertFilters .ant-btn {
+  min-height: 44px;
+}
+.main > .phoneAlerts > .toolbar:first-child {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding-block: 8px 12px;
+  gap: 12px;
+  overflow: visible;
+  max-height: none;
+}
+.phoneAlerts .toolbar h1 {
+  font-size: clamp(23px, 6vw, 30px);
+  letter-spacing: -0.04em;
+}
+.phoneAlerts .toolbar .ant-segmented {
+  grid-column: 1/-1;
+}
+.phoneAlerts .toolbar .ant-segmented-item-label {
+  min-height: 40px;
+  font-size: 14px;
+}
+.phoneAlerts .incidentScope {
+  align-self: flex-start;
+  max-width: 100%;
+}
+.incidentScope span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.phoneIncidents {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.phoneIncidents .phoneIncident {
+  padding: 16px;
+  border-radius: 16px;
+  min-width: 0;
+}
+.incidentLine,
+.phoneIncident .incidentTitle,
+.incidentActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.incidentLine {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.5;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+.incidentLine strong {
+  margin-left: auto;
+  font-weight: 600;
+}
+.phoneIncident .incidentTitle {
+  justify-content: space-between;
+  width: 100%;
+  margin: 10px 0 4px;
+  font-size: 18px;
+  line-height: 1.3;
+  font-weight: 680;
+  text-align: left;
+  color: var(--ink);
+  letter-spacing: -0.025em;
+}
+.incidentTitle span,
+.incidentContext {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.incidentTitle svg {
+  flex: none;
+  color: var(--muted);
+}
+.incidentContext {
+  color: var(--muted);
+  font-size: 14px;
+}
+.incidentStats {
+  margin-top: 12px;
+  gap: 5px;
+}
+.incidentOwner {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  color: var(--ink);
+  font-weight: 550;
+}
+.incidentActions {
+  margin-top: 12px;
+}
+.incidentActions .ant-btn,
+.phoneIncidentFooter .ant-btn {
+  flex: 1;
+  height: 44px;
+  border-radius: 11px;
+  padding-inline: 10px;
+}
+.incidentActions .ant-btn-primary {
+  flex: 1.6;
+}
+.phoneIncidentFooter {
+  display: flex;
+  padding-bottom: env(safe-area-inset-bottom);
+}
 .alertCenter > .toolbar {
   flex-wrap: wrap;
+}
+.alertCenter {
+  container: alerts / inline-size;
+}
+.alertCenter:not(.phoneAlerts) > .toolbar > .ant-btn {
+  margin-left: auto;
+}
+.alertDashboard {
+  display: grid;
+  grid-template-columns: minmax(340px, 1.24fr) minmax(270px, 1fr) minmax(224px, 0.76fr);
+  gap: 14px;
+}
+.alertDashboardLoading {
+  height: 232px;
+  overflow: hidden;
+  border-radius: 20px;
+}
+.alertDashboard .surface,
+.signalConsole {
+  min-width: 0;
+  border-radius: 20px;
+  display: flex;
+  flex-direction: column;
+}
+.alertDashboard header,
+.pulseLegend,
+.incidentPulse footer,
+.signalTotal {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.alertDashboard header,
+.incidentPulse footer {
+  justify-content: space-between;
+}
+.alertDashboard header span,
+.incidentPulse footer {
+  font-size: 12px;
+  color: var(--muted);
+}
+.alertDashboard h2,
+.queueTools h2 {
+  margin: 0;
+  font:
+    700 18px/1.24 Bricolage,
+    'Inter Variable',
+    sans-serif;
+  letter-spacing: -0.02em;
+}
+.signalConsole {
+  background: light-dark(#302456, #322755);
+  color: #fff;
+  overflow: hidden;
+}
+.signalSky {
+  position: relative;
+  flex: 1;
+  padding: 18px 22px;
+  background:
+    url('/relay-orbit.svg') right bottom / 100% auto no-repeat,
+    linear-gradient(106deg, #2e2058, #574095);
+}
+.signalSky img {
+  position: absolute;
+  right: 8%;
+  top: 4%;
+  width: 32%;
+  height: 92%;
+  object-fit: contain;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .signalSky img {
+    animation: drift 5s ease-in-out alternate 2;
+  }
+}
+.signalTotal {
+  color: #f4efff;
+  font-weight: 550;
+}
+.signalTotal svg {
+  color: #99f3da;
+  width: 20px;
+  height: 20px;
+}
+.signalSky strong {
+  display: block;
+  font:
+    750 60px/1 Bricolage,
+    sans-serif;
+  letter-spacing: -0.05em;
+  margin: 5px 0;
+}
+.signalStamp {
+  color: #ded5ff;
+  font-size: 12px;
+}
+.signalButtons {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 6px;
+}
+.alertDashboard button {
+  background: none;
+  color: inherit;
+  border: 0;
+  cursor: pointer;
+  border-radius: 12px;
+}
+.signalButtons button {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: center;
+  align-items: center;
+  gap: 2px 6px;
+  font-size: 12px;
+  padding: 8px 0;
+  color: #ebe5ff;
+}
+.signalButtons button b {
+  color: white;
+  font-size: 20px;
+  text-align: left;
+}
+.signalButtons button span {
+  grid-column: 1/-1;
+}
+.signalButtons button svg {
+  justify-self: end;
+  color: #c8bcfa;
+}
+.signalButtons [data-signal='waiting'] svg {
+  color: #ffc37d;
+}
+.signalButtons [data-signal='overdue'] svg {
+  color: #ff949f;
+}
+.signalButtons [data-signal='owned'] svg {
+  color: #8bf3cf;
+}
+.signalButtons button:is(:hover, [aria-pressed='true']) {
+  background: #ffffff1c;
+}
+.signalButtons button:is(:focus-visible, [aria-pressed='true']) {
+  outline: 2px solid #c5b8ff;
+  outline-offset: -2px;
+}
+.incidentPulse {
+  --opened: light-dark(#7951cb, #b7a2ff);
+  --recovered: light-dark(#16826e, #58d9b1);
+}
+.pulseLegend {
+  gap: 16px;
+  margin: 15px 0 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.pulseLegend span {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.pulseLegend span::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  background: var(--opened);
+  border-radius: 3px;
+}
+.pulseLegend span + span::before {
+  background: var(--recovered);
+}
+.pulseLegend b {
+  font-size: 18px;
+  color: var(--ink);
+}
+.pulsePlot {
+  display: flex;
+  align-items: stretch;
+  flex: 1;
+  min-height: 82px;
+  margin-bottom: 8px;
+  background: linear-gradient(var(--line) 1px, transparent 1px) 0 0/100% 33.33%;
+  border-bottom: 1px solid var(--line);
+}
+.pulsePlot span {
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 1px;
+  border-radius: 4px 4px 0 0;
+}
+.pulsePlot span:is(:hover, :focus-visible) {
+  background: var(--soft);
+}
+.pulsePlot i {
+  width: 37%;
+  max-width: 12px;
+  border-radius: 4px 4px 0 0;
+  background: var(--opened);
+}
+.pulsePlot i + i {
+  background: var(--recovered);
+}
+.priorityMix header {
+  margin-bottom: 10px;
+}
+.priorityMix button {
+  display: grid;
+  grid-template-columns: 30px 56px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  padding: 5px;
+  margin-inline: -5px;
+  font-size: 13px;
+  min-height: 39px;
+  flex: 1;
+}
+.priorityMix button:is(:hover, [aria-pressed='true']) {
+  background: var(--soft);
+}
+.priorityMix button[aria-pressed='true'] {
+  outline: 1px solid var(--blue);
+}
+.priorityMix strong {
+  text-align: center;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  color: var(--priority);
+  border-radius: 8px;
+  padding: 4px 0;
+}
+.priorityMix button span {
+  height: 8px;
+  background: var(--bg);
+  border-radius: 9px;
+}
+.priorityMix i {
+  background: var(--priority);
+  height: 100%;
+  border-radius: inherit;
+  display: block;
+}
+.priorityMix b {
+  min-width: 2ch;
+  text-align: right;
+  font-size: 15px;
+}
+.queueTools {
+  display: grid;
+  gap: 12px;
+  margin-top: 6px;
+}
+.alertFilters .ant-select-prefix {
+  color: var(--muted);
+}
+.alertFilters .ant-input-search {
+  min-width: 0;
+}
+.alertQueue .incidentColumns,
+.alertQueue .alertItem {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 2.2fr) minmax(136px, 1fr) minmax(120px, 1fr) 152px;
+  gap: 14px;
+  align-items: center;
+}
+.incidentColumns {
+  padding: 12px 18px;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--soft) 48%, var(--paper));
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: inherit;
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+.incidentColumns span:last-child {
+  text-align: right;
+}
+.alertQueue .alertItem {
+  position: relative;
+}
+.alertItem::before {
+  content: '';
+  position: absolute;
+  inset: 22% auto 22% 0;
+  width: 4px;
+  border-radius: 0 6px 6px 0;
+  background: var(--priority);
+}
+.alertItem small svg {
+  height: 15px;
+  width: 15px;
+  vertical-align: middle;
+}
+.alertItem .incidentControls {
+  justify-self: end;
+}
+.alertItem .incidentControls .ant-btn {
+  border-radius: 24px;
+}
+.alertItem .incidentResponse {
+  font-weight: 550;
+}
+.incidentResponse small {
+  font-weight: 400;
+}
+@container alerts (max-width: 975px) {
+  .alertDashboard {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  }
+  .priorityMix.surface {
+    grid-column: 1/-1;
+    display: grid;
+    gap: 12px;
+    padding: 12px 18px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .priorityMix header {
+    grid-column: 1/-1;
+    margin-bottom: 0;
+  }
+  .priorityMix button {
+    grid-template-columns: auto 1fr auto;
+  }
+  .priorityMix button span {
+    display: none;
+  }
+  .alertQueue .incidentColumns {
+    display: none;
+  }
+  .alertQueue .alertItem {
+    grid-template-columns: 104px minmax(0, 1fr) 160px;
+    gap: 8px;
+  }
+  .alertItem .incidentResponse {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .alertItem > :nth-child(4) {
+    grid-column: 2;
+  }
+  .alertItem .incidentControls {
+    justify-self: start;
+  }
+}
+@container alerts (max-width: 640px) {
+  .alertDashboard {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .signalSky {
+    padding: 12px 16px;
+  }
+  .signalSky strong {
+    font-size: 44px;
+  }
+  .signalButtons button {
+    font-size: 11px;
+  }
+  .priorityMix.surface {
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 12px;
+  }
+  .alertQueue .alertItem {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .alertItem > :nth-child(2) {
+    grid-row: 2;
+    grid-column: 1/-1;
+  }
+  .alertItem .incidentResponse {
+    grid-column: 2;
+  }
+  .alertItem > :nth-child(4) {
+    grid-column: 1;
+  }
+}
+.phoneAlerts .incidentPulse,
+.phoneAlerts .priorityMix.surface {
+  display: none;
+}
+.drillHeading {
+  margin: 28px 0 8px;
+}
+.drillRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding-block: 14px;
+  border-top: 1px solid var(--line);
+}
+.drillRow > :last-child {
+  text-align: right;
 }
 /* Keep label widths stable while the selection slides to the last tab. */
 .alertCenter > .toolbar .ant-segmented-item {
@@ -91,6 +617,37 @@
 .alertGuide dd {
   color: var(--muted);
 }
+.routingPreview {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px;
+  margin-block: 12px;
+  overflow-wrap: anywhere;
+}
+.routingPreview p,
+.routingPreview small {
+  color: var(--muted);
+}
+.routingPreview dl {
+  margin-block: 12px;
+}
+.routingPreview dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 110px) minmax(0, 1fr);
+  gap: 8px;
+  padding-block: 9px;
+  border-top: 1px solid var(--line);
+}
+.routingPreview dt {
+  font-weight: 650;
+}
+.routingPreview dd {
+  margin: 0;
+}
+.routingPreview small {
+  display: block;
+}
 .alertExample {
   padding: 12px 16px;
   margin: 12px 0;
@@ -110,7 +667,7 @@
 .alertEmail .ant-form-item-extra {
   color: var(--muted);
 }
-.alertEmail .alertExample strong {
+.alertEmail .alertExample > strong {
   display: block;
   margin: 6px 0 10px;
 }
@@ -183,6 +740,14 @@
 }
 .alertQueue {
   padding: 0;
+}
+.alertQueue > .emptyWork {
+  padding: 30px clamp(22px, 6vw, 36px);
+}
+.alertQueue > .emptyWork > span {
+  max-width: 34ch;
+  line-height: 1.55;
+  text-wrap: balance;
 }
 .alertItem,
 .alertProject {
@@ -290,14 +855,21 @@
   background: color-mix(in srgb, currentColor 11%, transparent);
   border-radius: 6px;
 }
-.alertSeverity[data-priority='P1'] {
-  color: var(--red);
+.alertCenter [data-priority],
+.alertSeverity {
+  --priority: var(--muted);
 }
-.alertSeverity[data-priority='P2'] {
-  color: light-dark(#954400, #ffc47b);
+[data-priority='P1']:is(.alertSeverity, .alertItem, button) {
+  --priority: var(--red);
 }
-.alertSeverity[data-priority='P3'] {
-  color: light-dark(#2355a0, #9dcaff);
+[data-priority='P2']:is(.alertSeverity, .alertItem, button) {
+  --priority: light-dark(#954400, #ffc47b);
+}
+[data-priority='P3']:is(.alertSeverity, .alertItem, button) {
+  --priority: light-dark(#2355a0, #9dcaff);
+}
+.alertSeverity {
+  color: var(--priority);
 }
 .alertItem .link {
   font-weight: 600;

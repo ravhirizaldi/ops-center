@@ -13,6 +13,7 @@ import {
   validateUpload,
 } from './documents'
 import { ownedDaily } from './daily'
+import { activeAlertCount } from './alertConfig'
 import { renewalFile } from './renewals'
 import { dayBounds, reopen } from './reports'
 import { requirePermanent, rights, uploadPolicy, shareWrites } from './documentAccess'
@@ -22,7 +23,7 @@ export async function projectCounts(c: Ctx) {
     `SELECT
       (SELECT count(*) FROM daily_activities WHERE project=?1 AND archived=0) Activities,
       (SELECT count(*) FROM tasks WHERE project=?1 AND archived=0) Tasks,
-      (SELECT count(*) FROM alerts WHERE project=?1 AND recoveredAt IS NULL) Alerts,
+      (${activeAlertCount} AND a.project=?1) Alerts,
       (SELECT count(*) FROM task_comments WHERE project=?1) Comments,
       (SELECT count(*) FROM attachments WHERE project=?1 AND deleted=0) Documents
      FROM projects WHERE id=?1`,
@@ -68,6 +69,10 @@ export async function inbox(c: Ctx) {
   const filter = z.enum(inboxFilters).default('All').parse(c.req.query('filter'))
   const db = c.env.DB,
     user = c.var.me.id
+  const unread = db
+    .prepare('SELECT count(*) unread FROM notifications WHERE user=? AND seen=0')
+    .bind(user)
+  if (c.req.query('view') === 'count') return c.json(await unread.first())
   const [rows, count] = await db.batch<Record<string, unknown>>([
     db
       .prepare(
@@ -80,7 +85,7 @@ export async function inbox(c: Ctx) {
          ORDER BY createdAt DESC,rowid DESC LIMIT ?3 OFFSET ?4`,
       )
       .bind(user, filter, limit + 1, (n - 1) * limit),
-    db.prepare('SELECT count(*) unread FROM notifications WHERE user=? AND seen=0').bind(user),
+    unread,
   ])
   return c.json({
     items: rows.results.slice(0, limit).map(({ dedup, legacySource, ...row }) => {

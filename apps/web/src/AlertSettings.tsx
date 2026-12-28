@@ -1,3 +1,4 @@
+import { renderAlertEmail } from '@ops/shared/alert-email'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
@@ -10,10 +11,10 @@ import {
   alertEmail,
   alertEmailDefaults,
   alertPolicy,
+  alertRecipients,
   checkUrl,
   emailFields,
   people,
-  renderAlertEmail,
   severities,
   severityNames,
   type AlertContact,
@@ -23,7 +24,8 @@ import {
 } from '@ops/shared'
 import { api, dayjs, options, useOps } from './store'
 import { EmptyWork, Loading, Retry } from './Feedback'
-import { Popconfirm, Select } from './Pickers'
+import { Dropdown, Popconfirm, Select } from './Pickers'
+import { TextBox } from './Notes'
 
 type Project = Data['projects'][number]
 type Config = { policy: AlertPolicy; sources: AlertSource[]; emailTransport: 'SMTP' | 'Resend' | null }
@@ -196,7 +198,7 @@ function Directory() {
   )
 }
 function Sources({ path, sources, manage }: { path: string; sources: AlertSource[]; manage: boolean }) {
-  const { run, admin, fmt } = useOps()
+  const { run, admin, fmt, now } = useOps()
   const [form] = Form.useForm()
   const provider = Form.useWatch('provider', form) ?? 'PRTG'
   const [token, setToken] = useState('')
@@ -224,6 +226,42 @@ function Sources({ path, sources, manage }: { path: string; sources: AlertSource
             {source.name} · {source.provider}
             {!!source.disabled && (source.provider === 'HTTP' ? ' · Paused' : ' · Disabled')}
           </strong>
+          {source.muteUntil && source.muteUntil > now ? (
+            <div className="row">
+              <small>Muted until {fmt(source.muteUntil)}</small>
+              {manage && (
+                <Button
+                  disabled={busy}
+                  onClick={() =>
+                    save({ action: 'mute', minutes: 0, version: source.version }, source.id)
+                  }
+                >
+                  Unmute
+                </Button>
+              )}
+            </div>
+          ) : (
+            manage &&
+            !source.disabled && (
+              <div>
+                <Dropdown
+                  trigger={['click']}
+                  menu={{
+                    items: [
+                      { key: '60', label: '1 hour' },
+                      { key: '240', label: '4 hours' },
+                      { key: '1440', label: '24 hours' },
+                      { key: '10080', label: '7 days' },
+                    ],
+                    onClick: ({ key }) =>
+                      save({ action: 'mute', minutes: Number(key), version: source.version }, source.id),
+                  }}
+                >
+                  <Button disabled={busy}>Mute notifications</Button>
+                </Dropdown>
+              </div>
+            )
+          )}
           {source.provider === 'HTTP' ? (
             <>
               <div>{source.checkUrl}</div>
@@ -387,6 +425,7 @@ function EmailTemplate({
     { emailSubject: emailSubject ?? '', emailBody: emailBody ?? '' },
     {
       id: 'a9c87b35',
+      event: 'Customer portal · HTTP check failed',
       severity: 'P1',
       route: 'L1',
       deadline: '2026-12-26 16:15 UTC',
@@ -427,9 +466,9 @@ function EmailTemplate({
             name="emailBody"
             label="Message body"
             rules={[validate('emailBody')]}
-            extra="Plain text. If you omit the alert link, it’s added at the end."
+            extra="Use {{event}} for the event name and {{id}} for its reference. The alert link is always included."
           >
-            <Input.TextArea maxLength={4000} autoSize={{ minRows: 5, maxRows: 12 }} />
+            <TextBox label="Message body" />
           </Form.Item>
           <div className="row">
             {emailFields.map((key) => (
@@ -439,7 +478,7 @@ function EmailTemplate({
           <div className="alertExample">
             <small>Preview · Sample L1 alert</small>
             <strong>{preview.subject}</strong>
-            <div className="alertText">{preview.text}</div>
+            <div dangerouslySetInnerHTML={{ __html: preview.html }} />
           </div>
           <div>
             <Button onClick={() => form.setFieldsValue(alertEmailDefaults)}>
@@ -469,14 +508,41 @@ function Routing({
   const members = data.users
     .filter((u) => u.active && people(project).includes(u.id))
     .map((u) => ({ value: u.id, label: u.name }))
-  const active = data.standby.filter(
-    (s) =>
-      !s.archived &&
-      s.project === project.id &&
-      s.start <= now &&
-      s.end > now &&
-      (!policy.category || s.category === policy.category),
+  const eligible = members.map((member) => member.value)
+  const local = dayjs(now).tz(settings.timezone)
+  const clock = local.format('HH:mm')
+  const office =
+    settings.workingDays.includes(local.day()) &&
+    clock >= settings.hours.start &&
+    clock < settings.hours.end
+  const shift = data.standby
+    .filter(
+      (s) =>
+        !s.archived &&
+        s.project === project.id &&
+        s.start <= now &&
+        s.end > now &&
+        eligible.includes(s.member) &&
+        (!policy.category || s.category === policy.category),
+    )
+    .sort((a, b) => b.start.localeCompare(a.start) || a.id.localeCompare(b.id))[0]
+  const { officeRecipients, backup, pic } = alertRecipients(
+    policy,
+    eligible,
+    project.owner,
+    office ? null : shift,
   )
+  const first = office
+    ? officeRecipients.map(name).join(', ')
+    : shift
+      ? name(shift.member)
+      : backup
+        ? name(backup)
+        : pic
+          ? name(pic)
+          : ''
+  const next = office || shift ? backup : null
+  const final = office || shift || backup ? pic : null
   const mute =
     policy.muteUntil && policy.muteUntil > now
       ? dayjs(policy.muteUntil).tz(settings.timezone).format('YYYY-MM-DDTHH:mm')
@@ -507,15 +573,70 @@ function Routing({
   return (
     <section className="surface">
       <h2>Routing & coverage</h2>
-      <p>
-        Office hours: {settings.hours.start}–{settings.hours.end} · {settings.timezone}. Outside working
-        hours, page the project’s L1 standby.
-      </p>
-      {active.map((s) => (
-        <div key={s.id}>
-          {name(s.member)} · {s.category} until {fmt(s.end)}
-        </div>
-      ))}
+      <div className="routingPreview">
+        <h3>Who gets paged now?</h3>
+        <p>
+          {office ? 'Office hours' : 'After hours'} · {clock} · {settings.timezone} · Saved routing
+        </p>
+        {project.archived ? (
+          <p>This project is archived. Paging is off.</p>
+        ) : (
+          <>
+            {mute && (
+              <p>
+                Project paging is muted until {fmt(policy.muteUntil)}. The order below applies once
+                paging resumes.
+              </p>
+            )}
+            <dl>
+              <div>
+                <dt>First page</dt>
+                <dd>
+                  {first || 'No eligible responder'}
+                  {!office && shift && <small>On standby until {fmt(shift.end)}</small>}
+                  {!office && !shift && (
+                    <small>
+                      {backup
+                        ? 'Project backup'
+                        : pic
+                          ? 'Final escalation contact'
+                          : 'Set a backup to cover this gap'}
+                    </small>
+                  )}
+                </dd>
+              </div>
+              {next && (
+                <div>
+                  <dt>If unclaimed</dt>
+                  <dd>
+                    {name(next)} <small>Backup, at {policy.backupPercent}% of the response target</small>
+                  </dd>
+                </div>
+              )}
+              {final && (
+                <div>
+                  <dt>At deadline</dt>
+                  <dd>
+                    {name(final)} <small>Final escalation contact</small>
+                  </dd>
+                </div>
+              )}
+            </dl>
+            {!office && !shift && (
+              <p>
+                No eligible standby assignment covers this project now
+                {policy.category ? ` for ${policy.category}` : ''}.
+              </p>
+            )}
+            <p>
+              {(office ? policy.officeGroup : policy.nightGroup)
+                ? 'Telegram group configured for this period.'
+                : 'No Telegram group configured for this period.'}{' '}
+              Personal delivery depends on each responder’s notification setup.
+            </p>
+          </>
+        )}
+      </div>
       {manage && (
         <Button
           onClick={() =>
@@ -525,7 +646,7 @@ function Routing({
             })
           }
         >
-          Add standby assignment
+          Schedule standby coverage
         </Button>
       )}
       <Form
@@ -535,21 +656,50 @@ function Routing({
         initialValues={{ ...policy, muteUntil: mute }}
         onFinish={save}
       >
-        <Form.Item className="wide" label="Office recipients" name="recipients">
-          <Select mode="multiple" placeholder="All assigned engineers" options={members} allowClear />
+        <h3 className="wide">During office hours</h3>
+        <Form.Item
+          className="wide"
+          label="First page recipients"
+          name="recipients"
+          extra={`${settings.hours.start}–${settings.hours.end} on workspace working days. Leave empty to page all active project members.`}
+        >
+          <Select
+            mode="multiple"
+            placeholder="All active project members"
+            options={members}
+            allowClear
+          />
         </Form.Item>
-        <Form.Item label="L1 standby category" name="category">
+        <h3 className="wide">After hours</h3>
+        <Form.Item
+          label="Eligible standby category"
+          name="category"
+          extra="The latest eligible shift is paged first."
+        >
           <Select
             options={[{ value: '', label: 'Any project shift' }, ...options(settings.standbyCategories)]}
           />
         </Form.Item>
-        <Form.Item label="Fallback backup" name="backup">
-          <Select allowClear placeholder="Use shift backup" options={members} />
+        <h3 className="wide">Escalation</h3>
+        <Form.Item
+          label="Project backup"
+          name="backup"
+          extra="Used when there is no eligible shift backup. If nobody is on standby, this is the first page."
+        >
+          <Select allowClear placeholder="No project backup" options={members} />
         </Form.Item>
-        <Form.Item label="PM / PIC" name="pic">
+        <Form.Item
+          label="Final escalation contact"
+          name="pic"
+          extra="Defaults to the project owner. Also covers after hours if nobody is on standby and no backup is eligible."
+        >
           <Select allowClear placeholder={name(project.owner)} options={members} />
         </Form.Item>
-        <Form.Item label="Page backup at % of target" name="backupPercent" rules={[{ required: true }]}>
+        <Form.Item
+          label="Page backup at % of response target"
+          name="backupPercent"
+          rules={[{ required: true }]}
+        >
           <InputNumber min={10} max={80} precision={0} />
         </Form.Item>
         <h3 className="wide alertBrand">
@@ -559,7 +709,7 @@ function Routing({
         <Form.Item label="Office Telegram group ID" name="officeGroup">
           <Input disabled={!admin || !manage} />
         </Form.Item>
-        <Form.Item label="L1 Telegram group ID" name="nightGroup">
+        <Form.Item label="After-hours Telegram group ID" name="nightGroup">
           <Input disabled={!admin || !manage} />
         </Form.Item>
         <EmailTemplate transport={emailTransport} project={project.id} />
@@ -587,7 +737,7 @@ function Routing({
           className="wide"
           name="muteUntil"
           label={`Mute until (${settings.timezone})`}
-          extra="Events still count. Unresolved problems are checked again when maintenance ends."
+          extra="Checks continue. Muted incidents stay visible but are excluded from active counters until maintenance ends."
         >
           <Input type="datetime-local" />
         </Form.Item>

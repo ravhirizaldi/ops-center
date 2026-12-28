@@ -1,5 +1,5 @@
 .adminPage {
-  --plot-blue: #962756;
+  --plot-blue: #6142b5;
   --plot-teal: #13a38b;
   --plot-red: #e6535b;
   --plot-gold: #e6a23a;
@@ -7,7 +7,7 @@
   gap: 12px;
 }
 .dark .adminPage {
-  --plot-blue: #ec8fba;
+  --plot-blue: #b29aff;
   --plot-teal: #34ccae;
   --plot-red: #ff8285;
 }

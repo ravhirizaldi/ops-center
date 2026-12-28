@@ -34,9 +34,58 @@
   gap: 0;
   container-type: inline-size;
 }
-.main > .calendarPage > .toolbar:first-child {
-  margin-bottom: 0;
-  padding-block: 9px;
+.shell .main:has(> .calendarPage) {
+  padding: 0 0 var(--dock-height, 0px);
+}
+.main > .calendarPage .calendar.surface {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.main > .calendarPage .calControls {
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+}
+.calendarActions {
+  gap: 4px;
+}
+.calendarActions .ant-btn {
+  border-radius: 12px;
+}
+.calendarActions .ant-btn span:not(.ant-btn-icon) {
+  max-width: 130px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.calendarPage .calControls .ant-segmented {
+  background: var(--soft);
+  padding: 4px;
+  border-radius: 13px;
+}
+.calendarPage .calControls .ant-segmented-item-selected {
+  background: var(--paper);
+  color: var(--blue);
+  font-weight: 600;
+}
+.calendarPage .calendar.surface {
+  --fc-today-bg-color: color-mix(in srgb, var(--blue) 8%, var(--paper));
+  --fc-border-color: color-mix(in srgb, var(--line) 80%, var(--paper));
+  --fc-now-indicator-color: #ff8849;
+}
+.calendarPage .fc .fc-timegrid-now-indicator-line {
+  border-width: 2px 0 0;
+}
+.calendarPage .fc .fc-day-other {
+  background: color-mix(in srgb, var(--bg) 65%, var(--paper));
+}
+.calendarPage .fc .fc-list-day-cushion {
+  background: var(--soft);
+  color: var(--blue);
+  font:
+    650 16px Bricolage,
+    sans-serif;
 }
 .calControls,
 .calContent {
@@ -60,29 +109,72 @@
   font-weight: 500;
   font-size: 13px;
 }
-.calTitle .calendarProject {
-  flex: 0 1 auto;
-  min-width: 0;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow: hidden;
-  color: var(--muted);
-}
 .calRange {
   gap: 1px;
-  margin-right: auto;
 }
 .calRange .ant-picker {
   width: 230px;
   padding-inline: 0 6px;
   cursor: pointer;
 }
-.calendarPage:has(.fc-dayGridMonth-view) .calRange .ant-picker {
+.calRange .ant-picker.shortDate {
   width: 175px;
 }
+.calendarMonths .ant-picker-panel-container .ant-picker-month-panel {
+  width: 260px;
+}
+.calendarMonths .ant-picker-month-panel .ant-picker-header {
+  align-items: center;
+  background: var(--soft);
+  color: var(--blue);
+  padding: 2px 12px;
+}
+.calendarMonths .ant-picker-month-panel .ant-picker-header-view {
+  display: grid;
+  place-items: center;
+}
+.calendarMonths .ant-picker-month-panel .ant-picker-year-btn {
+  font-family: Bricolage, sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: inherit;
+}
+.calendarMonths .ant-picker-month-panel .ant-picker-body {
+  padding: 10px;
+}
+.calendarMonths .ant-picker-month-panel .ant-picker-content {
+  width: 100%;
+  height: auto;
+}
+.calendarMonths .ant-picker-month-panel td.ant-picker-cell {
+  padding: 3px;
+}
+.calendarMonths .ant-picker-month-panel td.ant-picker-cell .ant-picker-cell-inner {
+  width: 100%;
+  height: 34px;
+  line-height: 34px;
+  border-radius: 10px;
+  font-weight: 550;
+}
+.calendarMonths .ant-picker-month-panel td.ant-picker-cell-selected .ant-picker-cell-inner {
+  color: white;
+  background: #6242bf;
+}
+.calendarMonths .ant-picker-month-panel .ant-picker-cell-today .ant-picker-cell-inner::before {
+  border-radius: 10px;
+  border-color: var(--blue);
+}
+.calRange .ant-picker-input input {
+  caret-color: transparent;
+}
+.calRange .ant-picker.ant-picker-focused {
+  outline: none;
+  box-shadow: none;
+}
 .calRange .ant-picker input {
-  font-size: 17px;
-  font-weight: 600;
+  font:
+    700 18px Bricolage,
+    sans-serif;
   cursor: pointer;
   color: var(--ink);
 }
@@ -92,35 +184,10 @@
 .calFilters {
   width: min(260px, 75vw);
 }
-.calRange .ant-btn,
-.calPeople .ant-btn {
+.calRange .ant-btn {
   font-size: 13px;
   color: var(--muted);
   box-shadow: none;
-}
-.calPeople {
-  gap: 2px;
-}
-.calPeople .ant-select {
-  width: 160px;
-  font-size: 13px;
-}
-.calPeople .ant-select:hover {
-  background: var(--bg);
-}
-.calPeople .ant-select .ant-select-placeholder,
-.calPeople .ant-select-prefix {
-  color: var(--muted);
-}
-.calPeople .ant-btn-primary {
-  color: white;
-}
-.calPeople .layerMenu {
-  padding-inline: 9px;
-  color: var(--tone, var(--muted));
-}
-.calPeople .layerMenu:not(.calAll) {
-  background: color-mix(in srgb, var(--tone) 10%, var(--paper));
 }
 .calSummary {
   max-height: 55dvh;
@@ -216,20 +283,29 @@
   background: var(--bg);
   font-size: 12px;
   color: var(--muted);
+  font-weight: 550;
+}
+.calendar .fc-col-header-cell.fc-day-today {
+  background: var(--soft);
+  color: var(--blue);
 }
 .calendar .fc .fc-col-header-cell-cushion {
   padding: 6px 0;
 }
 .calendar .fc .fc-daygrid-day-number {
-  font-weight: 500;
-  font-size: 13px;
-  padding: 1px 6px;
-  margin: 2px;
+  font:
+    650 14px/26px Bricolage,
+    sans-serif;
+  text-align: center;
+  min-width: 26px;
+  padding: 0;
+  margin: 4px;
 }
 .calendar .fc-day-today .fc-daygrid-day-number {
-  border-radius: 7px;
+  border-radius: 50%;
   color: white;
-  background: #85234e;
+  background: #6242bf;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 15%, transparent);
 }
 .calendar .fc .fc-daygrid-day:hover {
   background: var(--soft);
@@ -244,8 +320,9 @@
 }
 .calendar .fc .calItem:not(tr) {
   border: 0;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--tone) 9%, var(--paper));
+  border-radius: 7px;
+  border-inline-start: 3px solid var(--tone);
+  background: color-mix(in srgb, var(--tone) 12%, var(--paper));
   box-shadow: none;
 }
 .calendar .fc .calItem:hover {
@@ -374,9 +451,6 @@
     flex: none;
     width: auto;
   }
-  .main > .calendarPage > .toolbar:first-child {
-    padding-block: 3px;
-  }
   .calendar .fc .fc-col-header-cell-cushion {
     padding: 2px 0;
   }
@@ -386,24 +460,31 @@
     height: 30px;
   }
 }
-@container (max-width:1050px) {
+@container (max-width:1090px) {
+  .calendarPage .calControls .ant-segmented-item-label {
+    padding-inline: 7px;
+  }
+  .calendarPage .calControls .ant-segmented-item-icon + span {
+    margin-inline-start: 4px;
+  }
+  .calendarActions .ant-btn span:not(.ant-btn-icon) {
+    max-width: 78px;
+  }
+}
+@container (max-width:910px) {
   .calControls {
     gap: 4px;
     padding: 6px 10px;
   }
-  .calPeople {
+  .calendarActions {
+    margin-left: auto;
+  }
+  .calControls > .ant-segmented {
     order: 3;
     flex-basis: 100%;
-    border-top: 1px solid var(--line);
-    padding-top: 3px;
   }
-  .calPeople .ant-select {
+  .calControls .ant-segmented-item {
     flex: 1;
-    max-width: 225px;
-    min-width: 0;
-  }
-  .calPeople > .ant-btn:last-child {
-    margin-left: auto;
   }
 }
 @container (max-width:665px) {
@@ -421,12 +502,6 @@
     flex: 1;
     min-width: 0;
   }
-  .calPeople .layerMenu {
-    padding-inline: 3px;
-  }
-  .calPeople .ant-select-prefix {
-    display: none;
-  }
   .calRange .ant-btn {
     padding-inline: 8px;
   }
@@ -435,15 +510,18 @@
   }
 }
 @media (max-width: 699px) {
-  .calendarPage .calTitle h1 {
-    flex: 1 0 auto;
+  .main > .calendarPage .calControls {
+    padding: 4px 8px;
   }
-  .calTitle .calendarProject {
-    order: 1;
-    flex-basis: 100%;
+  .calendarPage .calRange {
+    flex: 1;
+    width: auto;
   }
-  .calendarPage .calTitle .ant-btn {
-    padding-inline: 9px;
+  .calendarPage .calRange .ant-btn {
+    padding-inline: 4px;
+  }
+  .calendarActions .ant-btn-primary {
+    padding-inline: 10px;
   }
   .calendar .fc .fc-list-event td {
     padding: 8px;

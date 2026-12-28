@@ -2,20 +2,61 @@ import { z } from 'zod'
 
 export const severities = ['P1', 'P2', 'P3', 'P4'] as const
 export const severityNames = { P1: 'Critical', P2: 'High', P3: 'Medium', P4: 'Low' }
+export type AlertOverview = {
+  asOf: string
+  open: {
+    severity: (typeof severities)[number]
+    muted: number
+    waiting: number
+    owned: number
+    overdue: number
+  }[]
+  hours: { opened: number; recovered: number }[]
+}
+export type PagerDrill = {
+  id: string
+  version: number
+  engineer: string
+  sender: string
+  createdAt: string
+  deadline: string
+  acknowledgedAt: string | null
+  cancelledAt: string | null
+}
+export function drillState(drill: PagerDrill, now: string) {
+  if (drill.acknowledgedAt) return 'Acknowledged'
+  if (drill.cancelledAt) return 'Cancelled'
+  return drill.deadline <= now ? 'Expired' : 'Waiting'
+}
+export function alertRecipients(
+  policy: Pick<AlertPolicy, 'recipients' | 'backup' | 'pic'>,
+  members: string[],
+  owner: string | undefined,
+  shift?: { member: string; backup: string | null } | null,
+) {
+  const eligible = (id?: string | null) => (id && members.includes(id) ? id : null)
+  return {
+    officeRecipients: members.filter(
+      (id) => !policy.recipients.length || policy.recipients.includes(id),
+    ),
+    backup: eligible(shift?.backup) ?? eligible(policy.backup),
+    pic: eligible(policy.pic) ?? eligible(owner),
+  }
+}
 const group = z
   .string()
   .regex(/^(-[1-9]\d{0,15})?$/, 'Use a negative Telegram group ID')
   .default('')
 const minutes = z.int().min(5).max(10080)
 export const alertEmailDefaults = {
-  emailSubject: '{{severity}} monitoring alert · {{route}} · {{id}}',
+  emailSubject: '[{{severity}}] {{event}} · #{{id}}',
   emailBody:
-    'Alert {{id}} · {{severity}}\nRouted to {{route}}\nAcknowledge by {{deadline}}\n\nOpen alert: {{link}}',
+    '!md\n**{{event}}**\n\nIncident #{{id}} · {{severity}}\n\n- **Routed to:** {{route}}\n- **Acknowledge by:** {{deadline}}\n\nOpen the incident to acknowledge it or review the latest updates.\n\n{{link}}',
 }
-export const emailFields = ['severity', 'route', 'id', 'deadline', 'link'] as const
-const placeholder = new RegExp(`\\{\\{(${emailFields.join('|')})\\}\\}`, 'g')
+export const emailFields = ['event', 'id', 'severity', 'route', 'deadline', 'link'] as const
+export const emailPlaceholder = new RegExp(`\\{\\{(${emailFields.join('|')})\\}\\}`, 'g')
 function validTemplate(value: string) {
-  return !/[{}]/.test(value.replace(placeholder, ''))
+  return !/[{}]/.test(value.replace(emailPlaceholder, ''))
 }
 export const alertEmail = z.object({
   emailSubject: z
@@ -35,18 +76,6 @@ export const alertEmail = z.object({
     .refine(validTemplate, 'Unknown placeholder')
     .default(alertEmailDefaults.emailBody),
 })
-export function renderAlertEmail(
-  template: z.infer<typeof alertEmail>,
-  fields: Record<(typeof emailFields)[number], string>,
-) {
-  const fill = (value: string) =>
-    value.replace(placeholder, (_, key: keyof typeof fields) => fields[key])
-  const text = fill(template.emailBody)
-  return {
-    subject: fill(template.emailSubject),
-    text: template.emailBody.includes('{{link}}') ? text : `${text}\n\n${fields.link}`,
-  }
-}
 export const alertPolicy = z.object({
   ...alertEmail.shape,
   version: z.int().nonnegative().default(0),
@@ -104,6 +133,7 @@ export type AlertSource = {
   project: string
   version: number
   disabled: number
+  muteUntil: string | null
 }
 export const alertContact = z.object({
   user: z.uuid(),

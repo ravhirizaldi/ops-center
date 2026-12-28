@@ -140,8 +140,8 @@ export function AlertGuide({ scope }: { scope?: string }) {
         {topic === 'http' && (
           <>
             <p>
-              OPS CENTER checks a website or application directly. No monitoring server or webhook token
-              is needed.
+              Orbitail checks a website or application directly. No monitoring server or webhook token is
+              needed.
             </p>
             <h3>Add a check</h3>
             <p>
@@ -339,7 +339,13 @@ export function AlertGuide({ scope }: { scope?: string }) {
                 Elapsed time to claim: P1 15 min, P2 30 min, P3 3 hr, P4 6 or 12 hr. At 60%, backup is
                 paged 9 minutes into a 15-minute target. The PM/PIC is due by the deadline.
               </dd>
-              <dt>Mute until</dt>
+              <dt>Mute notifications</dt>
+              <dd>
+                Mute one integration for 1 hour, 4 hours, 24 hours or 7 days. Checks continue. Muted
+                incidents stay visible but do not count toward active badges. If the project is also
+                muted, the later expiry applies.
+              </dd>
+              <dt>Project mute until</dt>
               <dd>
                 Enter the maintenance end in {settings.timezone}. Events still count. At expiry,
                 unresolved alerts resume paging. Clear the field and save to end early.
@@ -370,8 +376,9 @@ export function AlertGuide({ scope }: { scope?: string }) {
             </dl>
             <h3>Customize the template</h3>
             <p>
-              Copy placeholders into either field. Use <code>{'{{link}}'}</code> in the body only. Never
-              enter credentials in a template.
+              Use <code>{'{{event}}'}</code> for the incident title and <code>{'{{id}}'}</code> for its
+              short ID. Format the body with bold, italics, links and lists. Use{' '}
+              <code>{'{{link}}'}</code> in the body only. Never enter credentials in a template.
             </p>
             <Example label="Example subject" text="[{{severity}}] {{route}} · Alert #{{id}}" />
             <Example

@@ -1,0 +1,13 @@
+diff --git a/dist/frappe-gantt.es.js b/dist/frappe-gantt.es.js
+index 4e04ddcf6c7a8e376e598f5644a6b39913239407..1a73f3f015c3bc935b4d8b7a90c4be33b8e6cdcf 100644
+--- a/dist/frappe-gantt.es.js
++++ b/dist/frappe-gantt.es.js
+@@ -1628,7 +1628,7 @@ class R {
+     }), document.addEventListener("mouseup", () => {
+       var _, g, c;
+       t = !1, s = !1, r = !1, (c = (g = (_ = this.$container.querySelector(".visible")) == null ? void 0 : _.classList) == null ? void 0 : g.remove) == null || c.call(g, "visible");
+-    }), p.on(this.$svg, "mouseup", (_) => {
++    }, { signal: this.options.signal }), p.on(this.$svg, "mouseup", (_) => {
+       this.bar_being_dragged = null, o.forEach((g) => {
+         g.$bar.finaldx && (g.compute_progress(), g.set_action_completed());
+       });

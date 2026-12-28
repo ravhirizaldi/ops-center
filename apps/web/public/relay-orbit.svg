@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 510 160" fill="none">
+  <defs>
+    <linearGradient id="glow" x2="0" y2="1">
+      <stop stop-color="#b5ffef"/><stop offset=".18" stop-color="#8296ec"/><stop offset="1" stop-color="#6353b5"/>
+    </linearGradient>
+    <path id="flare" d="M0-8Q1-1 7 0Q1 1 0 8Q-1 1-7 0Q-1-1 0-8" fill="#ffdf9b"/>
+  </defs>
+  <g stroke="#c8adff" opacity=".55" transform="rotate(-21 366 82)">
+    <ellipse cx="366" cy="82" rx="184" ry="38"/>
+    <ellipse cx="366" cy="82" rx="199" ry="55" stroke-dasharray="3 6"/>
+  </g>
+  <circle cx="387" cy="80" r="67" fill="#a4a3ff" opacity=".16"/>
+  <ellipse cx="430" cy="244" rx="243" ry="114" fill="url(#glow)" stroke="#cdfff6" stroke-width="2"/>
+  <g transform="translate(239 66) rotate(-21)" stroke="#281e49" stroke-width="2.5" stroke-linejoin="round">
+    <path d="M-44-12h88v24h-88z" fill="#9082e5"/>
+    <path d="M-34-12v24m10-24v24m48-24v24m10-24v24M-44 0h88" opacity=".6"/>
+    <rect x="-13" y="-17" width="26" height="34" rx="5" fill="#fff3db"/>
+    <path d="M-16 15a16 16 0 0 0 32 0Z" fill="#fc9d52"/>
+    <path d="M0 29v9"/><circle cy="38" r="3" fill="#ffbd75"/>
+    <g stroke="#a0f9d5" stroke-linecap="round">
+      <path d="M-7 43q7 6 14 0"/>
+      <path d="M-13 49q13 10 26 0"/>
+    </g>
+  </g>
+  <use href="#flare" x="164" y="112"/><use href="#flare" x="312" y="26"/>
+  <use href="#flare" x="480" y="96"/><circle cx="200" cy="22" r="2" fill="#fff"/>
+  <circle cx="461" cy="19" r="2" fill="#fdddb8"/>
+</svg>

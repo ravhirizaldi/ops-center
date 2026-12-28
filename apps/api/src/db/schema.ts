@@ -45,7 +45,7 @@ export const upstreams = table('upstreams', company(), (t) => [
 export const users = table(
   'users',
   {
-    ...common(),
+    ...record(),
     username: text().notNull().unique(),
     password: text().notNull(),
     name: text().notNull(),
@@ -104,8 +104,29 @@ export const labStars = table(
 )
 export const sessions = table(
   'sessions',
-  { hash: id(), user: user().notNull(), expires: integer().notNull() },
+  { hash: id(), user: user().notNull(), expires: integer().notNull(), androidKey: text() },
   (t) => [index('session_user').on(t.user), index('expiry').on(t.expires)],
+)
+export const androidPush = table('android_push', {
+  session: text()
+    .primaryKey()
+    .references(() => sessions.hash, { onDelete: 'cascade' }),
+  token: text().notNull().unique(),
+  pending: text(),
+  retryAt: integer().notNull().default(0),
+})
+export const pagerDrills = table(
+  'pager_drills',
+  {
+    ...common(),
+    engineer: user().notNull(),
+    sender: user().notNull(),
+    createdAt: at(),
+    deadline: text().notNull(),
+    acknowledgedAt: text(),
+    cancelledAt: text(),
+  },
+  (t) => [index('drill_target').on(t.engineer, t.deadline)],
 )
 export const limits = table('login_windows', {
   key: id(),
@@ -549,6 +570,7 @@ export const alertSources = table(
     disabled: bool(),
     checkUrl: text(),
     checkSeverity: text(),
+    muteUntil: text(),
     nextCheck: integer(),
     checkedAt: text(),
     result: text(),
@@ -589,6 +611,9 @@ export const alerts = table(
       .on(t.integration, t.sensorId)
       .where(sql`${t.recoveredAt} is null`),
     index('alert_queue').on(t.project, t.recoveredAt, t.deadline),
+    index('alert_history')
+      .on(sql`${t.recoveredAt} desc`, t.id)
+      .where(sql`${t.recoveredAt} is not null`),
     index('alert_due').on(t.nextAt),
     index('telegram_due').on(t.telegramDue),
   ],
@@ -619,6 +644,7 @@ export const alertMail = table(
     user: user().notNull(),
     subject: text().notNull(),
     body: text(),
+    html: text(),
     retryAt: integer().notNull().default(0),
   },
   (t) => [index('alert_mail_due').on(t.retryAt), index('mail_alert').on(t.alert)],

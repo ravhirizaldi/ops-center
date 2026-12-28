@@ -97,7 +97,7 @@
 .ticket:hover,
 .ticket:focus-within {
   border-color: var(--stage);
-  box-shadow: 0 4px 14px #48162e14;
+  box-shadow: 0 4px 14px #2b214f14;
 }
 .ticket.moving {
   opacity: 0.38;

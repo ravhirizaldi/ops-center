@@ -88,7 +88,9 @@ export default function Timeline({
         this.update_current_upper()
       }
     }
+    const controller = new AbortController()
     const gantt = new WorkspaceGantt(el, bars, {
+      signal: controller.signal,
       view_mode: mode,
       readonly_progress: true,
       move_dependencies: false,
@@ -151,6 +153,7 @@ export default function Timeline({
     })
     resize.observe(chart)
     return () => {
+      controller.abort()
       resize.disconnect()
       chart.removeEventListener('wheel', wheel, true)
       chart.removeEventListener('scroll', sync, true)

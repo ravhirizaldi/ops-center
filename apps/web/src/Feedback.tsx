@@ -2,6 +2,17 @@ import { useEffect, type ReactNode } from 'react'
 import { App, Button, Skeleton } from 'antd'
 import { Check, TriangleAlert, RotateCw, type LucideIcon } from 'lucide-react'
 
+export const discardChanges = {
+  title: 'Discard changes?',
+  content: 'Your unsaved edits will be lost.',
+  icon: <TriangleAlert className="discardIcon" aria-hidden />,
+  centered: true,
+  cancelText: 'Keep editing',
+  okText: 'Discard',
+  okButtonProps: { danger: true },
+  focusable: { autoFocusButton: 'cancel' as const },
+}
+
 export function useFeedback() {
   const { notification } = App.useApp()
   return {

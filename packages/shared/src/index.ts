@@ -114,6 +114,7 @@ export function contractStatus(
 }
 export const schemas = {
   users: z.object({
+    archived: z.boolean().optional(),
     username,
     name: title,
     role: z.enum(['Administrator', 'Member']),
@@ -369,7 +370,7 @@ export function categoryAccess(settings: Settings, category: string) {
 }
 export const settingsSchema = z
   .object({
-    appName: title.max(32).default('OPS CENTER'),
+    appName: title.max(32).default('Orbitail'),
     company: title.default('Operations'),
     logo: z.union([id, z.literal('')]).default(''),
     timezone: title
@@ -507,6 +508,15 @@ export const labels: Record<Kind, string> = {
 export function onsiteDuty(k: Kind, r: Row) {
   return (
     (k === 'schedules' && r.type === 'Onsite Visit') || (k === 'availability' && r.status === 'Onsite')
+  )
+}
+// Creation is independent of assignment, ownership transfers and team membership.
+export function canDelete(me: User, k: Kind, r: Row, project?: Row) {
+  return (
+    !r.archived &&
+    r.creator === me.id &&
+    !(k === 'users' && r.id === me.id) &&
+    allowed(me, k, r, project)
   )
 }
 export function allowed(me: User, k: Kind, r?: Row, project?: Row) {

@@ -1,0 +1,1 @@
+CREATE INDEX `alert_history` ON `alerts` ("recoveredAt" desc,`id`) WHERE "alerts"."recoveredAt" is not null;

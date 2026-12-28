@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef, useState } from 'react'
-import { Button, ConfigProvider, Input, TimePicker } from 'antd'
-import { CalendarDays, Clock3 } from 'lucide-react'
+import { useLayoutEffect, useRef, useState, type ComponentProps } from 'react'
+import { Button, ConfigProvider, DatePicker, Input, Popover } from 'antd'
+import { CalendarDays, ChevronLeft, Clock3 } from 'lucide-react'
+import './clock.css'
 import { PhoneSheet } from './Pickers'
 import { dayjs, useOps } from './store'
 
@@ -228,6 +229,51 @@ export function PhoneDate({
     </div>
   )
 }
+function useDrawerPlacement(width: number) {
+  const anchor = useRef<HTMLDivElement>(null)
+  const [offset, setOffset] = useState(0)
+  function measure() {
+    const field = anchor.current?.firstElementChild
+    const drawer = field?.closest('.ant-drawer-section')
+    if (!field || !drawer) return
+    const left = drawer.getBoundingClientRect().left
+    setOffset(left >= width + 24 ? field.getBoundingClientRect().left - left + 12 : 0)
+  }
+  return { anchor, offset, measure }
+}
+
+function useDatePlacement(width: number) {
+  const { anchor, offset, measure } = useDrawerPlacement(width)
+  return {
+    anchor,
+    props: {
+      onOpenChange: (open: boolean) => {
+        if (open) measure()
+      },
+      popupAlign: {
+        ...(offset ? { points: ['cr', 'cl'], offset: [-offset, 0] } : {}),
+        overflow: { adjustX: true, adjustY: true, shiftX: true, shiftY: true },
+      },
+      classNames: { popup: { root: 'activityDateMenu' } },
+    },
+  }
+}
+export function DrawerDate(props: ComponentProps<typeof DatePicker>) {
+  const placement = useDatePlacement(props.showTime ? 450 : 320)
+  return (
+    <div ref={placement.anchor}>
+      <DatePicker {...props} {...placement.props} />
+    </div>
+  )
+}
+export function DrawerRange(props: ComponentProps<typeof DatePicker.RangePicker>) {
+  const placement = useDatePlacement(640)
+  return (
+    <div ref={placement.anchor}>
+      <DatePicker.RangePicker {...props} {...placement.props} />
+    </div>
+  )
+}
 export function Clock({
   id,
   value,
@@ -237,17 +283,114 @@ export function Clock({
   value?: string
   onChange?: (v: string) => void
 }) {
-  const { mobile } = useOps()
+  const { mobile, settings } = useOps()
+  const [open, show] = useState(false)
+  const [hour, pickHour] = useState('')
+  const { anchor, offset, measure } = useDrawerPlacement(window.innerWidth < 1030 ? 340 : 378)
+  const now = () => dayjs().tz(settings.timezone).format('HH:mm')
+  function toggle(next: boolean) {
+    if (next) measure()
+    show(next)
+    pickHour('')
+  }
+  function commit(time: string) {
+    onChange?.(time)
+    toggle(false)
+  }
   if (mobile) return <PhoneTime id={id} value={value} onChange={onChange} />
+  const current = open ? now() : ''
+  const selected = (value || current).split(':')
   return (
-    <TimePicker
-      id={id}
-      value={value ? dayjs('2000-01-01T' + value) : null}
-      format="HH:mm"
-      placeholder="HH:mm"
-      needConfirm={false}
-      style={{ width: '100%' }}
-      onChange={(t) => onChange?.(t ? t.format('HH:mm') : '')}
-    />
+    <div ref={anchor}>
+      <Popover
+        placement={offset ? 'left' : 'bottom'}
+        destroyOnHidden
+        arrow={false}
+        align={offset ? { offset: [-offset, 0], overflow: { shiftY: true, shiftX: true } } : undefined}
+        trigger="click"
+        open={open}
+        onOpenChange={toggle}
+        content={
+          <div
+            className="deskClock"
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.stopPropagation()
+                toggle(false)
+              }
+            }}
+          >
+            <header>
+              {hour ? (
+                <Button
+                  type="text"
+                  icon={<ChevronLeft />}
+                  aria-label="Change hour"
+                  onClick={() => pickHour('')}
+                />
+              ) : (
+                <Clock3 />
+              )}
+              <strong>{hour ? 'Choose minute' : 'Choose hour'}</strong>
+              <time>
+                {hour || selected[0] || 'HH'}:{hour ? '– –' : selected[1] || 'mm'}
+              </time>
+            </header>
+            <div key={hour} className={hour ? 'minuteGrid' : 'hourGrid'}>
+              {Array.from({ length: hour ? 60 : 24 }, (_, i) => {
+                const number = digits(i)
+                return (
+                  <button
+                    type="button"
+                    key={number}
+                    aria-label={`${hour ? 'Minute' : 'Hour'} ${number}`}
+                    data-mark={hour ? i % 5 === 0 : i % 6 === 0}
+                    aria-pressed={
+                      !!value && (hour ? value === hour + ':' + number : selected[0] === number)
+                    }
+                    data-current={hour ? current === hour + ':' + number : current.startsWith(number)}
+                    onClick={() => (hour ? commit(hour + ':' + number) : pickHour(number))}
+                  >
+                    {number}
+                  </button>
+                )
+              })}
+            </div>
+            <footer>
+              <Button type="link" icon={<Clock3 />} onClick={() => commit(now())}>
+                Now · {current}
+              </Button>
+              <Button type="text" onClick={() => toggle(false)}>
+                Cancel
+              </Button>
+            </footer>
+          </div>
+        }
+      >
+        <Input
+          id={id}
+          value={value ?? ''}
+          placeholder="HH:mm"
+          maxLength={5}
+          allowClear
+          suffix={<Clock3 />}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && open) {
+              e.stopPropagation()
+              toggle(false)
+            }
+            if (e.key === 'ArrowDown') {
+              e.preventDefault()
+              toggle(true)
+            }
+            if (e.key === 'Tab') toggle(false)
+          }}
+          onChange={(e) => {
+            toggle(false)
+            onChange?.(e.target.value)
+          }}
+        />
+      </Popover>
+    </div>
   )
 }

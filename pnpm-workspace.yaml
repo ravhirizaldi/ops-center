@@ -1,7 +1,11 @@
 packages:
   - apps/*
   - packages/*
+
 onlyBuiltDependencies:
   - esbuild
   - workerd
   - sharp
+
+patchedDependencies:
+  frappe-gantt@1.4.2: patches/frappe-gantt@1.4.2.patch

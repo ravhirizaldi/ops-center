@@ -1,21 +1,28 @@
 import FullCalendar from '@fullcalendar/react'
+import { useCalendarSize } from './useCalendarSize'
 import dayGrid from '@fullcalendar/daygrid'
 import list from '@fullcalendar/list'
-import { useNavigate } from 'react-router'
 import { renewalExpiry, type Renewal } from '@ops/shared'
 import { useOps } from './store'
 import { usePageURL } from './navigation'
 import './calendar.css'
 
-export default function RenewalCalendar({ rows }: { rows: Renewal[] }) {
+export default function RenewalCalendar({
+  rows,
+  inspect,
+}: {
+  rows: Renewal[]
+  inspect: (id: string) => void
+}) {
   const { today, mobile } = useOps()
-  const navigate = useNavigate(),
-    url = usePageURL()
+  const { container, calendar } = useCalendarSize()
+  const url = usePageURL()
   const [mode] = url.field('calendar', 'dayGridMonth', ['dayGridMonth', 'dayGridWeek', 'listMonth'])
   const date = url.date('date', today)
   return (
-    <div className="surface renewalCalendar">
+    <div ref={container} className="surface renewalCalendar">
       <FullCalendar
+        ref={calendar}
         plugins={[dayGrid, list]}
         initialView={mode}
         initialDate={date}
@@ -59,7 +66,7 @@ export default function RenewalCalendar({ rows }: { rows: Renewal[] }) {
             classNames: ['renewEvent', tone],
           }
         })}
-        eventClick={({ event }) => navigate('/renewals/' + event.id)}
+        eventClick={({ event }) => inspect(event.id)}
       />
     </div>
   )

@@ -34,8 +34,8 @@ export async function manifest(c: Ctx) {
       start_url: '/',
       scope: '/',
       display: 'standalone',
-      background_color: '#fbf6f5',
-      theme_color: '#85234e',
+      background_color: '#f7f6fc',
+      theme_color: '#5941b1',
       icons: logo
         ? [{ src: `/api/brand/icon.png?v=${logo}`, sizes: '384x384', type: 'image/png' }]
         : [192, 512].map((size) => ({

@@ -1,5 +1,6 @@
 import {
   allowed,
+  canDelete,
   contractStates,
   kinds,
   kindSchema,
@@ -56,7 +57,11 @@ export function kind(c: Ctx) {
 }
 function select(k: Kind) {
   const fields = [
-    k === 'users' ? 'id,name,username,active,role,version,position,superior,team,contact' : 'r.*',
+    k === 'users'
+      ? 'id,name,username,active,archived,role,version,position,superior,team,contact'
+      : 'r.*',
+    `(SELECT actor FROM activity_logs WHERE kind=? AND entity=r.id
+      AND action IN ('Created','Created from client') ORDER BY createdAt,rowid LIMIT 1) AS recordedCreator`,
   ]
   if (k === 'projects')
     fields.push(
@@ -81,6 +86,8 @@ function select(k: Kind) {
   return `SELECT ${fields.join()} FROM ${table(k)} r`
 }
 function decode(raw: Record<string, unknown>) {
+  if (!raw.creator && raw.recordedCreator) raw.creator = raw.recordedCreator
+  delete raw.recordedCreator
   if ('linkedClient' in raw) {
     raw.client = raw.linkedClient ?? raw.client
     delete raw.linkedClient
@@ -102,7 +109,7 @@ function decode(raw: Record<string, unknown>) {
 export async function read(db: D1Database, k: Kind, id: string) {
   const row = await db
     .prepare(select(k) + ' WHERE r.id=?')
-    .bind(z.uuid().parse(id))
+    .bind(k, z.uuid().parse(id))
     .first()
   if (!row) fail(404, 'Record not found')
   return decode(row)
@@ -110,7 +117,7 @@ export async function read(db: D1Database, k: Kind, id: string) {
 export async function snapshot(c: Ctx) {
   const limit = 250
   const pages = await c.env.DB.batch<Record<string, unknown>>(
-    kinds.map((k) => c.env.DB.prepare(`${select(k)} ORDER BY r.rowid LIMIT ?`).bind(limit + 1)),
+    kinds.map((k) => c.env.DB.prepare(`${select(k)} ORDER BY r.rowid LIMIT ?`).bind(k, limit + 1)),
   )
   return c.json(
     Object.fromEntries(
@@ -172,7 +179,7 @@ export async function list(c: Ctx) {
   const { results } = await c.env.DB.prepare(
     `${select(k)} WHERE ${filters.join(' AND ')} ORDER BY r.${by} ${order},r.id LIMIT ? OFFSET ?`,
   )
-    .bind(...params, limit + 1, (n - 1) * limit)
+    .bind(k, ...params, limit + 1, (n - 1) * limit)
     .all()
   return c.json({ items: results.slice(0, limit).map(decode), more: results.length > limit })
 }
@@ -203,6 +210,7 @@ export async function authorize(c: Ctx, k: Kind, r?: Row, newProject?: string | 
   const projectId = newProject ?? r?.project
   const p = projectId ? await read(c.env.DB, 'projects', projectId) : undefined
   if (!allowed(c.var.me, k, r, p)) fail(403, 'You cannot modify this record')
+  return p
 }
 function checkService(row: Row, old?: Row) {
   const periodChanged =
@@ -331,11 +339,15 @@ export async function save(c: Ctx) {
     : await body(c)
   const old = c.req.param('id') ? await read(db, k, c.req.param('id')!) : undefined
   if (company && !('logo' in raw)) raw.logo = old?.logo
-  const deletingVisit = old && !old.archived && onsiteDuty(k, old) && raw.archived === true
+  const removing = old && !old.archived && raw.archived === true
+  const restoringUser = k === 'users' && old?.archived && raw.archived === false
+  if (k === 'users' && old?.archived && !restoringUser)
+    fail(409, 'Restore this account before editing it.')
+  if (removing && form) fail(400, 'Remove the record separately from uploading a logo.')
   const data = parseRecord(
     k,
-    deletingVisit
-      ? { ...old, archived: true }
+    removing || restoringUser
+      ? { ...old, archived: !!removing, ...(k === 'users' ? { active: false } : {}) }
       : k === 'projects'
         ? {
             projectType:
@@ -366,7 +378,7 @@ export async function save(c: Ctx) {
   )
   const id = old?.id ?? uuid()
   const row: Row = { ...data, id, version: (old?.version ?? 0) + 1 }
-  await authorize(c, k, old, old ? undefined : row.project)
+  const parent = await authorize(c, k, old, old ? undefined : row.project)
   if (k === 'users' && row.superior === id) fail(400, 'Choose another reporting superior')
   if (
     k === 'projects' &&
@@ -375,6 +387,11 @@ export async function save(c: Ctx) {
   )
     fail(400, 'Choose a configured project type')
   if (old && raw.version !== old.version) fail(409, 'This record has changed. Reopen it and try again.')
+  if (!old && row.archived) fail(400, 'Cannot create a deleted record.')
+  if (removing && (k === 'users' || me.role !== 'Administrator') && !canDelete(me, k, old, parent))
+    fail(403, 'Only the original creator with edit access can delete this record.')
+  if (k === 'users' && old?.id === me.id && (!row.active || row.role !== old.role))
+    fail(403, 'You cannot disable or change your own access.')
   if (company && row.logo && row.logo !== old?.logo) fail(400, 'Upload an image to change the logo')
   if (form && !c.var.config.enableUploads) fail(403, 'Uploads disabled')
   const logo = form && (await logoAttachment(c, form.logo))
@@ -408,10 +425,14 @@ export async function save(c: Ctx) {
     if (!row.location && (old?.type !== 'Onsite Visit' || old.location))
       fail(400, 'Enter a visit destination')
   }
-  if (k === 'projects' || k === 'tasks' || k === 'schedules') {
-    const previous = new Set(old ? people(old) : [])
-    if (row.assignee && row.assignee !== old?.assignee) previous.delete(row.assignee)
-    const added = people(row).filter((id) => !previous.has(id))
+  if (!removing && !restoringUser) {
+    const assigned = (r: Row) =>
+      [...people(r), r.organizer, r.superior].filter((id): id is string => !!id)
+    const previous = new Set(old ? assigned(old) : [])
+    for (const key of ['assignee', 'owner', 'organizer', 'member', 'backup'] as const) {
+      if (row[key] && row[key] !== old?.[key]) previous.delete(row[key])
+    }
+    const added = [...new Set(assigned(row).filter((id) => !previous.has(id)))]
     if (
       added.length &&
       (await db
@@ -471,8 +492,8 @@ export async function save(c: Ctx) {
       fail(409, 'Choose an active upstream company')
   }
   if (me.role !== 'Administrator') {
-    if ((row.archived && !deletingVisit) || (row.status === 'Cancelled' && old?.status !== 'Cancelled'))
-      fail(403, 'Only administrators can archive or cancel')
+    if (row.status === 'Cancelled' && old?.status !== 'Cancelled')
+      fail(403, 'Only administrators can cancel')
     if (
       (k === 'availability' && row.member !== me.id) ||
       (k === 'schedules' && row.organizer !== me.id) ||
@@ -527,7 +548,15 @@ export async function save(c: Ctx) {
           },${keys.map(() => '?')})`,
         )
         .bind(...(row.originProject ? [row.originProject, row.clientId] : []), id, ...values)
-  const action = old ? (row.archived ? 'Archived' : old.archived ? 'Restored' : 'Updated') : 'Created'
+  const action = old
+    ? row.archived
+      ? k === 'users'
+        ? 'Deleted'
+        : 'Archived'
+      : old.archived
+        ? 'Restored'
+        : 'Updated'
+    : 'Created'
   // Room URLs may contain embedded passcodes. Only keep provider names in history.
   function audit(record?: Row) {
     if (!record?.meetingLinks) return record
@@ -543,7 +572,11 @@ export async function save(c: Ctx) {
       meetingLinks: rooms.meetingLinks.map(meetingProvider),
     }
   }
-  const writes = [write, ...relations(db, k, row), log(db, me.id, action, k, id, audit(old), audit(row))]
+  const writes = [
+    write,
+    ...(removing ? [] : relations(db, k, row)),
+    log(db, me.id, action, k, id, audit(old), audit(row)),
+  ]
   if (logo) {
     await logo.store()
     writes.unshift(logo.insert)

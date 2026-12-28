@@ -4,10 +4,12 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./alert-email": "./src/alertEmail.ts",
     "./office": "./src/office.ts"
   },
   "dependencies": {
     "fflate": "^0.8.4",
+    "marked": "17.0.6",
     "zod": "^4"
   }
 }

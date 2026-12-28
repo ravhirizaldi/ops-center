@@ -35,6 +35,8 @@ import {
   FileCode2,
   FileImage,
   ListFilter,
+  ListChecks,
+  SquareDashed,
   X,
 } from 'lucide-react'
 import { FileDrop } from './FileDrop'
@@ -50,7 +52,7 @@ import {
 } from '@ops/shared'
 import { api, options, refresh, useDelay, useGuard, useOps } from './store'
 import './documents.css'
-import { Loading, Retry, useFeedback } from './Feedback'
+import { discardChanges, Loading, Retry, useFeedback } from './Feedback'
 import { usePageURL } from './navigation'
 import { TextBox, plain } from './Notes'
 import { FileLabel } from './FileLabel'
@@ -184,12 +186,7 @@ function DocumentForm({
       confirmLoading={busy}
       cancelButtonProps={{ disabled: busy }}
       onCancel={async () => {
-        if (
-          !busy &&
-          (!(dirty || files.length) ||
-            (await modal.confirm({ title: 'Discard unsaved changes?', okText: 'Discard' })))
-        )
-          close()
+        if (!busy && (!(dirty || files.length) || (await modal.confirm(discardChanges)))) close()
       }}
     >
       <Form
@@ -409,6 +406,40 @@ export default function Documents({ project }: { project: Row }) {
             Manage access ({countText(selection.length)})
           </Button>
         )}
+        {admin && !mobile && !!data?.items.length && (
+          <Dropdown
+            trigger={['click']}
+            placement="bottomRight"
+            menu={{
+              items: [
+                {
+                  key: 'page',
+                  icon: <ListChecks />,
+                  label: `Select page (${countText(data.items.length)})`,
+                  disabled: selection.length === data.items.length,
+                  onClick: () => check(data.items.map((doc) => doc.id)),
+                },
+                {
+                  key: 'clear',
+                  icon: <SquareDashed />,
+                  label: 'Clear selection',
+                  disabled: !selection.length,
+                  onClick: () => check([]),
+                },
+                { type: 'divider' },
+                {
+                  key: 'access',
+                  icon: <LockOutlined />,
+                  label: 'Manage selected access',
+                  disabled: !selection.length,
+                  onClick: () => setBulk(selection),
+                },
+              ],
+            }}
+          >
+            <Button aria-label="Bulk document actions" icon={<MoreOutlined />} />
+          </Dropdown>
+        )}
         {upload && (
           <>
             <input
@@ -513,13 +544,13 @@ export default function Documents({ project }: { project: Row }) {
                           : null,
                         {
                           key: 'preview',
-                          icon: <EyeOutlined />,
+                          icon: <EyeOutlined aria-hidden />,
                           label: 'Preview',
                           onClick: () => preview(doc.id),
                         },
                         {
                           key: 'download',
-                          icon: <DownloadOutlined />,
+                          icon: <DownloadOutlined aria-hidden />,
                           label: (
                             <a href={'/api/files/' + doc.id} download={doc.name}>
                               Download
@@ -528,20 +559,20 @@ export default function Documents({ project }: { project: Row }) {
                         },
                         {
                           key: 'info',
-                          icon: <InfoCircleOutlined />,
+                          icon: <InfoCircleOutlined aria-hidden />,
                           label: 'File information',
                           onClick: () => update({ file: doc.id, info: 'details' }),
                         },
                         {
                           key: 'history',
-                          icon: <HistoryOutlined />,
+                          icon: <HistoryOutlined aria-hidden />,
                           label: 'Version history',
                           onClick: () => update({ file: doc.id, info: 'history' }),
                         },
                         manage
                           ? {
                               key: 'edit',
-                              icon: <EditOutlined />,
+                              icon: <EditOutlined aria-hidden />,
                               label: 'Edit metadata',
                               onClick: () => show({ action: 'edit', doc }),
                             }
@@ -549,7 +580,7 @@ export default function Documents({ project }: { project: Row }) {
                         contribute && settings.enableUploads
                           ? {
                               key: 'replace',
-                              icon: <SwapOutlined />,
+                              icon: <SwapOutlined aria-hidden />,
                               label: 'Replace',
                               onClick: () => show({ action: 'replace', doc }),
                             }
@@ -557,7 +588,7 @@ export default function Documents({ project }: { project: Row }) {
                         manage && (admin || doc.actor === me.id)
                           ? {
                               key: 'remove',
-                              icon: <DeleteOutlined />,
+                              icon: <DeleteOutlined aria-hidden />,
                               label: 'Remove',
                               danger: true,
                               onClick: () => {

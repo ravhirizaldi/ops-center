@@ -7,6 +7,8 @@ import {
   Button,
   ConfigProvider,
   DatePicker,
+  Drawer,
+  Descriptions,
   Input,
   Pagination,
   Segmented,
@@ -50,6 +52,7 @@ function Tracker() {
   const { data, me, name, fmt, settings, today, mobile, project } = useOps()
   const query = useQuery({ queryKey: ['renewals', me.id], queryFn: records })
   const [adding, add] = useState(false)
+  const [previewId, inspect] = useState<string>()
   const url = usePageURL(),
     table = useTableURL<Renewal>(),
     navigate = useNavigate()
@@ -59,6 +62,7 @@ function Tracker() {
   if (query.error) return <Retry error={query.error} retry={query.refetch} />
   if (!query.data) return <Loading />
   const all = query.data
+  const preview = all.find((r) => r.id === previewId)
   const clients = new Map(data.clients.map((r) => [r.id, r.name]))
   const customer = (r: Renewal) => (r.customer ? (clients.get(r.customer) ?? '—') : 'Internal')
   const days = (r: Renewal) => renewalDays(r.end, today)
@@ -243,9 +247,9 @@ function Tracker() {
       ...sort('name'),
       render: (_, r) => (
         <>
-          <Link to={'/renewals/' + r.id}>
+          <button className="plain link" onClick={() => inspect(r.id)}>
             <strong>{r.name}</strong>
-          </Link>
+          </button>
           <small>{r.category}</small>
         </>
       ),
@@ -286,6 +290,39 @@ function Tracker() {
   )
   return (
     <section className="page renewals">
+      {preview && (
+        <Drawer
+          open
+          title="Renewal"
+          onClose={() => inspect(undefined)}
+          size={480}
+          footer={
+            <Button type="primary" onClick={() => navigate('/renewals/' + preview.id)}>
+              Open full page
+            </Button>
+          }
+        >
+          <h2>{preview.name}</h2>
+          <Descriptions
+            bordered
+            size="small"
+            column={1}
+            items={Object.entries({
+              Customer: customer(preview),
+              Category: preview.category,
+              Vendor: preview.vendor,
+              'Assigned PIC': <Person id={preview.pic} />,
+              Workflow: preview.status,
+              'Start date': fmt(preview.start),
+              'Expiry date': fmt(preview.end),
+              Status: expiry(preview),
+              Project: preview.project && project(preview.project),
+            })
+              .filter(([, v]) => v)
+              .map(([label, children]) => ({ key: label, label, children }))}
+          />
+        </Drawer>
+      )}
       <div className="toolbar">
         <h1>Renewal Tracker</h1>
         <Segmented
@@ -401,12 +438,12 @@ function Tracker() {
         </ConfigProvider>
         {calendar ? (
           <Suspense fallback={<Loading />}>
-            <Calendar rows={rows} />
+            <Calendar rows={rows} inspect={inspect} />
           </Suspense>
         ) : mobile ? (
           <div className="phoneList">
             {rows.slice((current - 1) * size, current * size).map((r) => (
-              <Link className="phoneItem" to={'/renewals/' + r.id} key={r.id}>
+              <button className="phoneItem" onClick={() => inspect(r.id)} key={r.id}>
                 <div>
                   <small>
                     {customer(r)} · {r.category}
@@ -421,9 +458,9 @@ function Tracker() {
                   {lastChange(r)}
                 </div>
                 <ChevronRight aria-hidden />
-              </Link>
+              </button>
             ))}
-            {!rows.length && empty}
+            {!rows.length && <div className="surface">{empty}</div>}
             <Pagination
               simple={{ readOnly: true }}
               hideOnSinglePage

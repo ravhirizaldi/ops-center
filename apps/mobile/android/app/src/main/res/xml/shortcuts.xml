@@ -1,0 +1,14 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="activity" android:shortcutShortLabel="@string/add_activity" android:icon="@drawable/shortcut_activity">
+        <intent android:action="id.codifiedtech.opscenter.activity" android:targetPackage="id.codifiedtech.opscenter" android:targetClass="id.codifiedtech.opscenter.MainActivity"/>
+    </shortcut>
+    <shortcut android:shortcutId="task" android:shortcutShortLabel="@string/add_task" android:icon="@drawable/shortcut_task">
+        <intent android:action="id.codifiedtech.opscenter.task" android:targetPackage="id.codifiedtech.opscenter" android:targetClass="id.codifiedtech.opscenter.MainActivity"/>
+    </shortcut>
+    <shortcut android:shortcutId="event" android:shortcutShortLabel="@string/add_event" android:icon="@drawable/shortcut_event">
+        <intent android:action="id.codifiedtech.opscenter.event" android:targetPackage="id.codifiedtech.opscenter" android:targetClass="id.codifiedtech.opscenter.MainActivity"/>
+    </shortcut>
+    <shortcut android:shortcutId="inbox" android:shortcutShortLabel="@string/inbox" android:icon="@drawable/shortcut_inbox">
+        <intent android:action="id.codifiedtech.opscenter.inbox" android:targetPackage="id.codifiedtech.opscenter" android:targetClass="id.codifiedtech.opscenter.MainActivity"/>
+    </shortcut>
+</shortcuts>

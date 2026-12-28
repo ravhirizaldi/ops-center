@@ -1,0 +1,556 @@
+package id.codifiedtech.opscenter
+
+import android.app.*
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.AudioTrack
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.PowerManager
+import android.os.VibrationAttributes
+import android.os.VibrationEffect
+import android.os.VibratorManager
+import android.provider.Settings
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import com.google.android.gms.tasks.Tasks
+import com.google.firebase.messaging.FirebaseMessaging
+import org.json.JSONObject
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
+
+class Pager : Service() {
+    data class CriticalPage(val id: String, val deadline: String)
+    companion object {
+        fun connect(context: Context) {
+            if (running || !context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()) return
+            // Android can defer background starts. Retry on the next foreground resume.
+            runCatching {
+                if (Device.get(context).connected()) {
+                    context.startForegroundService(Intent(context,Pager::class.java))
+                }
+            }
+        }
+        const val SILENCE = "silence"
+        const val REFRESH = "refresh"
+        const val TEST = "test"
+        const val ALARM_TIMEOUT = 90000L
+        @Volatile var running = false
+        @Volatile var lastSync = 0L
+        @Volatile var pageId: String? = null
+        @Volatile var criticalPage: CriticalPage? = null
+        @Volatile private var activeDrill: String? = null
+        @Volatile private var silenceUntil = 0L
+        @Volatile private var silenced: String? = null
+        @Volatile var foreground = false
+        @Volatile var shown: CriticalPage? = null
+            private set
+        @Volatile var enabled = false
+        @Volatile var registered = false
+        @Volatile var tested = 0L
+        private const val ALARM = 101
+        private const val STATUS = 102
+        private const val STATUS_DISMISSED = "id.codifiedtech.opscenter.STATUS_DISMISSED"
+        private const val SAMPLE = 103
+        private const val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        fun alarmVisible(context:Context, page:CriticalPage) {
+            if(shown == page) return
+            shown = page
+            val nm = context.getSystemService(NotificationManager::class.java)
+            if(serviceTone(nm.getNotificationChannel(soundChannel(nm,"P1")))) nm.cancel(ALARM)
+        }
+        private fun open(c: Context, id: String? = null, work: Boolean = false) = PendingIntent.getActivity(c,
+            id?.hashCode() ?: 0, Intent(c, MainActivity::class.java).apply {
+                if (work) action = "${c.packageName}.inbox" else putExtra("incident",id)
+            }, flags)
+        // Channel sounds are immutable. Keep customized channels under Android's control.
+        private fun soundChannel(nm: NotificationManager, severity: String): String {
+            val current = "ops_alarm_$severity"
+            if (nm.getNotificationChannel(current) != null) return current
+            val old = nm.getNotificationChannel("ops_pager_$severity") ?: nm.getNotificationChannel(severity)
+            return if (old != null && (old.hasUserSetSound() || old.hasUserSetImportance() ||
+                old.sound == null || !old.shouldVibrate())) old.id else current
+        }
+        private fun serviceTone(channel: NotificationChannel) =
+            channel.id.startsWith("ops_alarm_") && channel.sound == null && !channel.hasUserSetSound()
+        fun setup(c: Context) {
+            val nm = c.getSystemService(NotificationManager::class.java)
+            nm.createNotificationChannel(NotificationChannel("pager","Pager connection",NotificationManager.IMPORTANCE_LOW))
+            nm.createNotificationChannel(NotificationChannel("work","Everyday work",NotificationManager.IMPORTANCE_DEFAULT))
+            nm.createNotificationChannel(NotificationChannel("updates","Other incidents",NotificationManager.IMPORTANCE_DEFAULT))
+            nm.createNotificationChannel(NotificationChannel("quiet","Low priority incidents",NotificationManager.IMPORTANCE_LOW))
+            for ((severity,label) in listOf("P1" to "P1 · Critical pager", "P2" to "P2 · High priority pager")) {
+                val channel = soundChannel(nm,severity)
+                if (nm.getNotificationChannel(channel) != null) continue
+                nm.createNotificationChannel(NotificationChannel(channel,label,NotificationManager.IMPORTANCE_HIGH).apply {
+                    lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+                    enableVibration(true)
+                    vibrationPattern = longArrayOf(0,650,250,650,250,900)
+                    setSound(null,
+                        AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build())
+                })
+            }
+        }
+        fun health(c: Context): Map<String,Any> {
+            val nm = c.getSystemService(NotificationManager::class.java)
+            val audio = c.getSystemService(AudioManager::class.java)
+            val maker = Build.MANUFACTURER.lowercase()
+            val vendor = when(maker) {
+                "xiaomi", "redmi", "poco" -> "Xiaomi"
+                "huawei", "honor" -> "Huawei"
+                "oppo", "oneplus", "realme", "vivo", "iqoo", "samsung", "asus", "infinix", "tecno" ->
+                    maker.replaceFirstChar { it.uppercase() }
+                else -> ""
+            }
+            return mapOf("running" to running, "enabled" to enabled, "lastSync" to lastSync,
+                "vendor" to vendor,
+                "vendorReviewed" to (vendor.isEmpty() || c.getSharedPreferences("permissions",Context.MODE_PRIVATE)
+                    .getBoolean("reviewed:$vendor",false)),
+                "background" to !c.getSystemService(ActivityManager::class.java).isBackgroundRestricted,
+                "registered" to registered, "tested" to tested,
+                "drill" to activeDrill.orEmpty(),
+                "silenced" to silenced?.takeIf { System.currentTimeMillis()<silenceUntil }.orEmpty(),
+                "silenceUntil" to silenceUntil,
+                "notifications" to nm.areNotificationsEnabled(),
+                "channels" to listOf("P1","P2").all {
+                    val channel = nm.getNotificationChannel(soundChannel(nm,it))
+                    channel.importance >= NotificationManager.IMPORTANCE_HIGH && (serviceTone(channel) || channel.sound != null)
+                },
+                "sound" to (audio.getStreamVolume(AudioManager.STREAM_ALARM)>0),
+                "volume" to audio.getStreamVolume(AudioManager.STREAM_ALARM),
+                "maxVolume" to audio.getStreamMaxVolume(AudioManager.STREAM_ALARM),
+                "dndOff" to (nm.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL),
+                "battery" to c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName),
+                "overApps" to Settings.canDrawOverlays(c),
+                "fullScreen" to (Build.VERSION.SDK_INT < 34 || nm.canUseFullScreenIntent()))
+        }
+    }
+    private val nm by lazy { getSystemService(NotificationManager::class.java) }
+    private val vibrator by lazy { getSystemService(VibratorManager::class.java).defaultVibrator }
+    private val worker = ScheduledThreadPoolExecutor(1).apply { removeOnCancelPolicy = true }
+    @Volatile private var socket: WebSocket? = null
+    @Volatile private var ringing: String? = null
+    private val audio = Handler(Looper.getMainLooper())
+    private var player: AudioTrack? = null
+    private val manager by lazy { getSystemService(AudioManager::class.java) }
+    private val alarmAttributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+        .setAudioAttributes(alarmAttributes)
+        .setOnAudioFocusChangeListener({ change ->
+            if (change == AudioManager.AUDIOFOCUS_GAIN && ringing != null) releasePlayer()
+        }, audio).build()
+    private val expireSound = Runnable { stopSound() }
+    private var servicePlayback = false
+    private var checked = 0L
+    private var pending: ScheduledFuture<*>? = null
+    private var retryDelay = 15000L
+    private var lastStatus: Pair<String,String?> = "Checking connection…" to null
+    private val seen = mutableSetOf<String>()
+    // Android 14+ allows individual swipes even on ongoing foreground notifications.
+    private val statusDismissed = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (!worker.isShutdown && nm.areNotificationsEnabled()) {
+                nm.notify(STATUS,status(lastStatus.first,lastStatus.second))
+            }
+        }
+    }
+    private fun status(text: String, id:String? = null): Notification {
+        val title = text.substringBefore(" · ")
+        val detail = text.substringAfter(" · ", "Tap for pager health")
+        val online = title == "Connected"
+        val target = if (id != null) open(this,id) else PendingIntent.getActivity(this, STATUS,
+            Intent(this, MainActivity::class.java).setAction("$packageName.pager"), Companion.flags)
+        fun layout(expanded: Boolean) = android.widget.RemoteViews(packageName, R.layout.pager_status).apply {
+            setTextViewText(R.id.pager_title, title)
+            setTextViewText(R.id.pager_detail, detail)
+            val ink = 0xff281d34.toInt()
+            val paper = 0xfff6fff9.toInt()
+            setColorInt(R.id.pager_title, "setTextColor", ink, paper)
+            setColorInt(R.id.pager_detail, "setTextColor", ink, paper)
+            setColorInt(R.id.pager_hint, "setTextColor", 0xff125b47.toInt(), 0xff94ebc7.toInt())
+            setTextViewCompoundDrawables(R.id.pager_title, if (online) R.drawable.pager_online else 0, 0, 0, 0)
+            setImageViewResource(R.id.pager_art, if (id != null) R.drawable.pager_radio else R.drawable.pager_night_watch)
+            if (expanded) {
+                setInt(R.id.pager_title,"setMaxLines",2)
+                setInt(R.id.pager_detail,"setMaxLines",2)
+                setViewLayoutWidth(R.id.pager_art, 104f, android.util.TypedValue.COMPLEX_UNIT_DIP)
+                setViewLayoutHeight(R.id.pager_art, 68f, android.util.TypedValue.COMPLEX_UNIT_DIP)
+                if (text.contains(" · ")) {
+                    setViewVisibility(R.id.pager_hint, android.view.View.VISIBLE)
+                    setTextViewText(R.id.pager_hint, if (id == null) "Pager health  ›" else "Open page  ›")
+                }
+            }
+        }
+        return Notification.Builder(this,"pager")
+        .setSmallIcon(R.drawable.ic_ops).setContentTitle(title)
+        .setStyle(Notification.DecoratedCustomViewStyle())
+        .setCustomContentView(layout(false)).setCustomBigContentView(layout(true))
+        .setShowWhen(false).setVisibility(Notification.VISIBILITY_PRIVATE)
+        .setDeleteIntent(PendingIntent.getBroadcast(this,STATUS,
+            Intent(STATUS_DISMISSED).setPackage(packageName),Companion.flags))
+        .setContentText(text).setOngoing(true).setOnlyAlertOnce(true).setContentIntent(target).build()
+    }
+    private fun updateStatus(text: String, id: String? = null) {
+        val value = text to id
+        mainExecutor.execute {
+            if (worker.isShutdown || lastStatus == value) return@execute
+            nm.notify(STATUS,status(text,id))
+            lastStatus = value
+        }
+    }
+    // Called only on the single worker. A push can bring the next signed read forward.
+    private fun scheduleSync(delay: Long = 0L) {
+        if (worker.isShutdown) return
+        pending?.let {
+            if (it.getDelay(TimeUnit.MILLISECONDS) <= delay) return
+            it.cancel(false)
+        }
+        pending = worker.schedule({
+            pending = null
+            sync()
+        },delay,TimeUnit.MILLISECONDS)
+    }
+    override fun onCreate() {
+        super.onCreate()
+        setup(this)
+        registerReceiver(statusDismissed, IntentFilter(STATUS_DISMISSED), Context.RECEIVER_NOT_EXPORTED)
+        startForeground(STATUS,status(lastStatus.first,lastStatus.second))
+        running = true
+    }
+    override fun onBind(intent: Intent?): IBinder? = null
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        worker.execute {
+            when(intent?.action) {
+                SILENCE -> if(pageId != null && intent.getStringExtra("id") == pageId) {
+                    silenced = pageId
+                    silenceUntil = System.currentTimeMillis()+60000
+                    pageId = null
+                    criticalPage = null
+                    stopSound()
+                    scheduleSync()
+                }
+                TEST -> if(BuildConfig.DEBUG && pageId == null) sync(test = true)
+                REFRESH -> {
+                    val acknowledged=intent.getStringExtra("id")
+                    if (acknowledged!=null) {
+                        if (acknowledged==silenced) {
+                            silenced=null
+                            silenceUntil=0
+                        }
+                        if (acknowledged==activeDrill) activeDrill=null
+                        if (acknowledged==pageId) {
+                            pageId=null
+                            criticalPage=null
+                            stopSound()
+                        }
+                    }
+                    scheduleSync()
+                }
+            }
+            if (pending == null) scheduleSync()
+        }
+        return START_STICKY
+    }
+    private fun stopSound() {
+        nm.cancel(ALARM)
+        ringing = null
+        audio.removeCallbacksAndMessages(null)
+        mainExecutor.execute {
+            vibrator.cancel()
+            releasePlayer()
+            manager.abandonAudioFocusRequest(focus)
+        }
+    }
+    private fun releasePlayer() {
+        player?.release()
+        player=null
+    }
+    private fun canLoop(severity:String):Boolean {
+        val channel=nm.getNotificationChannel(soundChannel(nm,severity)) ?: return false
+        return nm.areNotificationsEnabled() && channel.importance >= NotificationManager.IMPORTANCE_HIGH &&
+            serviceTone(channel) && nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_NONE
+    }
+    // Loop in the mixer. Seeking a short Ogg repeatedly tears down the output on HyperOS.
+    private fun startTrack(pcm: ByteArray): AudioTrack {
+        val track = AudioTrack.Builder()
+            .setAudioAttributes(alarmAttributes)
+            .setAudioFormat(AudioFormat.Builder()
+                .setSampleRate(48000).setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT).build())
+            .setTransferMode(AudioTrack.MODE_STATIC)
+            .setBufferSizeInBytes(pcm.size)
+            .build()
+        player = track
+        check(track.write(pcm, 0, pcm.size) == pcm.size)
+        check(track.setLoopPoints(0, pcm.size / 2, -1) == AudioTrack.SUCCESS)
+        track.play()
+        return track
+    }
+    // Only a fresh, signed pending page can extend playback past the offline cutoff.
+    private fun renewSound(delay: Long = ALARM_TIMEOUT) {
+        audio.removeCallbacks(expireSound)
+        audio.postDelayed(expireSound, delay)
+    }
+    private fun loop(id:String?,severity:String) {
+        renewSound(if (id == null) 10000L else ALARM_TIMEOUT)
+        audio.post(object : Runnable {
+            private var lastFrame = -1
+            private var checks = 0
+            private val pcm by lazy {
+                val sound = if (severity == "P1") R.raw.critical_loop else R.raw.high_loop
+                resources.openRawResource(sound).use { it.readBytes() }
+            }
+            override fun run() {
+                if (ringing != "$severity:$id" || worker.isShutdown) return
+                runCatching {
+                    var track = player
+                    // HyperOS can silence a progressing track. Reopen at four two-second cycles.
+                    if (track == null || track.playState != AudioTrack.PLAYSTATE_PLAYING ||
+                        track.playbackHeadPosition == lastFrame || checks >= 8) {
+                        releasePlayer()
+                        if (canLoop(severity)) {
+                            if (track == null) manager.requestAudioFocus(focus)
+                            track = startTrack(pcm)
+                        } else {
+                            track = null
+                        }
+                        checks = 0
+                    }
+                    lastFrame = track?.playbackHeadPosition ?: -1
+                    checks++
+                }.onFailure { releasePlayer() }
+                audio.postDelayed(this, 1000L)
+            }
+        })
+    }
+    private fun alarm(id:String?, severity:String) {
+        val test = id == null
+        val critical = !test && severity == "P1"
+        val tap = if (critical) PendingIntent.getActivity(this, ALARM,
+            Intent(this, AlarmActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), Companion.flags)
+            else open(this,id)
+        val repeat = canLoop(severity)
+        val builder = Notification.Builder(this,soundChannel(nm,severity)).setSmallIcon(R.drawable.ic_ops)
+            .setContentTitle(when {
+                test -> "Pager test"
+                id!!.startsWith("drill:") -> "DRILL · Standby rehearsal"
+                else -> "$severity · ${if(severity=="P1") "Critical" else "High priority"} incident"
+            })
+            .setContentText(if(test) "Test only · Stops after 10 seconds" else if (critical) "Tap for full-screen alarm" else "Open to review and acknowledge")
+            .setVisibility(Notification.VISIBILITY_PRIVATE).setCategory(Notification.CATEGORY_ALARM)
+            .setContentIntent(tap)
+        if (test || !repeat) builder.setTimeoutAfter(if (test) 10000L else ALARM_TIMEOUT)
+        if(!test) {
+            val mute = PendingIntent.getService(this,id.hashCode(),Intent(this,Pager::class.java)
+                .setAction(SILENCE).putExtra("id",id), Companion.flags)
+            builder.setOngoing(true)
+            if(critical) builder.addAction(Notification.Action.Builder(null,"Open alarm",tap).build())
+            builder.addAction(Notification.Action.Builder(null,"Silence 1 min",mute).build())
+            if(critical && (Build.VERSION.SDK_INT<34 || nm.canUseFullScreenIntent())) {
+                builder.setFullScreenIntent(tap,true)
+            }
+        }
+        val notification = builder.build()
+        servicePlayback = repeat
+        if(!repeat) notification.flags = notification.flags or Notification.FLAG_INSISTENT
+        ringing="$severity:$id"
+        if(repeat) loop(id,severity)
+        val page = criticalPage
+        if (critical && repeat && page != null) {
+            shown = null
+            if ((foreground || Settings.canDrawOverlays(this)) &&
+                (Build.VERSION.SDK_INT < 34 || nm.canUseFullScreenIntent())) {
+                present(page,notification)
+                return
+            }
+        }
+        nm.notify(if(test) SAMPLE else ALARM,notification)
+    }
+    private fun present(page: CriticalPage, fallback: Notification) {
+        audio.post {
+            if (criticalPage != page || !running) return@post
+            if (nm.getNotificationChannel(soundChannel(nm,"P1")).shouldVibrate()) {
+                vibrator.vibrate(VibrationEffect.createWaveform(longArrayOf(0,650,250,650,250,900,2000),0),
+                    VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM))
+            }
+            if (!AlarmActivity.visible) runCatching {
+                startActivity(Intent(this,AlarmActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }
+        // Some Android builds silently deny a background launch. Keep the system wake path.
+        audio.postDelayed({
+            if (criticalPage == page && running && shown != page) nm.notify(ALARM,fallback)
+        }, 1500L)
+    }
+    private fun watch(device:Device) {
+        if(socket!=null) return
+        socket = device.live.newWebSocket(device.request("live"), object: WebSocketListener() {
+            override fun onMessage(webSocket: WebSocket, text: String) { wake(webSocket,false) }
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { wake(webSocket,true) }
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                webSocket.close(1000,null)
+                wake(webSocket,true)
+            }
+            private fun wake(ws: WebSocket, failed:Boolean) {
+                runCatching { worker.execute {
+                    if(socket==ws) {
+                        if(failed) socket=null
+                        scheduleSync(if(failed) 10000L else 300L)
+                    }
+                } }
+            }
+        })
+        if (worker.isShutdown) socket?.cancel()
+    }
+    private fun sync(test:Boolean=false) {
+        val now = System.currentTimeMillis()
+        try {
+            val device = Device.get(this)
+            if(now-checked>=60000 || test) {
+                device.checkDevice()
+                checked = now
+            }
+            if(!nm.areNotificationsEnabled()) {
+                stopSelf()
+                return
+            }
+            val response = JSONObject(device.send(device.request("android/pager")))
+            if(worker.isShutdown) return
+            enabled = response.getBoolean("enabled")
+            lastSync = now
+            val pages = response.getJSONArray("pages")
+            // Real incidents always take priority over a standby rehearsal.
+            val drill=response.optJSONObject("drill")
+            activeDrill=drill?.let { "drill:"+it.getString("id") }
+            if (drill!=null && (0 until pages.length()).none {
+                    pages.getJSONObject(it).optString("severity") in listOf("P1","P2")
+                }) {
+                pages.put(drill.put("id",activeDrill).put("severity","P1"))
+            }
+            val updates = response.getJSONArray("updates")
+            val current = mutableSetOf<String>()
+            var urgent: String? = null
+            var quiet = false
+            var deadline: String? = null
+            var level = ""
+            for(i in 0 until pages.length()+updates.length()){
+                val work = i>=pages.length()
+                val row = if(work) updates.getJSONObject(i-pages.length()) else pages.getJSONObject(i)
+                val id = row.getString("id")
+                val severity = row.optString("severity")
+                if(severity=="P1" || severity=="P2") {
+                    if(id==silenced && now<silenceUntil) quiet=true
+                    else if(urgent==null) {
+                        urgent=id
+                        level=severity
+                        if(level=="P1") deadline=row.getString("deadline")
+                    }
+                } else {
+                    current.add(id)
+                    if(!seen.contains(id)) nm.notify(id,1,Notification.Builder(this,if(work) "work" else if(severity=="P4") "quiet" else "updates")
+                        .setSmallIcon(R.drawable.ic_ops).setAutoCancel(true)
+                        .setContentTitle(if(work) "New work update" else "$severity incident")
+                        .setContentIntent(open(this, id, work)).build())
+                }
+            }
+            if (!quiet && !(silenced==activeDrill && now<silenceUntil)) {
+                silenced=null
+                silenceUntil=0
+            }
+            for(old in seen-current) nm.cancel(old,1)
+            seen.clear()
+            seen.addAll(current)
+            pageId = urgent
+            criticalPage = if (urgent != null && deadline != null) CriticalPage(urgent, deadline) else null
+            if(urgent==null) {
+                if (ringing != null) stopSound()
+            }
+            else {
+                val repeat = canLoop(level)
+                if (ringing != "$level:$urgent" || repeat != servicePlayback ||
+                    (!repeat && nm.activeNotifications.none { it.id == ALARM })) {
+                    nm.cancel(SAMPLE)
+                    stopSound()
+                    alarm(urgent,level)
+                } else if (repeat) {
+                    renewSound()
+                }
+            }
+            if(test && enabled && urgent==null) {
+                tested = now
+                alarm(null,"P1")
+            }
+            updateStatus(when {
+                !enabled -> "Workspace notifications off"
+                urgent?.startsWith("drill:")==true -> "DRILL · Waiting for acknowledgement"
+                urgent!=null -> "Incident · Waiting for acknowledgement"
+                quiet -> if(silenced?.startsWith("drill:")==true) "DRILL silenced · Tap to acknowledge" else "Silenced · Tap to acknowledge"
+                else -> "Connected · Incident alerts active"
+            },urgent ?: silenced)
+            registered = registered && device.prefs.getBoolean("registered",false)
+            if(!registered) runCatching {
+                val messaging=FirebaseMessaging.getInstance()
+                messaging.isAutoInitEnabled=true
+                val token = Tasks.await(messaging.token,8,TimeUnit.SECONDS)
+                if(!worker.isShutdown && device.connected()){
+                    val data=JSONObject().put("token",token).toString().toByteArray()
+                    device.send(device.request("android/push","PUT",data))
+                    device.prefs.edit().putBoolean("registered",true).apply()
+                    registered=true
+                }
+            }
+            // P3/P4 notifications don't need a live socket or rapid acknowledgement checks.
+            if (worker.isShutdown) return
+            val active = urgent != null || quiet
+            if(!registered || active) watch(device)
+            else {
+                socket?.close(1000,null)
+                socket=null
+            }
+            retryDelay=15000L
+            val interval = if (active) 8000L else 60000L
+            scheduleSync(if (quiet) minOf(interval,(silenceUntil-System.currentTimeMillis()).coerceAtLeast(0L)) else interval)
+        } catch(e:Exception) {
+            if(worker.isShutdown) return
+            if(e is Expired || e is Denied) {
+                nm.notify(104,Notification.Builder(this,"work").setSmallIcon(R.drawable.ic_ops)
+                    .setContentTitle("Pager stopped").setContentText("Open OPS CENTER to reconnect")
+                    .setContentIntent(open(this)).setAutoCancel(true).build())
+                stopSelf()
+            } else {
+                scheduleSync(if (pageId!=null || silenced!=null) 15000L else retryDelay)
+                retryDelay=minOf(60000L,retryDelay*2)
+                updateStatus("Connection lost · Retrying")
+            }
+        }
+    }
+    override fun onDestroy() {
+        worker.shutdownNow()
+        unregisterReceiver(statusDismissed)
+        socket?.cancel()
+        stopSound()
+        nm.cancel(SAMPLE)
+        pageId = null
+        criticalPage = null
+        activeDrill = null
+        silenced = null
+        silenceUntil = 0L
+        running = false
+        enabled = false
+        registered = false
+        tested = 0L
+        lastSync = 0
+        super.onDestroy()
+    }
+}

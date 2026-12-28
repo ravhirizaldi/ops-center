@@ -25,6 +25,7 @@ declare module 'frappe-gantt' {
         custom_class: string
       }[],
       options: {
+        signal: AbortSignal
         view_mode: string
         readonly_progress: boolean
         move_dependencies: boolean

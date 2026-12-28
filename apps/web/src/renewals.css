@@ -25,10 +25,23 @@
   min-width: 0;
 }
 .renewalCalendar .fc {
+  --fc-today-bg-color: var(--soft);
+  --fc-button-active-bg-color: light-dark(#412882, #514080);
+  --fc-button-hover-bg-color: light-dark(#493394, #694fb3);
   --fc-border-color: var(--line);
   --fc-button-bg-color: var(--blue);
   --fc-button-border-color: var(--blue);
   --fc-page-bg-color: var(--paper);
+}
+.renewalCalendar .fc .fc-toolbar-title {
+  font:
+    700 19px Bricolage,
+    sans-serif;
+}
+.renewalCalendar .fc .fc-button-primary {
+  color: white;
+  background-color: light-dark(#5941b1, #6047b0);
+  border-color: transparent;
 }
 .renewalCalendar .fc-event {
   cursor: pointer;

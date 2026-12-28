@@ -9,7 +9,7 @@ import {
   Search,
   UserRound,
 } from 'lucide-react'
-import { Link } from 'react-router'
+import { PreviewLink as Link } from './PreviewLink'
 import { people, type Kind, type Row } from '@ops/shared'
 import {
   Collection,
@@ -27,6 +27,7 @@ import { currentStatus, dayjs, live, pending, titleOf, useOps } from './store'
 import { dateKey } from './daily'
 import { usePageURL } from './navigation'
 import { PhoneAdd, PhoneWeek } from './PhoneWeek'
+import { HomeTabs } from './PhoneNav'
 import { Select } from './Pickers'
 
 function Task({ row, showAssignee }: { row: Row; showAssignee?: boolean }) {
@@ -74,7 +75,9 @@ export function PhoneRecords({
         if (kind === 'schedules') return <AgendaItem key={row.id} row={row} dated />
         const user = kind === 'users'
         const status = row.archived
-          ? 'Archived'
+          ? user
+            ? 'Deleted user'
+            : 'Archived'
           : user
             ? row.active
               ? currentStatus(data, row.id, now, settings)
@@ -107,9 +110,15 @@ export function PhoneRecords({
   )
 }
 
-export default function PhoneWork({ view }: { view: 'tasks' | 'events' | 'schedule' }) {
+export default function PhoneWork({
+  view,
+  home = false,
+}: {
+  view: 'tasks' | 'events' | 'schedule'
+  home?: boolean
+}) {
   const { data, today, now, me, edit, settings, fmt, project, name } = useOps()
-  const url = usePageURL()
+  const url = usePageURL(home ? 'events.' : '')
   const date = url.date('date', today)
   const schedule = view === 'schedule',
     tasks = view === 'tasks'
@@ -176,7 +185,17 @@ export default function PhoneWork({ view }: { view: 'tasks' | 'events' | 'schedu
   return (
     <section key={view} className="page phoneWork">
       <div className="toolbar">
-        <h1>{title}</h1>
+        <h1>{home ? 'Home' : title}</h1>
+        {schedule && (
+          <Link className="phoneEventsLink" to="/daily?home=events">
+            Events
+          </Link>
+        )}
+        {view === 'events' && !home && (
+          <Link className="phoneEventsLink" to="/schedules">
+            Schedule
+          </Link>
+        )}
         {schedule && (
           <Link
             className="phoneMonth"
@@ -194,6 +213,7 @@ export default function PhoneWork({ view }: { view: 'tasks' | 'events' | 'schedu
           <PhoneAdd date={schedule ? date : undefined} />
         )}
       </div>
+      {home && <HomeTabs events />}
       {schedule ? (
         <PhoneWeek date={date} pick={(date) => url.update({ date })} />
       ) : (
@@ -247,26 +267,35 @@ export default function PhoneWork({ view }: { view: 'tasks' | 'events' | 'schedu
           <Task key={r.id} row={r} />
         ))}
         {!events.length && !taskRows.length && !duty.length && (
-          <EmptyWork
-            icon={tasks ? CircleCheck : CalendarPlus}
-            title={
-              q
-                ? 'No matches'
-                : schedule
-                  ? 'Nothing scheduled for this day'
-                  : filter === 'Today'
-                    ? 'No tasks due today'
-                    : filter === 'Done'
-                      ? 'No completed tasks'
-                      : `No ${filter === 'All' ? '' : filter.toLowerCase() + ' '}${title.toLowerCase()}`
-            }
-          >
-            {q && (
-              <button className="plain link" onClick={() => search('')}>
-                Clear search
-              </button>
-            )}
-          </EmptyWork>
+          <div className="surface">
+            <EmptyWork
+              icon={tasks ? CircleCheck : CalendarPlus}
+              title={
+                q
+                  ? 'No matches'
+                  : schedule
+                    ? 'Nothing scheduled for this day'
+                    : filter === 'Today'
+                      ? 'No tasks due today'
+                      : filter === 'Done'
+                        ? 'No completed tasks'
+                        : `No ${filter === 'All' ? '' : filter.toLowerCase() + ' '}${title.toLowerCase()}`
+              }
+            >
+              {!q && view === 'events' && (
+                <span>
+                  {filter === 'Past'
+                    ? 'Previous meetings and visits will appear here.'
+                    : 'Tap Add to schedule a meeting or an onsite visit.'}
+                </span>
+              )}
+              {q && (
+                <button className="plain link" onClick={() => search('')}>
+                  Clear search
+                </button>
+              )}
+            </EmptyWork>
+          </div>
         )}
       </div>
     </section>

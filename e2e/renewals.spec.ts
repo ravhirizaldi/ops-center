@@ -14,7 +14,7 @@ test('renewal tracker: register, find, calendar, extend and inspect prior cost',
   await page.getByRole('button', { name: 'Add renewal' }).click()
   const drawer = page.getByRole('dialog')
   await drawer.getByLabel('Record name').fill(title)
-  for (const label of ['Category', 'Customer']) {
+  for (const label of ['Category', 'Customer (optional)']) {
     await drawer.getByLabel(label, { exact: true }).click()
     await page.keyboard.press('Enter')
   }
@@ -40,11 +40,12 @@ test('renewal tracker: register, find, calendar, extend and inspect prior cost',
     await expect(page).toHaveURL(new RegExp(path))
     await page.goto('/renewals?view=Records')
     await page.getByPlaceholder('Search renewals').fill(title)
-    await expect(page.getByRole('link', { name: title })).toBeVisible()
+    await expect(page.getByRole('button', { name: title })).toBeVisible()
     await page.getByText('Calendar', { exact: true }).last().click()
     await page.locator('.fc-next-button').waitFor()
     if (today.slice(0, 7) !== day(1).slice(0, 7)) await page.locator('.fc-next-button').click()
     await page.locator('.fc-event').filter({ hasText: title }).first().click()
+    await drawer.getByRole('button', { name: 'Open full page' }).click()
     await page.getByRole('button', { name: 'Renew', exact: true }).click()
     await drawer.getByLabel('Renewal reference').fill('PO-123')
     await drawer.getByLabel('Renewal cost').fill('325')

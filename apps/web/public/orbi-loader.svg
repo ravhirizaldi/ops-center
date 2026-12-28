@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 100" fill="none">
+  <style>
+    @media (prefers-reduced-motion: no-preference) {
+      #satellite { offset-path: path("M114 50A54 29 0 1 1 6 50A54 29 0 1 1 114 50"); animation: orbit 2.2s linear infinite; }
+      #eyes { transform-origin: 60px 50px; animation: blink 3.8s infinite; }
+      @keyframes orbit { to { offset-distance: 100% } }
+      @keyframes blink { 0%, 40%, 46%, 100% { transform: scaleY(1) } 43% { transform: scaleY(.08) } }
+    }
+  </style>
+  <g transform="rotate(-19 60 50)" stroke="#9480db" stroke-width="3">
+    <ellipse cx="60" cy="50" rx="54" ry="29"/>
+  </g>
+  <g stroke="#291e49" stroke-width="3" stroke-linejoin="round">
+    <circle cx="60" cy="50" r="36" fill="#fffbef"/>
+    <circle cx="60" cy="50" r="32" fill="#bfeafa"/>
+    <path d="M32 57 35 32Q35 27 40 30L51 36Q60 33 69 36L80 30Q85 27 85 32L88 57Q87 73 60 74Q33 73 32 57" fill="#ffac50"/>
+    <path d="M50 37l5 7 1-8 5 9 2-9 3 7 4-6M34 51l9 4-9 1m52-5-9 4 9 1" stroke="none" fill="#d65b34"/>
+    <path d="M40 67Q43 58 53 59Q60 49 67 59Q77 58 80 67Q60 78 40 67" fill="#fff1d2" stroke="none"/>
+    <path id="eyes" d="M48 49v3m24-3v3" stroke-width="5" stroke-linecap="round"/>
+    <path d="M58 57h4l-2 2zM54 61q3 3 6-1 3 4 6 1" stroke-width="2" stroke-linecap="round"/>
+    <rect x="21" y="46" width="10" height="19" rx="5" fill="#89efd7"/>
+    <rect x="89" y="46" width="10" height="19" rx="5" fill="#89efd7"/>
+  </g>
+  <g transform="rotate(-19 60 50)">
+    <path d="M6 50a54 29 0 0 0 108 0" stroke="#9480db" stroke-width="3"/>
+    <circle id="satellite" r="5" fill="#ffae50" stroke="#392463" stroke-width="2"/>
+  </g>
+  <style>@media (prefers-reduced-motion: reduce) { #satellite { transform: translate(114px,50px) } }</style>
+</svg>

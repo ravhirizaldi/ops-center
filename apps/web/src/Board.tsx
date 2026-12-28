@@ -1,4 +1,5 @@
 import { countText } from './Count'
+import { usePageURL } from './navigation'
 import {
   DndContext,
   DragOverlay,
@@ -249,7 +250,7 @@ export default function Board({ rows, ...options }: Options & { rows: Row[] }) {
   const rank = (r: Row) => ranks.get(r.id) ?? ranks.size
   const ordered = [...rows].sort((a, b) => rank(a) - rank(b))
   const done = ordered.filter((row) => row.status === 'Done')
-  const [page, setDonePage] = useState(1)
+  const { page, go: setDonePage } = usePageURL()
   const donePage = Math.min(page, Math.max(1, Math.ceil(done.length / donePageSize)))
   const [active, select] = useState<Row | Stage>()
   const sensors = useSensors(

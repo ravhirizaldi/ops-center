@@ -1,9 +1,22 @@
 import { lazy, Suspense, useState, useEffect } from 'react'
 import { viewOption } from './viewIcons'
-import { Link, Navigate, useNavigate, useParams } from 'react-router'
+import { Navigate, useNavigate, useParams } from 'react-router'
+import { PreviewLink as Link } from './PreviewLink'
+import { Drawer } from 'antd'
 import { useQuery } from '@tanstack/react-query'
 import { countText } from './Count'
-import { Alert, Button, Checkbox, Descriptions, Empty, Modal, Result, Segmented, Tabs } from 'antd'
+import {
+  Alert,
+  Button,
+  Checkbox,
+  Descriptions,
+  Empty,
+  Modal,
+  Result,
+  Segmented,
+  Tabs,
+  Tooltip,
+} from 'antd'
 import { FileDrop } from './FileDrop'
 import { detailSchema, fileSchema, kinds, labels, people, type Kind, type Row } from '@ops/shared'
 import { z } from 'zod'
@@ -51,6 +64,7 @@ import {
 import { Feed } from './Feed'
 import { Password } from './Editor'
 import { WorkOverview } from './WorkOverview'
+import { Contract, ProjectWork, serviceUsage } from './ProjectSummary'
 import { eventFields } from './daily'
 import { EventOverview } from './EventOverview'
 import { PhoneSheet, Popconfirm } from './Pickers'
@@ -121,8 +135,15 @@ function PhoneSections({
                 aria-current={key === activeKey ? 'page' : undefined}
                 onClick={() => onChange(key)}
               >
-                <Icon aria-hidden />
-                {sectionLabel(key, counts)}
+                <span className="phoneSectionIcon">
+                  <Icon aria-hidden />
+                  {counts?.[key] !== undefined && (
+                    <span className="sectionCount" title={counts[key].toLocaleString('en')}>
+                      {countText(counts[key])}
+                    </span>
+                  )}
+                </span>
+                {key}
               </button>
             )
           })}
@@ -370,7 +391,15 @@ function Profile({ row, counts }: { row: Row; counts: [string, string, number][]
       <section className="surface workFacts">
         <h2>
           Profile details{' '}
-          <Status value={row.active ? currentStatus(data, row.id, now, settings) : 'Inactive'} />
+          <Status
+            value={
+              row.archived
+                ? 'Deleted user'
+                : row.active
+                  ? currentStatus(data, row.id, now, settings)
+                  : 'Inactive'
+            }
+          />
         </h2>
         <dl>
           <dt>Position</dt>
@@ -404,13 +433,163 @@ function Profile({ row, counts }: { row: Row; counts: [string, string, number][]
     </div>
   )
 }
-function Overview({ row: r }: { row: Row }) {
+export function RecordPreview({
+  kind,
+  id,
+  close,
+  dismiss,
+}: {
+  kind: Kind
+  id: string
+  close: () => void
+  dismiss: () => void
+}) {
+  const { data } = useOps()
+  const navigate = useNavigate()
+  const row: Row | undefined = data[kind].find((r) => r.id === id)
+  return (
+    <Drawer
+      open
+      size={560}
+      title={
+        kind === 'projects'
+          ? row?.deliveryModel === 'Recurring service'
+            ? 'Service preview'
+            : 'Project preview'
+          : labels[kind]
+      }
+      onClose={close}
+      footer={
+        row && (
+          <div className="row">
+            <Actions compact kind={kind} row={row} />
+            <div className="spacer" />
+            <Button
+              type="primary"
+              icon={<PanelsTopLeft />}
+              onClick={() => {
+                dismiss()
+                navigate(`/${kind}/${id}`)
+              }}
+            >
+              Open full page
+            </Button>
+          </div>
+        )
+      }
+    >
+      {row && kind === 'projects' ? (
+        <ProjectPreview row={row} />
+      ) : row ? (
+        <>
+          <h2 style={{ overflowWrap: 'anywhere' }}>{titleOf(row)}</h2>
+          <Overview row={row} preview />
+        </>
+      ) : (
+        <Result status="404" title="Record not found" />
+      )}
+    </Drawer>
+  )
+}
+function ProjectPreview({ row }: { row: Row }) {
+  const { data, fmt, today } = useOps()
+  const service = row.deliveryModel === 'Recurring service'
+  const tasks = data.tasks
+    .filter((t) => t.project === row.id && pending(t))
+    .sort((a, b) => a.end.localeCompare(b.end))
+  const members = people(row).filter((id) => id !== row.owner)
+  const client = data.clients.find((c) => c.id === row.clientId)
+  const upstream = data.upstreams.find((c) => c.id === row.upstreamId)
+  return (
+    <div className="projectBrief" data-service={service}>
+      <header>
+        <img src={service ? '/orbi-service.svg' : '/orbi-survey.svg'} alt="" />
+        <div className="tags">
+          <strong>{row.code}</strong>
+          <Status value={row.archived ? 'Archived' : row.status} />
+        </div>
+        <h2>{titleOf(row)}</h2>
+        {client ? <Link to={'/clients/' + client.id}>{client.name}</Link> : row.client}
+      </header>
+      <section>
+        <div className="line">
+          <h3>{service ? 'Service usage' : 'Task progress'}</h3>
+          {service && row.allocatedHours ? serviceUsage(row) : <span>{tasks.length} open</span>}
+        </div>
+        <ProjectWork row={row} />
+        <div className="briefDates">
+          <div>
+            <small>Start</small>
+            {row.start ? fmt(row.start) : '—'}
+          </div>
+          <div>
+            <small>Target</small>
+            {row.end ? fmt(row.end) : '—'}
+          </div>
+          {row.priority && (
+            <div>
+              <small>Priority</small>
+              <Status value={row.priority} />
+            </div>
+          )}
+        </div>
+        {(row.contractStart || row.contractEnd) && (
+          <div className="tags">
+            Contract <Contract row={row} />
+          </div>
+        )}
+      </section>
+      {!!tasks.length && (
+        <section>
+          <h3>Next tasks</h3>
+          {tasks.slice(0, 3).map((t) => (
+            <Link key={t.id} className="briefTask" to={'/tasks/' + t.id}>
+              <ListChecks />
+              <span>{titleOf(t)}</span>
+              <small className={t.end < today ? 'late' : ''}>{fmt(t.end)}</small>
+              <ChevronRight />
+            </Link>
+          ))}
+        </section>
+      )}
+      <section>
+        <h3>{service ? 'Service manager' : 'Project owner'}</h3>
+        <Person id={row.owner} />
+        {!!members.length && (
+          <>
+            <h3>Team</h3>
+            <div className="tags">
+              {members.map((id) => (
+                <Person key={id} id={id} />
+              ))}
+            </div>
+          </>
+        )}
+      </section>
+      <section>
+        <h3>About</h3>
+        <div className="tags">
+          {[row.projectType, row.salesChannel].filter(Boolean).join(' · ')}
+          {upstream && <Link to={'/upstreams/' + upstream.id}>{upstream.name}</Link>}
+        </div>
+        <Notes text={row.description || row.notes} />
+        <details>
+          <summary>All fields</summary>
+          <Overview row={row} preview />
+        </details>
+      </section>
+    </div>
+  )
+}
+function Overview({ row: r, preview = false }: { row: Row; preview?: boolean }) {
   const { data, fmt, open, project } = useOps()
   const personKeys = ['creator', 'owner', 'organizer', 'assignee', 'backup', 'member', 'superior']
   const fields = Object.entries(r).filter(
     ([k, v]) =>
       v != null &&
       v !== '' &&
+      !(preview && ['name', 'title', 'usedMinutes'].includes(k)) &&
+      !(k === 'client' && r.clientId) &&
       ![
         'avatar',
         'logo',
@@ -426,14 +605,24 @@ function Overview({ row: r }: { row: Row }) {
   )
   return (
     <div className="scroll surface">
-      {r.archived && <Alert type="warning" title="Archived" />}
+      {r.archived && (
+        <Alert
+          type="warning"
+          title={r.username ? 'Deleted user · Retained for project history' : 'Archived'}
+        />
+      )}
       <Descriptions
         size="small"
         bordered
-        column={{ xs: 1, sm: 1, md: 2, lg: 2, xl: 3, xxl: 3 }}
+        column={preview ? 1 : { xs: 1, sm: 1, md: 2, lg: 2, xl: 3, xxl: 3 }}
         items={fields.map(([key, v]) => ({
           key,
-          label: key === 'contactPerson' ? 'Contact person' : key[0].toUpperCase() + key.slice(1),
+          label:
+            key[0].toUpperCase() +
+            key
+              .slice(1)
+              .replace(/Id$/, '')
+              .replace(/[A-Z]/g, (c) => ' ' + c.toLowerCase()),
           children:
             typeof v === 'boolean' ? (
               v ? (
@@ -445,6 +634,12 @@ function Overview({ row: r }: { row: Row }) {
               String(v)
             ) : personKeys.includes(key) ? (
               <Person id={v} />
+            ) : key === 'clientId' ? (
+              <Link to={'/clients/' + v}>{data.clients.find((c) => c.id === v)?.name ?? '—'}</Link>
+            ) : key === 'upstreamId' ? (
+              <Link to={'/upstreams/' + v}>{data.upstreams.find((c) => c.id === v)?.name ?? '—'}</Link>
+            ) : key === 'originProject' ? (
+              project(v)
             ) : key === 'team' ? (
               data.teams.find((t) => t.id === v)?.name
             ) : key === 'project' ? (
@@ -455,7 +650,7 @@ function Overview({ row: r }: { row: Row }) {
               <button className="plain link" onClick={() => open('tasks', v)}>
                 {data.tasks.find((t) => t.id === v)?.title}
               </button>
-            ) : ['start', 'end', 'actual'].includes(key) ? (
+            ) : ['start', 'end', 'actual', 'contractStart', 'contractEnd'].includes(key) ? (
               fmt(v)
             ) : ['status', 'priority'].includes(key) ? (
               <Status value={v} />
@@ -499,6 +694,13 @@ export default function Details() {
     else if (r && !url.params.has('tab')) url.update({ tab: initialTab.toLowerCase() }, true)
   }, [initialTab, r?.id])
   if (!k || !r) return <Result status="404" title="Record not found" />
+  if (phone && projectTab === 'alerts') {
+    const filters = new URLSearchParams(url.params)
+    filters.delete('tab')
+    filters.set('project', r.id)
+    if (filters.get('view') !== 'history') filters.delete('view')
+    return <Navigate replace to={'/alerts?' + filters} />
+  }
   if (projectTab === 'schedule') {
     const filters = new URLSearchParams(url.params)
     filters.delete('tab')
@@ -517,7 +719,15 @@ export default function Details() {
       k === 'schedules' ? (
         <EventOverview key={r.id} event={data.schedules.find((e) => e.id === r.id)!} />
       ) : work ? (
-        <WorkOverview row={r} project={k === 'projects'} />
+        <>
+          {phone && k === 'projects' && !!counts?.Alerts && (
+            <Link className="projectAlertLink" to={`/alerts?project=${r.id}`}>
+              <Siren /> {countText(counts.Alerts)} active {counts.Alerts === 1 ? 'alert' : 'alerts'}{' '}
+              <ChevronRight />
+            </Link>
+          )}
+          <WorkOverview row={r} project={k === 'projects'} />
+        </>
       ) : (
         <Overview row={r} />
       ),
@@ -537,7 +747,7 @@ export default function Details() {
     )
   if (k === 'projects') {
     items.Tasks = <Collection kind="tasks" projectId={r.id} />
-    items.Alerts = <Alerts scope={r.id} />
+    if (!phone) items.Alerts = <Alerts scope={r.id} />
     const milestones = projectTab === 'milestones'
     const chart = mobile ? 'Agenda' : 'Gantt'
     const switcher = (
@@ -630,17 +840,22 @@ export default function Details() {
         title="Profile photo"
       >
         <MemberAvatar user={r} size={52} />
-        {(admin || r.id === me.id) && settings.enableUploads && <Camera />}
+        {!r.archived && (admin || r.id === me.id) && settings.enableUploads && <Camera />}
       </button>
       <div>
         <h1>{r.name}</h1>
-        <small>@{r.username}</small>
+        <small>
+          @{r.username}
+          {r.archived && ' · Deleted user · Retained for project history'}
+        </small>
       </div>
     </div>
   ) : k === 'projects' ? (
     <div className="workTitle projectHeading">
       <div className="projectHeadline">
-        <h1>{titleOf(r)}</h1>
+        <Tooltip title={titleOf(r)} trigger={['hover', 'focus', 'click']}>
+          <h1 tabIndex={0}>{titleOf(r)}</h1>
+        </Tooltip>
         <Status value={r.archived ? 'Archived' : r.status} />
         <Priority row={r} />
       </div>
@@ -704,7 +919,7 @@ export default function Details() {
             Start maintenance
           </Button>
         )}
-      {profile && (admin || r.id === me.id) && (
+      {profile && !r.archived && (admin || r.id === me.id) && (
         <Button onClick={() => show(true)}>
           {r.id === me.id ? 'Change password' : 'Reset password'}
         </Button>

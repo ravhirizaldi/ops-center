@@ -34,7 +34,15 @@ Members can create and read records. The assigned PIC or an administrator can ed
 
 ## Start locally
 
-**On a phone:** Daily opens first. Tap the sun or moon next to notifications to switch between light and dark mode. Use the bottom bar for Daily, Events, Tasks, On duty and Schedule. Tap a day or the date in the week strip to jump to a date. Events lists meetings and visits; Schedule groups the selected day's events, coverage and task deadlines. Switch between Mine and Team. Tap **Add → Activity → Add evidence** to use the camera, photo library or file browser. Files upload when you save.
+**On a phone:** Home has **Activities** and **Events** tabs. Activities combines the daily log with scheduled meetings and visits. Events lets you search upcoming and past events without leaving Home. Use the bottom bar for Home, Alerts, Tasks, On duty and Schedule. Tap a day or the date in the week strip to jump to a date. Schedule groups the selected day's events, coverage and task deadlines. Tap **Add → Activity → Add evidence** to use the camera, photo library or file browser. Files upload when you save.
+
+**Alerts** shows ten incidents per page. Acknowledge directly on a card or open Details for the timeline and work notes. Project Overview links to its active alerts. Use desktop Alert Center for integrations, routing and documentation.
+
+Under **Monitoring integrations**, choose **Mute notifications** for one source. Checks continue and muted incidents remain visible without contributing to active counters. **Unmute** ends that source’s mute early; a project-wide mute still applies. **Pause check** stops HTTP checks instead.
+
+In **Email alerts**, use **Restore default template** to load the formatted event name and incident reference, or add `{{event}}` and `{{id}}` to a custom template. Review the preview and save routing.
+
+In desktop **Routing & coverage**, **Who gets paged now?** shows the saved escalation order for the current workspace time. Use **Schedule standby coverage** to assign an after-hours responder to the project, then configure a project backup and final escalation contact.
 
 **Install & alerts:** Phones require notifications. The first time, tap **Allow notifications**, then allow the browser request. Future sign-ins reconnect automatically while permission is granted. On iPhone, use Safari → Share → Add to Home Screen and open the installed app (iOS 16.4 or later). If blocked, enable notifications in site or device settings and tap **Check again**. Desktop users can opt in from the bell. Alerts can arrive with the app closed while your session is valid. The installed app needs a network connection. See [Web Push setup](DEPLOYMENT.md#web-push) for local keys.
 
@@ -72,7 +80,7 @@ In **Settings → Personal preferences**, change your password or adjust the the
 
 ## Daily use
 
-Start in **My Workspace** on desktop or **Daily** on phones. Use **Add activity** to record what you did. Create a task only for work that needs an owner, a deadline or tracking across sessions. On desktop, use Ctrl/Cmd+K to search and Alt+N for a task. Open a record and select a tab; refresh or share the URL to return to that view, including filters and open previews. Unsaved form contents are not in links.
+Start in **My Workspace** on desktop or **Home** on phones. Use **Add activity** to record what you did. Create a task only for work that needs an owner, a deadline or tracking across sessions. On desktop, use Ctrl/Cmd+K to search and Alt+N for a task. Open a record and select a tab; refresh or share the URL to return to that view, including filters and open previews. Unsaved form contents are not in links.
 
 Use **Tasks → Mine** for your assignments and **Team** for everyone's tasks. On phones, profiles show **Overview**, **Projects**, **Tasks** and **Schedule** directly. A member's **Schedule** lists upcoming events in time order. Select **Onsite visits only** to narrow a mixed schedule.
 

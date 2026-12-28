@@ -11,6 +11,7 @@ import {
   Checkbox,
   ConfigProvider,
   DatePicker,
+  Drawer,
   Form,
   InputNumber,
   Modal,
@@ -20,7 +21,7 @@ import {
   Segmented,
   Space,
   Table,
-  Tabs,
+  Progress,
   Tag,
   Tooltip,
   type TableColumnsType,
@@ -34,6 +35,7 @@ import {
   ChevronDown,
   Clock,
   Ellipsis,
+  Eye,
   Flag,
   FolderKanban,
   Funnel,
@@ -47,6 +49,7 @@ import {
 } from 'lucide-react'
 import { viewIcon, viewOption } from './viewIcons'
 import {
+  canDelete,
   contractStates,
   contractStatus,
   deliveryModels,
@@ -77,6 +80,7 @@ import {
   useUI,
 } from './store'
 import { Loading, PageLoader, Retry } from './Feedback'
+import './portfolio.css'
 const Board = lazy(() => import('./Board'))
 const Planning = lazy(() => import('./Planning'))
 const PhoneRecords = lazy(() => import('./PhoneWork').then((m) => ({ default: m.PhoneRecords })))
@@ -162,6 +166,7 @@ export function Person({ id }: { id?: string | null }) {
     <button className="person" onClick={() => open('users', u.id)}>
       <MemberAvatar user={u} size={24} />
       {u.name}
+      {u.archived && <Tag>Deleted user</Tag>}
     </button>
   )
 }
@@ -335,11 +340,12 @@ function MoveProject({ row, close }: { row: Row; close: () => void }) {
   )
 }
 export function Actions({ kind, row, compact = false }: { kind: Kind; row: Row; compact?: boolean }) {
-  const { can, edit, admin, save, mobile, run, open } = useOps()
+  const { can, edit, admin, save, mobile, run, open, me, data } = useOps()
   const { modal } = App.useApp()
   const visit = !row.archived && onsiteDuty(kind, row)
   const [moving, move] = useState<Row>()
-  const editable = !row.archived && can(kind, row)
+  const permitted = can(kind, row)
+  const editable = !row.archived && permitted
   const movable = admin && kind === 'projects' && !row.archived
   const client = admin && kind === 'clients' && !row.archived
   const upstreamAction = row.promotedTo ? 'Open upstream' : 'Promote to upstream'
@@ -358,18 +364,41 @@ export function Actions({ kind, row, compact = false }: { kind: Kind; row: Row; 
         'Added to Upstreams',
       ).catch(() => null)
   }
-  const canArchive = (admin && kind !== 'users') || (visit && editable)
+  const user = kind === 'users'
+  const deleting = canDelete(
+    me,
+    kind,
+    row,
+    row.project ? data.projects.find((p) => p.id === row.project) : undefined,
+  )
+  const canArchive = deleting || (admin && (!user || row.archived))
   const destination =
     row.deliveryModel === 'Recurring service' ? 'Move to Projects' : 'Move to Recurring Services'
-  const action = visit ? 'Delete visit' : row.archived ? 'Restore' : 'Archive'
-  const actionIcon = visit ? <Trash2 /> : row.archived ? <ArchiveRestore /> : <Archive />
-  const title = visit ? 'Delete onsite visit?' : `${action} record?`
-  const description = visit
-    ? 'Remove this visit from duty and the calendar for all assigned engineers.'
-    : undefined
+  const action = row.archived
+    ? 'Restore'
+    : deleting
+      ? visit
+        ? 'Delete visit'
+        : user
+          ? 'Delete user'
+          : 'Delete'
+      : 'Archive'
+  const actionIcon = deleting ? <Trash2 /> : row.archived ? <ArchiveRestore /> : <Archive />
+  const title = deleting
+    ? `Delete ${visit ? 'onsite visit' : user ? 'user' : labels[kind].toLowerCase()}?`
+    : `${action} record?`
+  const description = user
+    ? row.archived
+      ? `Restore ${row.name} as inactive? Enable sign-in separately.`
+      : `${row.name} will be signed out. Projects, assignments and history will keep their name marked “Deleted user”. Reassign open work and standby coverage separately.`
+    : visit
+      ? 'Remove this visit from duty and the calendar for all assigned engineers.'
+      : deleting
+        ? `${titleOf(row)} will move to the archive. Links and history are kept. An administrator can restore it.`
+        : undefined
   const archive = () => save(kind, { ...row, archived: !row.archived }).catch(() => null)
+  if (!permitted) return null
   if (mobile) {
-    if (!editable && !canArchive) return null
     return (
       <>
         {editable && (
@@ -481,11 +510,11 @@ export function Actions({ kind, row, compact = false }: { kind: Kind; row: Row; 
         <Popconfirm
           title={title}
           description={description}
-          okText={visit ? 'Delete' : undefined}
-          okButtonProps={{ danger: visit }}
+          okText={deleting ? 'Delete' : undefined}
+          okButtonProps={{ danger: deleting }}
           onConfirm={archive}
         >
-          <Button type="text" danger={visit} title={action} aria-label={action} icon={actionIcon}>
+          <Button type="text" danger={deleting} title={action} aria-label={action} icon={actionIcon}>
             {visit && !compact ? 'Delete' : null}
           </Button>
         </Popconfirm>
@@ -493,16 +522,59 @@ export function Actions({ kind, row, compact = false }: { kind: Kind; row: Row; 
     </Space>
   )
 }
+function PortfolioSwitch({ services, select }: { services: boolean; select: (model: string) => void }) {
+  const { data, today, settings } = useOps()
+  return (
+    <div className="portfolioSwitch" role="group" aria-label="Delivery model">
+      {deliveryModels.map((model, i) => {
+        const rows = data.projects.filter((r) => r.deliveryModel === model && !r.archived)
+        const active = rows.filter((r) => r.status === 'Active').length
+        const watch = rows.filter((r) =>
+          i
+            ? contractStatus(r, today, settings.contractExpiryDays) === 'Expiring Soon'
+            : r.status === 'At Risk',
+        ).length
+        return (
+          <button key={model} aria-pressed={services === !!i} onClick={() => select(i ? model : '')}>
+            <div>
+              <span>{i ? 'Recurring services' : 'Projects'}</span>
+              <strong>{countText(rows.length)}</strong>
+              <small>
+                {active} active · {watch} {i ? 'expiring soon' : 'at risk'}
+              </small>
+            </div>
+            <img src={i ? '/orbi-service.svg' : '/orbi-survey.svg'} alt="" />
+          </button>
+        )
+      })}
+    </div>
+  )
+}
 export function ProjectCard({ row }: { row: Row }) {
-  const { data, fmt, mobile } = useOps()
+  const { data, fmt, mobile, open: preview } = useOps()
   const service = row.deliveryModel === 'Recurring service'
   const owner = data.users.find((u) => u.id === row.owner)
   const upstream = row.upstreamId && data.upstreams.find((u) => u.id === row.upstreamId)?.name
+  const client = data.clients.find((c) => c.id === row.clientId)
+  const tasks = data.tasks.filter((t) => t.project === row.id && !t.archived && t.status !== 'Cancelled')
+  const open = tasks.filter(pending)
+  const used = row.allocatedHours
+    ? Math.round(((row.usedMinutes ?? 0) * 100) / (60 * row.allocatedHours))
+    : null
   return (
-    <article className={mobile ? 'phoneItem workCard' : 'surface workCard projectCard'}>
+    <article
+      data-model={service ? 'service' : 'project'}
+      className={mobile ? 'phoneItem workCard' : 'surface workCard projectCard'}
+    >
       <header>
         <span>
-          {service ? <Repeat2 aria-hidden /> : <FolderKanban aria-hidden />}
+          {client?.logo ? (
+            <CompanyLogo logo={client.logo} size={26} />
+          ) : service ? (
+            <Repeat2 aria-hidden />
+          ) : (
+            <FolderKanban aria-hidden />
+          )}
           {service ? 'Service · ' : ''}
           {row.code}
         </span>
@@ -522,32 +594,42 @@ export function ProjectCard({ row }: { row: Row }) {
       ) : (
         <>
           <span className="cardFact">
-            <Handshake aria-hidden />
-            {[row.salesChannel || 'Sales channel not specified', upstream].filter(Boolean).join(' · ')}
+            {[row.projectType, upstream || row.salesChannel].filter(Boolean).join(' · ')}
           </span>
           <div className="cardWork">
-            <div className="line">
-              <strong>{row.projectType}</strong>
-              <span>{row.deliveryModel}</span>
-            </div>
-            <div className="line">
-              <span>{service ? 'Tasks' : 'Progress'}</span>
-              <ProjectWork row={row} />
-            </div>
-            {service && !!row.allocatedHours && (
-              <div className="line">
-                <span>Hours used</span>
-                {serviceUsage(row)}
+            <div className="portfolioGauge">
+              <Progress
+                type="circle"
+                size={58}
+                strokeWidth={10}
+                percent={service && used !== null ? Math.min(100, used) : progress(tasks)}
+                strokeColor={service ? '#269e89' : '#9370e1'}
+                format={(n) => (service && used !== null ? `${used}%` : `${n}%`)}
+              />
+              <div>
+                <strong>
+                  {service && used !== null
+                    ? serviceUsage(row)
+                    : `${tasks.length - open.length} of ${tasks.length} tasks done`}
+                </strong>
+                <small>
+                  {service ? (
+                    <ProjectWork row={row} compact />
+                  ) : (
+                    <>
+                      <CalendarDays /> Target · <Due row={row} />
+                    </>
+                  )}
+                </small>
               </div>
+            </div>
+            {row.contractStart || row.contractEnd ? (
+              <div className="line">
+                <Contract row={row} />
+              </div>
+            ) : (
+              <span className="muted">No contract dates</span>
             )}
-            <div className="line">
-              <span>Contract</span>
-              <Contract row={row} />
-            </div>
-            <div className="line">
-              <span>Target</span>
-              <Due row={row} />
-            </div>
           </div>
         </>
       )}
@@ -558,6 +640,7 @@ export function ProjectCard({ row }: { row: Row }) {
               <span>
                 <MemberAvatar user={owner} size={24} />
                 {owner.name}
+                {owner.archived && ' (Deleted user)'}
               </span>
             )}
             <span>
@@ -566,11 +649,19 @@ export function ProjectCard({ row }: { row: Row }) {
             </span>
           </>
         ) : (
-          <>
-            <Person id={row.owner} />
-            <Actions kind="projects" row={row} />
-          </>
+          <Person id={row.owner} />
         )}
+        <div className="row projectQuickActions">
+          <Button
+            type="text"
+            icon={<Eye />}
+            aria-label={`Preview ${titleOf(row)}`}
+            onClick={() => preview('projects', row.id)}
+          >
+            Preview
+          </Button>
+          {!mobile && <Actions compact kind="projects" row={row} />}
+        </div>
       </footer>
     </article>
   )
@@ -591,7 +682,7 @@ export function GridTable({
   directory?: boolean
 }) {
   const table = useTableURL<Row>('', services ? 'service.' : '')
-  const { open, fmt, project, data, now, settings, mobile, today, name } = useOps(),
+  const { open, fmt, project, data, now, settings, mobile, today, name, can } = useOps(),
     { hidden, compact } = useUI()
   if (mobile) return <PhoneRecords kind={kind} rows={rows} projectTasks={projectTasks} />
   const cols: TableColumnsType<Row> = []
@@ -632,20 +723,31 @@ export function GridTable({
   add(
     'title',
     services ? 'Service' : kind === 'standby' ? 'Coverage' : labels[kind],
-    (r) => (
-      <button className="record" onClick={() => open(kind, r.id)}>
-        {kind === 'users' && <MemberAvatar user={r} size={26} />}
-        {r.logo && <CompanyLogo logo={r.logo} size={32} />}
-        {kind === 'projects' ? (
-          <span>
-            {titleOf(r)}
-            <small className="projectCaption">{[r.code, r.client].filter(Boolean).join(' · ')}</small>
-          </span>
-        ) : (
-          titleOf(r)
-        )}
-      </button>
-    ),
+    (r) =>
+      kind === 'projects' ? (
+        <div className="row projectName">
+          <Link className="record" to={'/projects/' + r.id}>
+            {r.logo && <CompanyLogo logo={r.logo} size={32} />}
+            <span>
+              {titleOf(r)}
+              <small className="projectCaption">{[r.code, r.client].filter(Boolean).join(' · ')}</small>
+            </span>
+          </Link>
+          <Button
+            type="text"
+            icon={<Eye />}
+            aria-label={`Preview ${titleOf(r)}`}
+            title="Preview"
+            onClick={() => open('projects', r.id)}
+          />
+        </div>
+      ) : (
+        <button className="record" onClick={() => open(kind, r.id)}>
+          {kind === 'users' && <MemberAvatar user={r} size={26} />}
+          {r.logo && <CompanyLogo logo={r.logo} size={32} />}
+          {titleOf(r)}
+        </button>
+      ),
     short ? 240 : 265,
     titleOf,
   )
@@ -655,7 +757,7 @@ export function GridTable({
     add('team', 'Team', (r) => data.teams.find((t) => t.id === r.team)?.name, 180)
     add('status', 'Availability', (r) => <Status value={currentStatus(data, r.id, now, settings)} />)
     add('contact', 'Contact', (r) => r.contact, 220)
-    add('active', 'Account', (r) => (r.active ? r.role : 'Inactive'))
+    add('active', 'Account', (r) => (r.archived ? 'Deleted user' : r.active ? r.role : 'Inactive'))
   }
   if (kind === 'teams') {
     const members = (r: Row) => data.users.filter((u) => u.team === r.id).length
@@ -784,7 +886,7 @@ export function GridTable({
     add('location', 'Location / area', (r) => r.location || r.area)
     if (kind === 'availability') add('client', 'Client', (r) => r.client)
   }
-  if (!short)
+  if (!short && rows.some((row) => can(kind, row)))
     cols.push({
       key: 'edit',
       fixed: 'end',
@@ -825,7 +927,7 @@ const columnLabels: Record<string, string> = {
 }
 const views: Partial<Record<Kind, string[]>> = {
   tasks: ['Table', 'Board', 'Calendar'],
-  projects: ['Table', 'Grid'],
+  projects: ['Grid', 'Table'],
   schedules: ['Calendar', 'Table'],
 }
 const byName = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true })
@@ -929,7 +1031,7 @@ export function Collection({ kind, projectId }: { kind: Kind; projectId?: string
     users: 'Directory',
     clients: 'Directory',
     upstreams: 'Directory',
-    projects: 'Projects',
+    projects: 'Projects & services',
     teams: 'Directory',
     tasks: 'Tasks',
     milestones: 'Milestones',
@@ -1018,8 +1120,125 @@ export function Collection({ kind, projectId }: { kind: Kind; projectId?: string
       )}
     </>
   )
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const panel = kind === 'projects' && !mobile
+  const clearFilters = (
+    <Button
+      onClick={() => {
+        url.update({
+          status: '',
+          priority: '',
+          project: '',
+          channel: '',
+          clientId: '',
+          upstreamId: '',
+          type: '',
+          contract: '',
+          person: '',
+          q: '',
+          archived: '',
+          page: '',
+        })
+      }}
+    >
+      Clear filters
+    </Button>
+  )
+  const filterButton = (
+    <Button
+      icon={<Funnel />}
+      onClick={panel ? () => setFiltersOpen(true) : undefined}
+      type={
+        (kind === 'projects' && filterCount) ||
+        priority ||
+        project ||
+        archive ||
+        channel ||
+        clientId ||
+        upstreamId ||
+        type ||
+        contract
+          ? 'primary'
+          : 'default'
+      }
+    >
+      Filters{(mobile || kind === 'projects') && filterCount > 0 ? ` (${filterCount})` : ''}
+    </Button>
+  )
+  const filterFields = (
+    <div className={panel ? 'projectFilters' : 'stack recordFilters'}>
+      {panel && <h3>Work</h3>}
+      {(mobile || kind === 'projects') && primaryFilters}
+      {['projects', 'tasks'].includes(kind) && (
+        <Select
+          allowClear
+          placeholder="Priority"
+          options={options(priorities)}
+          value={priority || undefined}
+          onChange={(v) => level(v ?? '')}
+        />
+      )}
+      {kind === 'projects' && (
+        <>
+          <Select
+            allowClear
+            placeholder={services ? 'Service type' : 'Project type'}
+            value={type || undefined}
+            options={options([
+              ...new Set([...settings.projectTypes, ...data.projects.map((r) => r.projectType)]),
+            ])}
+            onChange={(v) => setType(v ?? '')}
+          />
+          {panel && <h3>Client & sales</h3>}
+          <Select
+            allowClear
+            placeholder="Sales channel"
+            value={channel || undefined}
+            options={options(salesChannels)}
+            onChange={setChannel}
+          />
+          <Select
+            allowClear
+            showSearch={{ optionFilterProp: 'label' }}
+            placeholder="End client"
+            value={clientId || undefined}
+            options={data.clients.map((c) => ({ value: c.id, label: c.name }))}
+            onChange={setClient}
+          />
+          <Select
+            allowClear
+            showSearch={{ optionFilterProp: 'label' }}
+            placeholder="Upstream company"
+            value={upstreamId || undefined}
+            options={data.upstreams.map((c) => ({ value: c.id, label: c.name }))}
+            onChange={setUpstream}
+          />
+        </>
+      )}
+      {!projectId && !directory && kind !== 'projects' && (
+        <Select
+          allowClear
+          placeholder="Project"
+          options={projectGroups(data.projects, undefined, true)}
+          value={project || undefined}
+          onChange={(v) => relate(v ?? '')}
+        />
+      )}
+      {(kind !== 'users' || admin) && (
+        <Checkbox
+          checked={archive}
+          onChange={(e) => url.update({ archived: e.target.checked ? 1 : undefined, page: undefined })}
+        >
+          {kind === 'users' ? 'Deleted users only' : 'Archived only'}
+        </Checkbox>
+      )}
+      {!panel && clearFilters}
+    </div>
+  )
   return (
-    <div className={`page${mobile ? ' phoneCollection' : ''}${directory ? ' directoryPage' : ''}`}>
+    <div
+      className={`page${mobile ? ' phoneCollection' : ''}${directory ? ' directoryPage' : ''}${kind === 'projects' ? ' portfolio' : ''}`}
+    >
       {mobile && projectId ? (
         allowed &&
         !data.projects.find((p) => p.id === projectId)?.archived && (
@@ -1072,156 +1291,68 @@ export function Collection({ kind, projectId }: { kind: Kind; projectId?: string
             <Button
               type="primary"
               icon={<Plus />}
-              onClick={() => edit(kind, undefined, newProjectId ? { project: newProjectId } : undefined)}
+              onClick={() =>
+                edit(
+                  kind,
+                  undefined,
+                  kind === 'projects'
+                    ? { deliveryModel: deliveryModels[services ? 1 : 0] }
+                    : newProjectId
+                      ? { project: newProjectId }
+                      : undefined,
+                )
+              }
             >
-              {kind === 'projects' ? 'New' : `New ${labels[kind].toLowerCase()}`}
+              {kind === 'projects'
+                ? services
+                  ? 'New service'
+                  : 'New project'
+                : `New ${labels[kind].toLowerCase()}`}
             </Button>
           )}
         </div>
       )}
-      {kind === 'projects' &&
-        (mobile ? (
-          <Segmented
-            block
-            aria-label="Delivery model"
-            options={['Projects', 'Recurring services']}
-            value={services ? 'Recurring services' : 'Projects'}
-            onChange={(model) =>
-              pageURL.update({ model: model === 'Projects' ? '' : deliveryModels[1] })
-            }
-          />
-        ) : (
-          <Tabs
-            className="deliveryTabs"
-            size="small"
-            activeKey={services ? deliveryModels[1] : deliveryModels[0]}
-            onChange={(model) => pageURL.update({ model: model === deliveryModels[1] ? model : '' })}
-            items={deliveryModels.map((key, i) => ({
-              key,
-              label: i ? 'Recurring Services' : 'Projects',
-              icon: i ? <Repeat2 /> : <FolderKanban />,
-            }))}
-          />
-        ))}
+      {kind === 'projects' && (
+        <PortfolioSwitch services={services} select={(model) => pageURL.update({ model })} />
+      )}
       <div className={tableView ? 'surface flush recordTable' : 'collectionViews'}>
         <ConfigProvider componentSize={tableView && !mobile ? 'small' : 'middle'}>
           <div className="toolbar filters">
             <Input
               allowClear
-              placeholder="Search"
+              placeholder={kind === 'projects' ? 'Search name, code or client' : 'Search'}
               prefix={<Search />}
               aria-label={`Search ${services ? 'recurring services' : labels[kind].toLowerCase()}`}
               value={q}
               onChange={(e) => search(e.target.value)}
             />
-            {!mobile && primaryFilters}
-            <Popover
-              trigger="click"
-              title="Filters & display"
-              content={
-                <div className="stack recordFilters">
-                  {mobile && primaryFilters}
-                  {kind === 'projects' && (
-                    <>
-                      <Select
-                        allowClear
-                        placeholder={services ? 'Service type' : 'Project type'}
-                        value={type || undefined}
-                        options={options([
-                          ...new Set([
-                            ...settings.projectTypes,
-                            ...data.projects.map((r) => r.projectType),
-                          ]),
-                        ])}
-                        onChange={(v) => setType(v ?? '')}
-                      />
-                      <Select
-                        allowClear
-                        placeholder="Sales channel"
-                        value={channel || undefined}
-                        options={options(salesChannels)}
-                        onChange={setChannel}
-                      />
-                      <Select
-                        allowClear
-                        showSearch={{ optionFilterProp: 'label' }}
-                        placeholder="End client"
-                        value={clientId || undefined}
-                        options={data.clients.map((c) => ({ value: c.id, label: c.name }))}
-                        onChange={setClient}
-                      />
-                      <Select
-                        allowClear
-                        showSearch={{ optionFilterProp: 'label' }}
-                        placeholder="Upstream company"
-                        value={upstreamId || undefined}
-                        options={data.upstreams.map((c) => ({ value: c.id, label: c.name }))}
-                        onChange={setUpstream}
-                      />
-                    </>
-                  )}
-                  {['projects', 'tasks'].includes(kind) && (
-                    <Select
-                      allowClear
-                      placeholder="Priority"
-                      options={options(priorities)}
-                      value={priority || undefined}
-                      onChange={(v) => level(v ?? '')}
-                    />
-                  )}
-                  {!projectId && !directory && kind !== 'projects' && (
-                    <Select
-                      allowClear
-                      placeholder="Project"
-                      options={projectGroups(data.projects, undefined, true)}
-                      value={project || undefined}
-                      onChange={(v) => relate(v ?? '')}
-                    />
-                  )}
-                  {kind !== 'users' && (
-                    <Checkbox
-                      checked={archive}
-                      onChange={(e) =>
-                        url.update({ archived: e.target.checked ? 1 : undefined, page: undefined })
-                      }
-                    >
-                      Archived only
-                    </Checkbox>
-                  )}
-                  <Button
-                    onClick={() => {
-                      url.update({
-                        status: '',
-                        priority: '',
-                        project: '',
-                        channel: '',
-                        clientId: '',
-                        upstreamId: '',
-                        type: '',
-                        contract: '',
-                        person: '',
-                        q: '',
-                        archived: '',
-                        page: '',
-                      })
-                    }}
-                  >
-                    Clear filters
-                  </Button>
-                </div>
-              }
-            >
-              <Button
-                icon={<Funnel />}
-                type={
-                  priority || project || archive || channel || clientId || upstreamId || type || contract
-                    ? 'primary'
-                    : 'default'
-                }
-              >
-                Filters{mobile && filterCount > 0 ? ` (${filterCount})` : ''}
-              </Button>
-            </Popover>
+            {!mobile && kind !== 'projects' && primaryFilters}
+            {panel ? (
+              <>
+                {filterButton}
+                <Drawer
+                  title={services ? 'Service filters' : 'Project filters'}
+                  open={filtersOpen}
+                  onClose={() => setFiltersOpen(false)}
+                  size={420}
+                  footer={
+                    <div className="row">
+                      {clearFilters}
+                      <div className="spacer" />
+                      <Button type="primary" onClick={() => setFiltersOpen(false)}>
+                        Done
+                      </Button>
+                    </div>
+                  }
+                >
+                  <ConfigProvider componentSize="middle">{filterFields}</ConfigProvider>
+                </Drawer>
+              </>
+            ) : (
+              <Popover trigger="click" title="Filters & display" content={filterFields}>
+                {filterButton}
+              </Popover>
+            )}
             <div className="spacer" />
             <span className="muted">
               {countText(rows.length)} {rows.length === 1 ? 'record' : 'records'}
@@ -1303,7 +1434,12 @@ export function Collection({ kind, projectId }: { kind: Kind; projectId?: string
                   <ProjectCard key={r.id} row={r} />
                 ))}
               </div>
-              {!rows.length && <Empty />}
+              {!rows.length && (
+                <Empty
+                  image="/quiet-orbit.svg"
+                  description={`No matching ${services ? 'services' : 'projects'}`}
+                />
+              )}
             </div>
           ) : (
             <GridTable

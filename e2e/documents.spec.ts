@@ -16,6 +16,7 @@ function office(main: string, type: string, files: Record<string, string>) {
   )
 }
 test('open linked maintenance form, upload private documents, preview and replace', async ({ page }) => {
+  page.setDefaultTimeout(12000)
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
   const headers = { 'X-Ops': '1' }
@@ -162,7 +163,8 @@ test('open linked maintenance form, upload private documents, preview and replac
     expect(transfers).toEqual(Array(4).fill('application/vnd.ops.transfer'))
     expect(page.context().pages()).toHaveLength(1)
     await page.getByPlaceholder('Search documents').fill('sample.txt')
-    await page.getByRole('button', { name: 'sample.txt', exact: true }).click({ button: 'right' })
+    await expect(page.locator('.documentTile')).toHaveCount(1)
+    await page.getByRole('button', { name: 'Actions for sample.txt', exact: true }).click()
     await page.getByRole('menuitem', { name: 'Edit metadata' }).click()
     await page.getByLabel('Document title').fill('Release notes')
     await page.getByRole('button', { name: 'Save', exact: true }).click()

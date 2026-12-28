@@ -1,0 +1,294 @@
+.projectFilters,
+.projectBrief {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.projectFilters h3,
+.projectBrief h3 {
+  margin: 0;
+  font:
+    700 17px Bricolage,
+    sans-serif;
+}
+.projectFilters h3:not(:first-child),
+.projectFilters .ant-checkbox-wrapper {
+  border-top: 1px solid var(--line);
+  margin-top: 6px;
+  padding-top: 18px;
+}
+.projectFilters .ant-select {
+  width: 100%;
+  min-height: 40px;
+}
+.projectBrief {
+  --accent: var(--blue);
+  gap: 20px;
+}
+.projectBrief[data-service='true'] {
+  --accent: light-dark(#106f64, #80ead7);
+}
+.projectBrief > header {
+  padding: 20px;
+  border-radius: 20px;
+  background: linear-gradient(125deg, color-mix(in srgb, var(--accent) 14%, var(--paper)), var(--paper));
+}
+.projectBrief header img {
+  float: right;
+  width: 29%;
+  margin: 0 -5px 6px 8px;
+}
+.projectBrief header strong,
+.projectBrief summary,
+.projectBrief .briefTask svg {
+  color: var(--accent);
+}
+.projectBrief h2 {
+  font:
+    730 clamp(23px, 3vw, 29px)/1.1 Bricolage,
+    sans-serif;
+  margin: 12px 0 8px;
+}
+.projectBrief > section {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+  padding-inline: 4px;
+}
+.projectBrief > section + section {
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+.projectBrief .line {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.briefDates {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding: 14px;
+  background: var(--bg);
+  border-radius: 14px;
+  font-weight: 550;
+}
+.briefDates small {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--muted);
+}
+.briefTask {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  gap: 10px;
+  align-items: center;
+  color: var(--ink);
+  padding: 8px 0;
+}
+.projectBrief summary {
+  cursor: pointer;
+  padding-block: 8px;
+  font-weight: 600;
+}
+.portfolioSwitch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.portfolioSwitch button {
+  --accent: light-dark(#513897, #c7b9ff);
+  --sky: linear-gradient(115deg, #2f205b, #714ab9);
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 21px;
+  padding: 16px clamp(14px, 2vw, 30px);
+  background: color-mix(in srgb, var(--accent) 6%, var(--paper));
+  color: var(--accent);
+}
+.portfolioSwitch button:last-child {
+  --accent: light-dark(#13665d, #8fe6d8);
+  --sky: linear-gradient(115deg, #102e46, #167b71);
+}
+.portfolioSwitch button::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0.4;
+  background: repeating-radial-gradient(
+    ellipse 46% 145% at 84% 120%,
+    transparent 0 22px,
+    currentColor 23px,
+    transparent 24px 44px
+  );
+  mask-image: linear-gradient(90deg, transparent 29%, #0007);
+}
+.portfolioSwitch button[aria-pressed='true'] {
+  background: var(--sky);
+  color: white;
+  border-color: transparent;
+}
+.portfolioSwitch button img {
+  width: 43%;
+  max-height: 136px;
+  margin: -12px 0;
+}
+.portfolioSwitch button span {
+  font:
+    650 clamp(16px, 1.55vw, 22px) Bricolage,
+    sans-serif;
+}
+.portfolioSwitch button strong {
+  display: block;
+  font:
+    750 38px/1.15 Bricolage,
+    sans-serif;
+  margin: 2px 0;
+}
+.portfolioSwitch button small {
+  color: inherit;
+  font:
+    500 12px 'Inter Variable',
+    sans-serif;
+}
+.portfolioSwitch button:hover {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .portfolioSwitch img {
+    transition: transform 0.28s;
+  }
+  .portfolioSwitch button:hover img {
+    transform: translateY(-3px) rotate(4deg);
+  }
+}
+.portfolio .collectionViews > .filters {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.portfolio .filters .ant-input-affix-wrapper {
+  width: clamp(220px, 30vw, 420px);
+}
+.portfolio .projectCard {
+  --tint: var(--blue);
+  gap: 6px;
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--tint) 8%, var(--paper)),
+    var(--paper) 50%
+  );
+  border-radius: 20px;
+}
+.portfolio .workCard[data-model='service'] {
+  --tint: light-dark(#087567, #72e1c9);
+}
+.portfolio .workCard header > span:first-child {
+  color: var(--tint, var(--blue));
+}
+.portfolio .workCard header > span > .lucide {
+  width: 30px;
+  height: 30px;
+  padding: 6px;
+  border-radius: 10px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.projectName .record {
+  flex: 1;
+  min-width: 0;
+}
+.projectName .ant-btn {
+  flex: none;
+  color: var(--muted);
+}
+.workCard .projectQuickActions {
+  position: relative;
+  margin-left: auto;
+  gap: 4px;
+}
+.projectQuickActions > .ant-btn:first-child {
+  color: var(--tint, var(--blue));
+  padding-inline: 9px;
+  border-radius: 10px;
+}
+.portfolio .projectCard > .record {
+  margin: 8px 0 2px;
+  white-space: normal;
+}
+.portfolio .workCard > a strong {
+  font:
+    700 20px/1.15 Bricolage,
+    sans-serif;
+}
+.portfolio .cardFact {
+  font-size: 12px;
+}
+.portfolioGauge {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  background: color-mix(in srgb, var(--tint) 6%, var(--paper));
+  border-radius: 14px;
+}
+.portfolioGauge .ant-progress {
+  min-width: 0;
+  flex: none;
+}
+.portfolioGauge small {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 5px;
+  color: var(--muted);
+}
+.portfolio .cardWork .line {
+  min-height: 26px;
+}
+.portfolio .projectCard footer {
+  border-top-style: dashed;
+}
+@media (max-width: 699px) {
+  .portfolioSwitch {
+    gap: 8px;
+  }
+  .portfolioSwitch button {
+    padding: 12px;
+    border-radius: 15px;
+  }
+  .portfolioSwitch button strong {
+    font-size: 28px;
+    margin-block: 7px;
+  }
+  .portfolioSwitch button img {
+    position: absolute;
+    right: 0;
+    width: 39%;
+    max-height: 50px;
+    top: 36%;
+    margin: 0;
+    z-index: -1;
+  }
+  .portfolioSwitch button span {
+    font-size: 14px;
+  }
+  .portfolioSwitch button small {
+    font-size: 10px;
+  }
+  .portfolio .toolbar h1 {
+    font-size: 19px;
+  }
+  .portfolio .toolbar:first-child {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+}

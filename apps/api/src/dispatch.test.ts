@@ -77,7 +77,11 @@ it('allows schedule overlaps and warns on shared coverage, including different m
     request('schedules/' + r.id, { ...r, version, archived: true, title: 'Changed' }, 'PUT', auth)
   expect((await remove(event)).status).toBe(403)
   expect((await remove(otherEvent, 99)).status).toBe(409)
-  expect(await (await remove(otherEvent)).json()).toMatchObject({ archived: true, title: 'Visit' })
+  expect((await remove(otherEvent)).status).toBe(403)
+  const ownVisit = await (
+    await request('schedules', { ...otherEvent, title: 'My visit' }, 'POST', auth)
+  ).json<Row>()
+  expect(await (await remove(ownVisit)).json()).toMatchObject({ archived: true, title: 'My visit' })
   const duty = await create('standby', { ...span, category: 'Support', member })
   const second = await create('standby', { ...span, category: 'Support', member: other })
   expect(conflicts(duty, second)).toBe(true)

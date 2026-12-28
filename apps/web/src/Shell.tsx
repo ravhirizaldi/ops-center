@@ -37,7 +37,7 @@ import {
   UserRound,
   ArrowLeft,
 } from 'lucide-react'
-import { Loading, PageLoader, Retry, useFeedback } from './Feedback'
+import { discardChanges, Loading, PageLoader, Retry, useFeedback } from './Feedback'
 import { useQuery } from '@tanstack/react-query'
 import {
   allowed,
@@ -60,7 +60,6 @@ import {
   refresh,
   titleOf,
   useDelay,
-  useInbox,
   useLive,
   useUI,
   workspaceQuery,
@@ -79,6 +78,7 @@ const Dashboard = lazy(() => import('./Dashboard').then((m) => ({ default: m.Das
 const Feed = lazy(() => import('./Feed').then((m) => ({ default: m.Feed })))
 const Notifications = lazy(() => import('./Feed').then((m) => ({ default: m.Notifications })))
 const Details = lazy(() => import('./Details'))
+const RecordPreview = lazy(() => import('./Details').then((m) => ({ default: m.RecordPreview })))
 const Timeline = lazy(() => import('./Gantt'))
 const PhoneTimeline = lazy(() => import('./PhoneTimeline'))
 const Admin = lazy(() => import('./Admin'))
@@ -162,7 +162,10 @@ export default function Shell({ me, settings, width }: { me: User; settings: Set
   const { modal } = App.useApp()
   const message = useFeedback()
   const { data, error, refetch } = useQuery(workspaceQuery(me.id))
-  const notices = useInbox()
+  const notices = useQuery<{ unread: number }>({
+    queryKey: ['notices', 'count', me.id],
+    queryFn: () => api('notifications?view=count'),
+  })
   const { data: alertTotal } = useQuery<{ count: number }>({
     queryKey: ['alerts?view=count', me.id],
     queryFn: () => api('alerts?view=count'),
@@ -180,17 +183,20 @@ export default function Shell({ me, settings, width }: { me: User; settings: Set
     [searchOpen, show] = useState(false),
     [query, search] = useState('')
   const blocker = useBlocker(() => drafts.size > 0)
-  const section = phoneSection(location.pathname, location.search)
+  const [previews, setPreviews] = useState<{ kind: Kind; id: string }[]>([])
+  const preview = previews.at(-1)
+  useEffect(() => setPreviews([]), [location.pathname])
+  function previewRecord(kind: Kind, id: string) {
+    setPreviews((stack) => (stack.at(-1)?.id === id ? stack : [...stack, { kind, id }]))
+  }
+  const section = phoneSection(location.pathname)
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [location.pathname, section])
   useEffect(() => {
     if (blocker.state !== 'blocked') return
     const dialog = modal.confirm({
-      title: 'Discard unsaved changes?',
-      okText: 'Discard',
-      cancelText: 'Keep editing',
-      okButtonProps: { danger: true },
+      ...discardChanges,
       onOk: () => {
         daily(undefined)
         edit(undefined)
@@ -214,9 +220,8 @@ export default function Shell({ me, settings, width }: { me: User; settings: Set
   const text = query.trim().toLowerCase()
   const delayed = useDelay(text)
   const records = useMemo(
-    () =>
-      palette && text && data ? searchRecords(data, text, (kind, id) => navigate(`/${kind}/${id}`)) : [],
-    [palette, text, data, navigate],
+    () => (palette && text && data ? searchRecords(data, text, previewRecord) : []),
+    [palette, text, data],
   )
   const more = useQuery({
     queryKey: ['workspace-search', me.id, me.team, delayed],
@@ -278,9 +283,7 @@ export default function Shell({ me, settings, width }: { me: User; settings: Set
     .map(([label, links]) => ({
       label,
       links: links.filter(([key]) =>
-        phone
-          ? key === 'alerts' || (key !== 'home' && phoneSection('/' + key, ''))
-          : admin || key !== 'administration',
+        phone ? key !== 'home' && phoneSection('/' + key) : admin || key !== 'administration',
       ),
     }))
     .filter((group) => group.links.length)
@@ -329,7 +332,7 @@ export default function Shell({ me, settings, width }: { me: User; settings: Set
     run,
     today: dayjs(now).tz(settings.timezone).format('YYYY-MM-DD'),
     edit: (kind, row, initial, followUpOf) => edit({ kind, row, initial, followUpOf }),
-    open: (kind, id) => navigate(`/${kind}/${id}`),
+    open: previewRecord,
     can: (k, r) =>
       allowed(
         me,
@@ -337,7 +340,10 @@ export default function Shell({ me, settings, width }: { me: User; settings: Set
         r,
         data.projects.find((p) => p.id === r?.project),
       ),
-    name: (id) => data.users.find((u) => u.id === id)?.name ?? '—',
+    name: (id) => {
+      const user = data.users.find((u) => u.id === id)
+      return user?.archived ? `${user.name} (Deleted user)` : (user?.name ?? '—')
+    },
     project: (id) => data.projects.find((u) => u.id === id)?.name ?? 'Independent',
     save: async (k, row, followUpOf, logo) => {
       const parsed = parseRecord(k, row)
@@ -452,7 +458,14 @@ export default function Shell({ me, settings, width }: { me: User; settings: Set
   const profile = data.users.find((u) => u.id === me.id) ?? me
   const detail = !!location.pathname.split('/')[2]
   const ProjectChoice = mobile ? Drawer : Modal
-  const home = phone ? <Activities view="daily" /> : <Dashboard />
+  const params = new URLSearchParams(location.search)
+  const dailyView =
+    phone && params.get('home') === 'events' ? (
+      <PhoneWork view="events" home />
+    ) : (
+      <Activities view="daily" />
+    )
+  const home = phone ? dailyView : <Dashboard />
   const brand = (
     <Link
       to={phone ? '/daily' : '/'}
@@ -566,7 +579,9 @@ export default function Shell({ me, settings, width }: { me: User; settings: Set
                 <Dropdown
                   menu={{
                     items: [
-                      ...(contextual ? [] : [{ key: 'daily', label: 'Add activity' }]),
+                      ...(contextual
+                        ? []
+                        : [{ key: 'daily', label: 'Add activity', icon: <NotebookPen /> }]),
                       ...actions
                         .filter(
                           (k) =>
@@ -575,6 +590,14 @@ export default function Shell({ me, settings, width }: { me: User; settings: Set
                         )
                         .map((k) => ({
                           key: k,
+                          icon:
+                            k === 'projects' ? (
+                              <FolderKanban />
+                            ) : k === 'tasks' ? (
+                              <ListChecks />
+                            ) : (
+                              <CalendarDays />
+                            ),
                           label: k === 'projects' ? 'Project or recurring service' : labels[k],
                         })),
                     ],
@@ -656,7 +679,7 @@ export default function Shell({ me, settings, width }: { me: User; settings: Set
                   { key: 'out', label: 'Sign out', danger: true, icon: <LogOut /> },
                 ],
                 onClick: async ({ key }) => {
-                  if (key === 'profile') ops.open('users', me.id)
+                  if (key === 'profile') navigate('/users/' + me.id)
                   else if (key === 'alerts') navigate('/alerts')
                   else if (key === 'settings') navigate('/settings')
                   else if (key === 'password') change(true)
@@ -686,7 +709,8 @@ export default function Shell({ me, settings, width }: { me: User; settings: Set
                 <Route path="/" element={home} />
                 <Route path="/home" element={home} />
                 <Route path="/overview" element={<Dashboard team />} />
-                {(['daily', 'team-activities', 'weekly', 'monthly'] as const).map((view) => (
+                <Route path="/daily" element={dailyView} />
+                {(['team-activities', 'weekly', 'monthly'] as const).map((view) => (
                   <Route key={view} path={'/' + view} element={<Activities key={view} view={view} />} />
                 ))}
                 <Route path="/directory" element={<Collection kind={directoryTab ?? 'users'} />} />
@@ -703,7 +727,7 @@ export default function Shell({ me, settings, width }: { me: User; settings: Set
                         mobile && k === 'tasks' ? (
                           <PhoneWork view="tasks" />
                         ) : mobile && k === 'schedules' ? (
-                          <PhoneWork view={section?.key === 'events' ? 'events' : 'schedule'} />
+                          <PhoneWork view={params.get('view') === 'Table' ? 'events' : 'schedule'} />
                         ) : (
                           <Collection key={k} kind={k} />
                         )
@@ -732,8 +756,18 @@ export default function Shell({ me, settings, width }: { me: User; settings: Set
               </Routes>
             </Suspense>
           </main>
-          {mobile && <PhoneNav active={section} />}
+          {mobile && <PhoneNav active={section} count={count} />}
         </Layout>
+        {preview && (
+          <Suspense fallback={<Loading />}>
+            <RecordPreview
+              key={preview.id}
+              {...preview}
+              close={() => setPreviews((s) => s.slice(0, -1))}
+              dismiss={() => setPreviews([])}
+            />
+          </Suspense>
+        )}
         {draft && <DailyEditor draft={draft} close={() => daily(undefined)} />}
         <Suspense
           fallback={

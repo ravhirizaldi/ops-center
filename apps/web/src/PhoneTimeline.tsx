@@ -1,7 +1,7 @@
 import { countText } from './Count'
 import { Empty } from 'antd'
 import { CalendarDays, ChevronRight, Flag, FolderKanban, ListChecks } from 'lucide-react'
-import { Link } from 'react-router'
+import { PreviewLink as Link } from './PreviewLink'
 import { deliveryModels, labels } from '@ops/shared'
 import { Status } from './Collection'
 import { Select } from './Pickers'

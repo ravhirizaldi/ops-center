@@ -1,8 +1,9 @@
+import { renderAlertEmail } from '@ops/shared/alert-email'
 import { createExecutionContext, SELF } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'
 import { it, expect, vi } from 'vitest'
 import { WorkerMailer } from 'worker-mailer'
-import type { MonitoringAlert } from '@ops/shared'
+import { alertEmailDefaults, type MonitoringAlert } from '@ops/shared'
 import { admin, member, cookie, login, request, create, plan } from './testWorkspace'
 import worker from './index'
 import { uuid } from './core'
@@ -23,7 +24,10 @@ async function monitoring() {
   })
   const path = `projects/${project.id}/alerts`
   const source = async (provider: string) =>
-    (await request(path + '/sources', { name: 'Monitoring', provider })).json<{ token: string }>()
+    (await request(path + '/sources', { name: 'Monitoring', provider })).json<{
+      token: string
+      id: string
+    }>()
   const hook = (token: string, status = 'down', prtg = false) => {
     const data = { sensorId: '42', status, severity: 'P1', title: 'Router offline' }
     return SELF.fetch('https://ops.test/api/hooks/' + (prtg ? 'prtg' : 'json'), {
@@ -197,6 +201,55 @@ it('isolates monitoring sources, preserves the clock, claims once and distinguis
   )
   await hook(token)
   expect((await list())[0].id).not.toBe(first.id)
+})
+it('formats event names as data, not markup, in email', () => {
+  const mail = renderAlertEmail(alertEmailDefaults, {
+    event: '<img src=x> **test**',
+    id: '12345678',
+    severity: 'P1',
+    route: 'L1',
+    deadline: 'today',
+    link: 'https://example.org/alerts/12345678',
+  })
+  expect(mail.html).toContain('<strong>&lt;img src=x&gt; **test**</strong>')
+  expect(mail.html).toContain('Incident #12345678')
+  expect(mail.text).not.toContain('!md')
+})
+it('keeps collecting muted events while another integration pages normally', async () => {
+  const { path, source, hook, list, project } = await monitoring()
+  const count = async () =>
+    (await (await request('alerts?view=count', undefined, 'GET')).json<{ count: number }>()).count
+  const projectCount = async () =>
+    (await (await request(`projects/${project.id}/counts`, undefined, 'GET')).json<{ Alerts: number }>())
+      .Alerts
+  const before = await count()
+  const staging = await source('JSON'),
+    live = await source('JSON')
+  const mute = (minutes: number, version: number) =>
+    request(`${path}/sources/${staging.id}`, { action: 'mute', minutes, version }, 'PUT')
+  expect((await mute(60, 1)).status).toBe(200)
+  await hook(staging.token)
+  await hook(staging.token)
+  await hook(live.token)
+  const rows = await list()
+  expect(rows.find((a) => a.integration === staging.id)).toMatchObject({ stage: 0, occurrences: 2 })
+  expect(rows.find((a) => a.integration === live.id)?.stage).toBeGreaterThan(0)
+  expect(await count()).toBe(before + 1)
+  expect(await projectCount()).toBe(1)
+  const overview = await (
+    await request(`alerts?view=overview&project=${project.id}`)
+  ).json<{ open: unknown[]; hours: { opened: number }[] }>()
+  expect(overview.open).toMatchObject([{ severity: 'P1', waiting: 1, muted: 1, owned: 0 }])
+  expect(overview.hours).toHaveLength(24)
+  expect(overview.hours.reduce((n, h) => n + h.opened, 0)).toBe(2)
+  expect(await list('ack=muted')).toMatchObject([{ integration: staging.id }])
+  expect(await list('ack=pending')).toMatchObject([{ integration: live.id }])
+  expect((await mute(0, 1)).status).toBe(409)
+  expect((await mute(0, 2)).status).toBe(200)
+  expect(await count()).toBe(before + 2)
+  expect(await projectCount()).toBe(2)
+  await alertTick(env, Date.now() + 1000)
+  expect((await list()).find((a) => a.integration === staging.id)?.stage).toBeGreaterThan(0)
 })
 it('rechecks muted problems, escalates once and stops paging after recovery', async () => {
   const { source, hook, list, path } = await monitoring()
@@ -389,6 +442,7 @@ it('renders the project template for night standby and retries the same email ov
       from: 'ops@example.org',
       to: ['admin@example.org'],
       subject: `[P1] L1 #${a.id.slice(0, 8)}`,
+      html: expect.stringContaining(`/alerts/${a.id}`),
       text: `Claim by ${a.deadline.slice(0, 16).replace('T', ' ')} UTC\n\nhttps://office.codifiedtech.id/alerts/${a.id}`,
     })
     expect((await request(path, { ...policy, version: 1, emailSubject: 'Updated' }, 'PUT')).status).toBe(

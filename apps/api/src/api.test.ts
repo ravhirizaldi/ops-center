@@ -87,6 +87,23 @@ it('serves only current workspace branding to signed-out devices', async () => {
   expect(icon.status).toBe(302)
   expect(icon.headers.get('Location')).toContain('/icon-512.png')
 })
+it('limits profile changes and other-device revocation to the signed-in member', async () => {
+  const own = await login('member'),
+    second = await login('member')
+  const profile = { name: 'Member', contact: 'Ext 41', version: 1 }
+  expect((await request('me', { ...profile, role: 'Administrator' }, 'PUT', own)).status).toBe(400)
+  expect((await request('me', profile, 'PUT', own)).status).toBe(200)
+  expect((await request('me', profile, 'PUT', own)).status).toBe(409)
+  const rows = await (await request('me/devices', undefined, 'GET', own)).json<unknown[]>()
+  expect(rows.length).toBeGreaterThanOrEqual(2)
+  expect(rows).toEqual(
+    rows.map((_, i) => ({ current: i ? 0 : 1, android: 0, expires: expect.any(Number) })),
+  )
+  expect((await request('me/devices', undefined, 'DELETE', own)).status).toBe(200)
+  expect((await request('me', undefined, 'GET', second)).status).toBe(401)
+  expect((await request('me', undefined, 'GET', own)).status).toBe(200)
+  expect((await request('me')).status).toBe(200)
+})
 it('rejects invalid credentials, CSRF, bad inputs and revoked sessions', async () => {
   expect((await request('login', { username: 'admin', password: 'wrong' })).status).toBe(401)
   expect(
@@ -1138,6 +1155,30 @@ it('protects project documents and atomically replaces content behind stable lin
   expect((await request(path + '/versions/1')).status).toBe(404)
   expect((await request(path)).status).toBe(404)
 })
+it('deletes only a creator-managed account, revokes sessions and retains project membership', async () => {
+  const username = 'removed' + uuid().slice(0, 8)
+  const account = await create('users', { username, name: 'Former engineer', password, role: 'Member' })
+  const session = await login(username)
+  const project = await create('projects', {
+    ...plan,
+    code: 'REM' + uuid().slice(0, 8),
+    name: 'Support',
+    status: 'Active',
+    owner: admin,
+    members: [account.id],
+    clientId: (await create('clients', { name: username })).id,
+  })
+  const url = `users/${account.id}`
+  const remove = { ...account, archived: true, active: true, name: 'Wrong name' }
+  expect((await request(url, remove, 'PUT', session)).status).toBe(403)
+  const deleted = await (await request(url, remove, 'PUT')).json<Row>()
+  expect(deleted).toMatchObject({ name: 'Former engineer', active: false, archived: true })
+  expect((await request('me', undefined, 'GET', session)).status).toBe(401)
+  expect((await request(url, remove, 'PUT')).status).toBe(409)
+  expect(await (await request('projects/' + project.id)).json()).toMatchObject({ members: [account.id] })
+  const restored = await request(url, { ...deleted, archived: false, active: true }, 'PUT')
+  expect(await restored.json()).toMatchObject({ active: false, archived: false })
+})
 it('creates, updates, archives and restores projects; rolls back stale writes and cycles', async () => {
   let p = await create('projects', {
     ...plan,
@@ -1229,8 +1270,12 @@ it('notifies mentioned members once, including nonparticipants, without tagging 
   ).toBe(201)
   await request(`tasks/${task.id}/comments`, { text: 'test@other.example' })
   for (const user of ['member', 'other']) {
-    const result = await request('notifications?filter=Mentions', undefined, 'GET', await login(user))
-    const { items } = await result.json<{ items: { entity: string }[] }>()
+    const session = await login(user)
+    const result = await request('notifications?filter=Mentions', undefined, 'GET', session)
+    const { items, unread } = await result.json<{ items: { entity: string }[]; unread: number }>()
+    expect(await (await request('notifications?view=count', undefined, 'GET', session)).json()).toEqual({
+      unread,
+    })
     expect(items.filter((n) => n.entity === task.id)).toEqual([
       expect.objectContaining({ comment: true, category: 'mention', actor: admin }),
     ])

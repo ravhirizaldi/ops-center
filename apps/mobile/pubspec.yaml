@@ -1,0 +1,31 @@
+name: opscenter
+description: OPS CENTER Android field workspace
+publish_to: none
+version: 1.0.0+1
+environment:
+  sdk: ^3.13.0
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_secure_storage: ^10.0.0
+  url_launcher: ^6.3.2
+  image_picker: ^1.2.0
+  timezone: ^0.11.0
+  intl: ^0.20.2
+  flutter_svg: ^2.2.0
+  phosphoricons_flutter: ^1.1.1
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+flutter:
+  uses-material-design: true
+  fonts:
+    - family: Bricolage
+      fonts:
+        - asset: assets/Bricolage.ttf
+    - family: Inter
+      fonts:
+        - asset: assets/Inter.ttf
+  assets:
+    - assets/

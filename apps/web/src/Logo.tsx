@@ -114,7 +114,7 @@ export default function Logo({
           alt={company ? 'Company logo preview' : 'Workspace logo preview'}
           width={72}
           height={72}
-          style={{ objectFit: 'contain', background: '#35152d', padding: 6, borderRadius: 6 }}
+          style={{ objectFit: 'contain', background: '#241c43', padding: 6, borderRadius: 6 }}
           src={preview || undefined}
         />
       )}
@@ -148,7 +148,7 @@ export default function Logo({
           onOk={apply}
           onCancel={() => setImage(undefined)}
         >
-          <div style={{ height: 'min(31dvh,290px)', position: 'relative', background: '#35152d' }}>
+          <div style={{ height: 'min(31dvh,290px)', position: 'relative', background: '#241c43' }}>
             <Cropper
               image={image.src}
               aspect={1}

@@ -6,7 +6,7 @@ import { App, Button, Drawer, Form, Input } from 'antd'
 import { Link2, Plus, X } from 'lucide-react'
 import { labEntry, labInput, labLink, type LabEntry, type LabLink } from '@ops/shared'
 import { api, options, useDelay, useGuard, useOps } from './store'
-import { useFeedback } from './Feedback'
+import { discardChanges, useFeedback } from './Feedback'
 import { Select } from './Pickers'
 import { searchMenus, searchMore, searchRecords } from './workspaceSearch'
 import { referenceName, type EditorDraft } from './labStore'
@@ -134,10 +134,12 @@ export default function LabEditor({
   draft,
   entries,
   close,
+  onCreatedCommand,
 }: {
   draft: EditorDraft
   entries: LabEntry[]
   close: () => void
+  onCreatedCommand?: (id: string) => void
 }) {
   const { original, values } = draft
   const { data, me, run, mobile } = useOps()
@@ -151,16 +153,7 @@ export default function LabEditor({
   useGuard(dirty || busy)
   const command = values.content.tool === 'cookbook'
   async function cancel() {
-    if (
-      !busy &&
-      (!dirty ||
-        (await modal.confirm({
-          title: 'Discard changes?',
-          okText: 'Discard',
-          cancelText: 'Keep editing',
-        })))
-    )
-      close()
+    if (!busy && (!dirty || (await modal.confirm(discardChanges)))) close()
   }
   async function submit(fields: Record<string, unknown>) {
     const parsed = labInput.safeParse({
@@ -187,7 +180,10 @@ export default function LabEditor({
         command ? 'Command saved' : 'Calculation saved',
       )
       flushSync(close)
-      if (!original) navigate(`/labs/items/${saved.id}`)
+      if (!original) {
+        if (command && onCreatedCommand) onCreatedCommand(saved.id)
+        else navigate(`/labs/items/${saved.id}`)
+      }
     } catch {
       setBusy(false)
     }

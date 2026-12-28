@@ -51,10 +51,10 @@ export function assignedEvents(data: Data, member: string) {
     .filter((e) => live(e) && people(e).includes(member))
     .sort((a, b) => a.start.localeCompare(b.start))
 }
-export function onDate(event: EventRow, date: string, zone: string) {
+export function onDate(date: string, zone: string) {
   const start = dayjs.tz(date + ' 00:00', zone).toISOString()
   const end = dayjs.tz(dayjs(date).add(1, 'day').format(dateKey) + ' 00:00', zone).toISOString()
-  return event.start < end && event.end > start
+  return (event: EventRow) => event.start < end && event.end > start
 }
 export function eventFields(
   event: EventRow,
@@ -64,7 +64,7 @@ export function eventFields(
 ): Partial<Daily> {
   const start = dayjs(event.start).tz(settings.timezone),
     end = dayjs(event.end).tz(settings.timezone)
-  const date = day && onDate(event, day, settings.timezone) ? day : start.format(dateKey)
+  const date = day && onDate(day, settings.timezone)(event) ? day : start.format(dateKey)
   const task = data.tasks.find((t) => t.id === event.task && !t.archived)
   const project = data.projects.find((p) => p.id === (task?.project ?? event.project) && !p.archived)
   const from = start.format(dateKey) === date ? start.format('HH:mm') : '00:00'
@@ -101,7 +101,7 @@ export function enrich(rows: Daily[], data: Data) {
       p = r.project && projects.get(r.project)
     return {
       ...r,
-      reporter: user?.name ?? '—',
+      reporter: user?.archived ? `${user.name} (Deleted user)` : (user?.name ?? '—'),
       position: user?.position || '—',
       superior: users.get(user?.superior ?? '')?.name ?? '—',
       team: user?.team,
@@ -121,6 +121,15 @@ export function groups(rows: Entry[], key: (r: Entry) => string) {
     map.get(k)!.push(r)
   }
   return [...map]
+}
+export function reportTrend(rows: Entry[], from: string, to: string, monthly: boolean) {
+  const periods = new Map<string, Entry[]>()
+  const key = (date: string) => (monthly ? (monday(date) < from ? from : monday(date)) : date)
+  for (let date = from; date <= to; date = dayjs(date).add(1, 'day').format(dateKey)) {
+    periods.set(key(date), [])
+  }
+  for (const row of rows) periods.get(key(row.date))?.push(row)
+  return [...periods]
 }
 export function metrics(rows: Entry[]) {
   const s = summarize(rows)

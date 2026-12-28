@@ -663,18 +663,18 @@
   visibility: hidden;
 }
 .photoPreview :is(.previewTitle, .photoViewport, .ant-modal-footer) {
-  background: #19131b;
-  color: #fff7fb;
+  background: #121022;
+  color: #f9f7ff;
   border: 0;
 }
 .photoPreview .previewType {
   display: none;
 }
 .photoPreview .previewTitle small {
-  color: #ccbfc9;
+  color: #c7bfdc;
 }
 .photoPreview .accessTimer {
-  color: #ffb5d1;
+  color: #d0bfff;
 }
 .phonePreview .previewSplit > .photoViewport {
   padding: 0;
@@ -684,11 +684,11 @@
 .photoPreview
   :is(.previewTitle, .ant-modal-footer)
   .ant-btn:not(:disabled):is(:active, :hover, [aria-pressed='true']) {
-  background: #392c3b;
+  background: #322c48;
 }
 .photoPreview :is(.previewTitle, .ant-modal-footer) .ant-btn {
-  color: #fff7fb;
-  outline-color: #ffbfd8;
+  color: #f9f7ff;
+  outline-color: #d5c6ff;
 }
 .photoPreview :is(.previewTitle, .ant-modal-footer) .ant-btn:disabled {
   color: #887a85;

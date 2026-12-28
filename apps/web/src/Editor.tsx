@@ -1,19 +1,7 @@
 import { lazy, Suspense, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useNavigate } from 'react-router'
-import {
-  App,
-  Button,
-  Checkbox,
-  DatePicker,
-  Drawer,
-  Form,
-  Input,
-  InputNumber,
-  Modal,
-  Space,
-  Switch,
-} from 'antd'
+import { App, Button, Checkbox, Drawer, Form, Input, InputNumber, Modal, Space, Switch } from 'antd'
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons'
 import {
   serviceCoverage,
@@ -32,7 +20,7 @@ import {
 } from '@ops/shared'
 import { dayjs, projectGroups, useGuard, useOps, api, options, type Editor } from './store'
 import { ZodError } from 'zod'
-import { Clock, PhoneDate } from './Clock'
+import { Clock, PhoneDate, DrawerDate, DrawerRange } from './Clock'
 import { AssignmentPicker, AutoComplete, MultiChoice, Select } from './Pickers'
 import { plain, TextBox } from './Notes'
 import { MeetingRooms } from './MeetingRooms'
@@ -97,7 +85,7 @@ const required = new Set([
   'weight',
   'password',
 ])
-import { useFeedback } from './Feedback'
+import { discardChanges, useFeedback } from './Feedback'
 export function EditDrawer({ kind, row, initial, followUpOf, close }: Editor & { close: () => void }) {
   const navigate = useNavigate()
   const { settings, me, data, admin, today, save, edit, mobile, fmt } = useOps()
@@ -376,15 +364,7 @@ export function EditDrawer({ kind, row, initial, followUpOf, close }: Editor & {
     }
   }
   async function cancel() {
-    if (
-      !dirty ||
-      (await modal.confirm({
-        title: 'Discard unsaved changes?',
-        okText: 'Discard',
-        okButtonProps: { danger: true },
-      }))
-    )
-      close()
+    if (!dirty || (await modal.confirm(discardChanges))) close()
   }
   function control(key: string) {
     const choose = (vals: readonly string[]) => <Select options={options(vals)} />
@@ -493,7 +473,7 @@ export function EditDrawer({ kind, row, initial, followUpOf, close }: Editor & {
     if (mobile && ['start', 'end', 'visitDate', 'actual', 'contractStart', 'contractEnd'].includes(key))
       return <PhoneDate timed={timed && !allDay && key !== 'visitDate'} />
     if (key === 'visitDate')
-      return <DatePicker allowClear={false} format={settings.dateFormat} style={{ width: '100%' }} />
+      return <DrawerDate allowClear={false} format={settings.dateFormat} style={{ width: '100%' }} />
     if (key === 'startTime' || key === 'endTime') return <Clock />
     if (key === 'priority') return choose(priorities)
     if (key === 'category') return choose(settings.standbyCategories)
@@ -508,7 +488,7 @@ export function EditDrawer({ kind, row, initial, followUpOf, close }: Editor & {
       )
     if (['start', 'end', 'actual', 'contractStart', 'contractEnd'].includes(key))
       return (
-        <DatePicker
+        <DrawerDate
           format={`${settings.dateFormat}${timed && !allDay ? ' ' + settings.timeFormat : ''}`}
           showTime={timed && !allDay ? { format: settings.timeFormat } : false}
           style={{ width: '100%' }}
@@ -556,11 +536,21 @@ export function EditDrawer({ kind, row, initial, followUpOf, close }: Editor & {
               : list
                   .filter(
                     (item) =>
-                      !('archived' in item && item.archived) &&
-                      !('active' in item && !item.active) &&
-                      item.id !== row?.id,
+                      row?.[key as keyof Row] === item.id ||
+                      (!('archived' in item && item.archived) &&
+                        !('active' in item && !item.active) &&
+                        item.id !== row?.id),
                   )
-                  .map((item) => ({ value: item.id, label: 'name' in item ? item.name : item.title }))
+                  .map((item) => ({
+                    value: item.id,
+                    label:
+                      'name' in item
+                        ? 'active' in item && item.archived
+                          ? `${item.name} (Deleted user)`
+                          : item.name
+                        : item.title,
+                    disabled: item.archived || ('active' in item && !item.active),
+                  }))
           }
         />
       )
@@ -725,7 +715,7 @@ export function EditDrawer({ kind, row, initial, followUpOf, close }: Editor & {
               initialValue={[values.start, values.end]}
               rules={[{ required: true, type: 'array', len: 2 }]}
             >
-              <DatePicker.RangePicker
+              <DrawerRange
                 allowClear={false}
                 placeholder={['Start', 'Due date']}
                 format={settings.dateFormat}

@@ -1,7 +1,7 @@
 import './zodConfig'
 import { StrictMode, lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { createBrowserRouter, RouterProvider } from 'react-router'
+import { createBrowserRouter, RouterProvider, useRouteError } from 'react-router'
 import { Alert, App, Button, ConfigProvider, Form, Input, Result, theme } from 'antd'
 import { PageLoader, Retry, useFeedback } from './Feedback'
 import en from 'antd/locale/en_US'
@@ -29,7 +29,6 @@ function useBrand(brand?: { appName: string; logo: string }) {
       .forEach((el) => {
         el.href = icon
       })
-    document.documentElement.style.setProperty('--brand-icon', `url("${logo ? icon : '/mark.svg'}")`)
     document
       .querySelector('link[rel="manifest"]')
       ?.setAttribute('href', `/manifest.webmanifest?v=${encodeURIComponent(appName)}-${logo ?? ''}`)
@@ -76,7 +75,9 @@ function Login() {
   }
   return (
     <main className="login">
-      <div className="loginScene" aria-hidden="true" />
+      <div className="loginScene" aria-hidden="true">
+        <img src="/orbi.svg" alt="" />
+      </div>
       <section className="signin">
         <Form layout="vertical" onFinish={submit} requiredMark={false}>
           <div className="loginBrand">
@@ -200,10 +201,12 @@ function Root() {
   }, [])
   useEffect(() => {
     const color = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
-    if (color) color.content = dark ? '#21151f' : '#fbf6f5'
+    if (color) color.content = dark ? '#171429' : '#f7f6fc'
   }, [dark])
   return (
     <ConfigProvider
+      popupMatchSelectWidth={false}
+      spin={{ indicator: <span className="orbiSpin" aria-hidden /> }}
       locale={{ ...en, DatePicker: id.DatePicker, TimePicker: id.TimePicker }}
       theme={{
         algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm,
@@ -212,37 +215,56 @@ function Root() {
           controlHeight: mobile ? 42 : 36,
           fontSize: 14,
           fontFamily: '"Inter Variable", "Segoe UI", system-ui, sans-serif',
-          colorPrimary: dark ? '#c54f82' : '#85234e',
-          colorInfo: dark ? '#d86b9c' : '#85234e',
-          colorLink: dark ? '#f6a6ca' : '#85234e',
-          colorBgLayout: dark ? '#21151f' : '#fbf6f5',
-          colorBgContainer: dark ? '#31212e' : '#ffffff',
-          colorBgElevated: dark ? '#382634' : '#ffffff',
-          colorBorder: dark ? '#66475c' : '#dfcfd6',
-          colorText: dark ? '#fff2f7' : '#32182c',
-          colorTextPlaceholder: dark ? '#c9acbc' : '#806877',
-          colorBorderSecondary: dark ? '#50374a' : '#ecdee4',
-          colorTextSecondary: dark ? '#ceb6c4' : '#725967',
+          colorPrimary: dark ? '#8465de' : '#5941b1',
+          colorInfo: dark ? '#ad98fc' : '#5941b1',
+          colorLink: dark ? '#c8baff' : '#5941b1',
+          colorBgLayout: dark ? '#171429' : '#f7f6fc',
+          colorBgContainer: dark ? '#241f39' : '#ffffff',
+          colorBgElevated: dark ? '#2d2646' : '#ffffff',
+          colorBorder: dark ? '#5d5379' : '#d5cfe6',
+          colorText: dark ? '#f7f5ff' : '#241e3e',
+          colorTextPlaceholder: dark ? '#c1b9d9' : '#746c86',
+          colorBorderSecondary: dark ? '#423957' : '#e4e0f0',
+          colorTextSecondary: dark ? '#c5bedc' : '#615a76',
         },
         components: {
+          Dropdown: {
+            borderRadiusLG: 16,
+            borderRadiusSM: 9,
+            controlHeight: 38,
+            controlItemBgHover: dark ? '#453968' : '#f1edff',
+          },
+          Select: {
+            borderRadiusLG: 16,
+            optionHeight: mobile ? 44 : 36,
+            optionSelectedBg: dark ? '#514080' : '#e8e1ff',
+            optionSelectedColor: dark ? '#faf7ff' : '#412882',
+            optionActiveBg: dark ? '#403560' : '#f5f2ff',
+          },
+          Popover: { borderRadiusLG: 16 },
+          DatePicker: { borderRadiusLG: 16 },
+          Skeleton: {
+            gradientFromColor: dark ? '#352d4b' : '#f2effa',
+            gradientToColor: dark ? '#4c4068' : '#e5def7',
+          },
           Notification: { width: 352, marginLG: 16, margin: 10 },
           Table: {
             cellPaddingBlockMD: 15,
             cellPaddingInlineMD: 16,
             headerSplitColor: 'transparent',
-            rowHoverBg: dark ? '#47283d' : '#fcf0f5',
-            headerBg: dark ? '#392635' : '#faf3f6',
+            rowHoverBg: dark ? '#403561' : '#f2efff',
+            headerBg: dark ? '#31294c' : '#f6f4fc',
           },
           Menu: {
             itemHeight: 39,
-            darkItemBg: '#35152d',
-            darkItemSelectedBg: '#902952',
-            darkItemHoverBg: '#52203e',
+            darkItemBg: '#241c43',
+            darkItemSelectedBg: '#6048b5',
+            darkItemHoverBg: '#3b2d64',
           },
-          Segmented: { itemSelectedColor: dark ? '#ffb7d3' : '#85234e' },
+          Segmented: { itemSelectedColor: dark ? '#cfc4ff' : '#5941b1' },
           Button: { primaryShadow: 'none', fontWeight: 550 },
           ...(dark && {
-            Tabs: { itemSelectedColor: '#ffb7d3', inkBarColor: '#ff97c1', itemHoverColor: '#ffd8e8' },
+            Tabs: { itemSelectedColor: '#cfc4ff', inkBarColor: '#b6a0ff', itemHoverColor: '#e7deff' },
           }),
         },
       }}
@@ -272,13 +294,36 @@ if (import.meta.env.PROD) {
   })
 }
 function PageError() {
+  const error = useRouteError()
+  // Identify the failing build and location without exposing workspace data.
+  const source =
+    error instanceof Error
+      ? (error.message + '\n' + error.stack).match(/\/assets\/([\w.-]+\.js(?::\d+:\d+)?)/)?.[1]
+      : undefined
+  const code =
+    error instanceof TypeError
+      ? 'TYPE'
+      : error instanceof RangeError
+        ? 'RANGE'
+        : error instanceof ReferenceError
+          ? 'REF'
+          : 'APP'
+  function retry() {
+    const url = new URL(location.href)
+    url.searchParams.set('_retry', String(Date.now()))
+    location.replace(url)
+  }
   return (
     <Result
       status="warning"
       title="This page couldn’t load"
-      subTitle="Check your connection and reload the workspace."
+      subTitle={
+        <code>
+          {code} · {source ?? 'startup'}
+        </code>
+      }
       extra={
-        <Button type="primary" onClick={() => window.location.reload()}>
+        <Button type="primary" onClick={retry}>
           Reload page
         </Button>
       }

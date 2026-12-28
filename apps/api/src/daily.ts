@@ -19,8 +19,9 @@ function unpack(r: Record<string, unknown>) {
   })
 }
 export async function dailyList(c: Ctx) {
-  const { from, to, member, project, task, before, limit, required } = page
+  const { id, from, to, member, project, task, before, limit, required } = page
     .extend({
+      id: z.uuid().optional(),
       from: z.iso.date().optional(),
       to: z.iso.date().optional(),
       member: z.uuid().optional(),
@@ -34,6 +35,7 @@ export async function dailyList(c: Ctx) {
   const filters: string[] = [],
     args: (number | string)[] = []
   for (const [condition, value] of [
+    ['a.id=?', id],
     ['date>=?', from],
     ['date<=?', to],
     ['member=?', member],

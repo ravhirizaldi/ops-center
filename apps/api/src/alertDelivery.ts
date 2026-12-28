@@ -139,13 +139,21 @@ export function emailTransport(env: AlertEnv) {
   if (env.SMTP_HOST) return env.SMTP_USER && env.SMTP_PASSWORD ? 'SMTP' : null
   return env.RESEND_API_KEY ? 'Resend' : null
 }
-type Mail = { id: string; alert: string; subject: string; body: string | null; email: string }
+type Mail = {
+  id: string
+  alert: string
+  subject: string
+  body: string | null
+  html: string | null
+  email: string
+}
 async function sendMail(env: AlertEnv, m: Mail) {
   try {
     const message = {
       from: env.ALERT_FROM!,
       to: [m.email],
       subject: m.subject,
+      html: m.html ?? undefined,
       text: m.body ?? `${m.subject}\n${alertUrl(env, m.alert)}`,
     }
     if (env.SMTP_HOST) {
@@ -196,9 +204,10 @@ export async function deliverAlerts(env: AlertEnv) {
       .prepare(
         `UPDATE alerts SET telegramDue=?1 WHERE id IN (
       SELECT a.id FROM alerts a JOIN projects p ON p.id=a.project JOIN alert_policies g ON g.project=p.id
+      JOIN alert_sources s ON s.id=a.integration
       WHERE a.telegramDue<=?2 AND a.chat IN (g.policy->>'officeGroup',g.policy->>'nightGroup')
       AND (a.messageId IS NOT NULL OR (a.recoveredAt IS NULL AND a.responder IS NULL AND p.archived=0))
-      AND (a.recoveredAt IS NOT NULL OR a.responder IS NOT NULL OR coalesce(g.policy->>'muteUntil','')<=?3)
+      AND (a.recoveredAt IS NOT NULL OR a.responder IS NOT NULL OR (coalesce(g.policy->>'muteUntil','')<=?3 AND coalesce(s.muteUntil,'')<=?3))
       ORDER BY a.telegramDue LIMIT 10)
       RETURNING id,chat,messageId,severity,openedAt,deadline,acknowledgedAt,recoveredAt,stage,
       (SELECT provider FROM alert_sources WHERE id=alerts.integration) provider,
@@ -218,13 +227,14 @@ export async function deliverAlerts(env: AlertEnv) {
       .prepare(
         `UPDATE alert_mail SET retryAt=?1 WHERE id IN (
       SELECT m.id FROM alert_mail m JOIN alerts a ON a.id=m.alert JOIN projects p ON p.id=a.project
+      JOIN alert_sources s ON s.id=a.integration AND coalesce(s.muteUntil,'')<=?3
       JOIN alert_policies g ON g.project=p.id JOIN users u ON u.id=m.user AND u.active=1
       JOIN alert_contacts c ON c.user=u.id AND c.email IS NOT NULL
       WHERE m.retryAt<=?2 AND p.archived=0 AND g.policy->>'email'=1 AND coalesce(g.policy->>'muteUntil','')<=?3
       AND (p.owner=u.id OR EXISTS(SELECT 1 FROM project_members WHERE project=p.id AND user=u.id))
       AND coalesce((SELECT value FROM app_settings WHERE key='notifications'),'true')='true'
       ORDER BY m.retryAt LIMIT ?4)
-      RETURNING id,alert,subject,body,(SELECT email FROM alert_contacts WHERE user=alert_mail.user) email`,
+      RETURNING id,alert,subject,body,html,(SELECT email FROM alert_contacts WHERE user=alert_mail.user) email`,
       )
       .bind(retry, now, iso, env.SMTP_HOST ? 4 : 10)
       .all<Mail>()

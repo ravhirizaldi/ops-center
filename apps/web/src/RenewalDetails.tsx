@@ -1,12 +1,12 @@
 import { countText } from './Count'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { viewIcon } from './viewIcons'
-import { Link, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
+import { PreviewLink as Link } from './PreviewLink'
 import { useQuery } from '@tanstack/react-query'
 import {
   App,
   Button,
-  DatePicker,
   Descriptions,
   Drawer,
   Form,
@@ -19,7 +19,7 @@ import {
   type UploadFile,
 } from 'antd'
 import { PhoneSheet, Popconfirm, Select } from './Pickers'
-import { PhoneDate } from './Clock'
+import { PhoneDate, DrawerDate, DrawerRange } from './Clock'
 import { ArrowLeft, Download, Ellipsis, RefreshCw, Trash2 } from 'lucide-react'
 import {
   documentSchema,
@@ -31,7 +31,7 @@ import {
 } from '@ops/shared'
 import { z } from 'zod'
 import { api, dayjs, options, projectGroups, useGuard, useOps } from './store'
-import { Loading, Retry, useFeedback } from './Feedback'
+import { discardChanges, Loading, Retry, useFeedback } from './Feedback'
 import { usePageURL } from './navigation'
 import { FileDrop } from './FileDrop'
 import { Feed } from './Feed'
@@ -116,8 +116,7 @@ export function RenewalEditor({ row, renew, close, saved }: EditorProps) {
       .map((r) => ({ value: r.id, label: r.name }))
   function dismiss() {
     if (busy) return
-    if (dirty || files.length)
-      modal.confirm({ title: 'Discard changes?', okText: 'Discard', onOk: close })
+    if (dirty || files.length) modal.confirm({ ...discardChanges, onOk: close })
     else close()
   }
   async function submit() {
@@ -273,10 +272,10 @@ export function RenewalEditor({ row, renew, close, saved }: EditorProps) {
           ) : renew ? (
             <>
               <Form.Item name={['dates', 0]} label="New start" rules={required}>
-                <DatePicker format={settings.dateFormat} />
+                <DrawerDate format={settings.dateFormat} />
               </Form.Item>
               <Form.Item name={['dates', 1]} label="New expiry" rules={required}>
-                <DatePicker
+                <DrawerDate
                   format={settings.dateFormat}
                   defaultPickerValue={dayjs(row?.end).add(1, 'day')}
                 />
@@ -296,7 +295,7 @@ export function RenewalEditor({ row, renew, close, saved }: EditorProps) {
               ]}
               className="wide"
             >
-              <DatePicker.RangePicker format={settings.dateFormat} style={{ width: '100%' }} />
+              <DrawerRange format={settings.dateFormat} style={{ width: '100%' }} />
             </Form.Item>
           )}
           <Form.Item name="currency" label="Currency" rules={required}>

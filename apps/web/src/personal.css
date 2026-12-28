@@ -1,0 +1,370 @@
+.main:has(.personalDesk)::before {
+  display: none;
+}
+.dashGrid.personalDesk {
+  padding-top: 16px;
+  grid-template-columns: minmax(0, 1.55fr) minmax(345px, 1fr);
+  align-items: start;
+  gap: 20px;
+}
+.flightDeck {
+  position: relative;
+  isolation: isolate;
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 0.9fr;
+  align-items: center;
+  gap: 18px;
+  border-radius: 24px;
+  background: linear-gradient(110deg, #271b4f, #6648ac 64%, #422778);
+  padding: 22px clamp(20px, 3vw, 56px);
+  color: white;
+}
+.flightDeck::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 29% 0 29%;
+  background: url('/orbit.svg') center / cover no-repeat;
+  mask-image: linear-gradient(90deg, transparent, black 18% 82%, transparent);
+}
+.flightDeck h1 {
+  font:
+    750 clamp(28px, 3vw, 46px)/1.15 Bricolage,
+    sans-serif;
+  letter-spacing: -0.04em;
+  color: inherit;
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+}
+.flightLocation,
+.flightLog span,
+.dayTicket footer,
+.dayTicket header,
+.queueLink,
+.workSwitch,
+.workFilters,
+.flightRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.flightLocation,
+.flightDeck p,
+.flightLog span {
+  font-size: 13px;
+  color: #f2edff;
+  margin: 0;
+}
+.flightLocation svg {
+  color: #8ef1d7;
+}
+.flightDeck img {
+  width: 100%;
+  max-height: 174px;
+  margin: -14px auto;
+}
+.flightReport {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding-left: 15%;
+  border-left: 1px dashed #ffffff6b;
+}
+.flightReport .ant-btn {
+  color: #321e5f;
+  background: #c2f6e8;
+  border-color: transparent;
+  font-weight: 650;
+}
+.flightLog {
+  color: white;
+}
+.flightLog:hover,
+.flightLog:hover span {
+  color: #a5ffde;
+}
+.flightLog strong {
+  display: block;
+  margin: 6px 0;
+  font:
+    700 clamp(24px, 2.6vw, 40px) Bricolage,
+    sans-serif;
+  letter-spacing: -0.04em;
+}
+.flightQueue {
+  min-width: 0;
+}
+.workSwitch {
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+  gap: 6px 12px;
+  justify-content: space-between;
+}
+.workSwitch button:not(.ant-btn),
+.workFilters button,
+.flightRow > button:first-child {
+  border: 0;
+  background: none;
+  cursor: pointer;
+  color: var(--muted);
+  font: inherit;
+  text-align: left;
+  padding: 0;
+}
+.workSwitch button:not(.ant-btn) {
+  font:
+    650 15px Bricolage,
+    sans-serif;
+  padding-block: 15px;
+  border-bottom: 3px solid transparent;
+}
+.workSwitch b {
+  margin-left: 6px;
+  font:
+    600 12px 'Inter Variable',
+    sans-serif;
+  background: var(--soft);
+  color: var(--blue);
+  border-radius: 7px;
+  padding: 3px 7px;
+}
+.workSwitch button[aria-pressed='true'] {
+  border-color: var(--blue);
+  color: var(--ink);
+}
+.workFilters {
+  flex-wrap: wrap;
+  margin-block: 10px;
+  gap: 3px;
+}
+.workFilters .ant-btn {
+  margin-left: auto;
+}
+.workFilters button {
+  padding: 6px 8px;
+  font-size: 13px;
+  border-radius: 20px;
+}
+.workFilters button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.workSwitch button:not([aria-pressed='true']):hover,
+.workFilters button:not([aria-pressed='true']):hover,
+.flightRow > button:first-child:hover {
+  color: var(--blue);
+}
+.workFilters button[aria-pressed='false']:hover {
+  background: var(--soft);
+}
+.flightRow {
+  padding: 12px;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.flightRow > button:first-child {
+  flex: 1 1 145px;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+.flightRow small,
+.ticketTrack small {
+  display: block;
+  color: var(--muted);
+  margin-top: 5px;
+}
+.flightRow .cardPriority {
+  min-width: 75px;
+}
+.clearOrbit {
+  text-align: center;
+  padding: 20px 12px 0;
+  background: radial-gradient(ellipse closest-side, var(--soft), transparent);
+}
+.clearOrbit img {
+  width: min(150px, 60%);
+}
+.clearOrbit h3 {
+  font:
+    700 20px Bricolage,
+    sans-serif;
+  margin: 4px 0 0;
+}
+.clearOrbit + .queueLink,
+.clearOrbit .link {
+  margin-top: 10px;
+}
+.queueLink {
+  width: fit-content;
+  margin: 18px auto;
+  font-weight: 550;
+  font-size: 13px;
+}
+.dayTicket {
+  background: var(--paper);
+  box-shadow: 0 5px 22px #301d5810;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  min-width: 0;
+}
+.dayTicket header {
+  justify-content: space-between;
+  padding: 18px 20px 10px;
+}
+.dayTicket h2 {
+  font:
+    700 22px Bricolage,
+    sans-serif;
+  margin: 0;
+}
+.ticketDates {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  padding: 0 12px 12px;
+  gap: 8px;
+  border-bottom: 1px dashed var(--line);
+}
+.ticketDates button {
+  background: none;
+  cursor: pointer;
+  border: 0;
+  font: inherit;
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+  border-radius: 14px;
+  padding: 10px 0;
+}
+.ticketSummary,
+.ticketSummary a {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ticketSummary {
+  padding: 14px 18px 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.ticketSummary a {
+  font-weight: 650;
+}
+.ticketSummary .ant-btn {
+  margin-left: auto;
+}
+.ticketTrack time {
+  min-width: 44px;
+}
+.ticketTrack .grow {
+  min-width: 0;
+}
+.ticketDates b {
+  display: block;
+  font-size: 16px;
+  margin-top: 4px;
+}
+.ticketDates button:hover {
+  background: var(--soft);
+}
+.ticketDates button[aria-current] {
+  color: var(--blue);
+  box-shadow: inset 0 0 0 1px var(--blue);
+}
+.ticketDates button[aria-pressed='true'] {
+  background: light-dark(#5839ac, #c7b6ff);
+  color: var(--paper);
+}
+.ticketTrack {
+  padding: 0 18px 0 26px;
+}
+.ticketTrack > div {
+  position: relative;
+  padding-left: 20px;
+  border-left: 1px solid var(--line);
+}
+.ticketTrack > div::before {
+  content: '';
+  position: absolute;
+  left: -5px;
+  top: 22px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #ffae50;
+  box-shadow: 0 0 0 4px var(--paper);
+}
+.ticketTrack > div:has(button):before {
+  background: #47bf9d;
+}
+.ticketTrack .listitem {
+  border: 0;
+  align-items: start;
+  padding-block: 16px;
+  overflow-wrap: anywhere;
+}
+.ticketTrack time {
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 600;
+}
+.freeDay {
+  padding-block: 20px;
+}
+.dayTicket footer {
+  padding: 14px 20px;
+  border-top: 1px dashed var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+@media (max-width: 990px) {
+  .dashGrid.personalDesk {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .workSwitch {
+    gap: 8px;
+  }
+}
+@media (max-width: 700px) {
+  .flightDeck::before {
+    inset: 0 0 40% 55%;
+  }
+  .ticketDates {
+    gap: 5px;
+    padding-inline: 8px;
+  }
+  .flightDeck {
+    grid-template-columns: 1.4fr 1fr;
+  }
+  .flightReport,
+  .flightLog {
+    grid-column: 1/-1;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0;
+    border: none;
+    flex-wrap: wrap;
+  }
+  .flightLog strong {
+    font-size: 18px;
+  }
+  .flightRow .cardPriority {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .flightDeck img {
+    animation: flight 6s ease-in-out infinite;
+  }
+  @keyframes flight {
+    50% {
+      transform: translate(-3px, -5px) rotate(2deg);
+    }
+  }
+}

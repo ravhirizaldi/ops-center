@@ -6,7 +6,8 @@ import { createMiddleware } from 'hono/factory'
 import { eq, and, gt } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/d1'
 import { z } from 'zod'
-import { login, password, type User } from '@ops/shared'
+import { login, password, schemas, type User } from '@ops/shared'
+import { verifyPhone } from './android'
 import { sessions, users } from './db/schema'
 import { admin, body, configuration, fail, log, throttled, type Bind, type Ctx } from './core'
 const digest = (s: string) => createHash('sha256').update(s).digest('hex')
@@ -52,7 +53,8 @@ export async function signIn(c: Ctx) {
   const raw = await body(c)
   const input = login.parse(raw),
     db = c.env.DB
-  if (c.env.TURNSTILE_SITEKEY || new URL(c.req.url).hostname === productionHost) {
+  const androidKey = c.req.path === '/api/android/login' ? await verifyPhone(c, raw) : null
+  if (!androidKey && (c.env.TURNSTILE_SITEKEY || new URL(c.req.url).hostname === productionHost)) {
     const secret = (c.env as Env & { TURNSTILE_SECRET?: string }).TURNSTILE_SECRET
     if (!secret || !c.env.TURNSTILE_SITEKEY) fail(503, 'Sign-in verification is unavailable.')
     const token = z.string().min(1).max(2048).safeParse(raw['cf-turnstile-response'])
@@ -88,17 +90,26 @@ export async function signIn(c: Ctx) {
     fail(401, 'Invalid username or password')
   }
   const token = randomBytes(32).toString('hex'),
-    duration = (await configuration(db)).sessionHours * 3600
+    duration = (await configuration(db)).sessionHours * 3600,
+    expires = Date.now() + duration * 1000
   await db.batch([
     db
       .prepare(
-        `INSERT INTO sessions(hash,user,expires)
-         VALUES(?,(SELECT id FROM users WHERE id=? AND password=? AND version=? AND active=1),?)`,
+        `INSERT INTO sessions(hash,user,expires,androidKey)
+    VALUES(?,(SELECT id FROM users WHERE id=? AND password=? AND version=? AND active=1),?,?)`,
       )
-      .bind(digest(token), u.id, u.password, u.version, Date.now() + duration * 1000),
-    log(db, u.id, 'Signed in', 'auth', u.id),
+      .bind(
+        digest(androidKey ? 'android:' + token : token),
+        u.id,
+        u.password,
+        u.version,
+        expires,
+        androidKey,
+      ),
+    log(db, u.id, androidKey ? 'Connected Android pager' : 'Signed in', 'auth', u.id),
     db.prepare('DELETE FROM login_windows WHERE key IN (?,?)').bind(digest(pair), digest(account)),
   ])
+  if (androidKey) return c.json({ token, expires })
   setCookie(c, cookie(c), token, {
     httpOnly: true,
     secure: secure(c),
@@ -109,9 +120,11 @@ export async function signIn(c: Ctx) {
   return c.json({ ok: true })
 }
 export const authenticate = createMiddleware<Bind>(async (c, next) => {
-  const token = getCookie(c, cookie(c))
+  const header = c.req.header('Authorization')
+  const token =
+    header === undefined ? getCookie(c, cookie(c)) : /^Bearer ([0-9a-f]{64})$/.exec(header)?.[1]
   if (!token || !/^[0-9a-f]{64}$/.test(token)) fail(401, 'Sign in required')
-  const hash = digest(token)
+  const hash = digest(header ? 'android:' + token : token)
   const [row] = await drizzle(c.env.DB)
     .select({
       id: users.id,
@@ -124,6 +137,7 @@ export const authenticate = createMiddleware<Bind>(async (c, next) => {
       active: users.active,
       team: users.team,
       contact: users.contact,
+      androidKey: sessions.androidKey,
     })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.user))
@@ -133,7 +147,10 @@ export const authenticate = createMiddleware<Bind>(async (c, next) => {
     const delta = c.req.method === 'GET' ? 1 : 5
     if (!(await c.env.MEMBER_LIMIT.limit({ key: row.id, delta })).success) throttled(c, 60)
   }
-  c.set('me', row as User)
+  const { androidKey, ...me } = row
+  if (!!androidKey !== !!header) fail(401, 'Wrong session type')
+  if (androidKey) c.set('androidKey', androidKey)
+  c.set('me', me as User)
   c.set('hash', hash)
   c.set('config', await configuration(c.env.DB))
   await next()
@@ -146,6 +163,54 @@ export async function logout(c: Ctx) {
   deleteCookie(c, cookie(c), { path: '/', secure: secure(c) })
   return c.json({ ok: true })
 }
+export async function editProfile(c: Ctx) {
+  const { name, contact, version } = schemas.users
+    .pick({ name: true, contact: true })
+    .extend({ version: z.int().positive() })
+    .strict()
+    .parse(await body(c))
+  const { me } = c.var
+  if (me.version !== version) fail(409, 'Profile changed. Refresh and try again.')
+  const db = c.env.DB
+  await db.batch([
+    db
+      .prepare(
+        'UPDATE users SET name=?,contact=?,version=CASE WHEN version=? THEN version+1 END WHERE id=?',
+      )
+      .bind(name, contact, version, me.id),
+    log(
+      db,
+      me.id,
+      'Updated profile',
+      'users',
+      me.id,
+      { name: me.name, contact: me.contact },
+      { name, contact },
+    ),
+  ])
+  return c.json({ ok: true })
+}
+
+export async function devices(c: Ctx) {
+  const db = c.env.DB
+  const { me, hash } = c.var
+  if (c.req.method === 'DELETE') {
+    await db.batch([
+      db.prepare('DELETE FROM sessions WHERE user=? AND hash<>?').bind(me.id, hash),
+      log(db, me.id, 'Signed out other devices', 'auth', me.id),
+    ])
+    return c.json({ ok: true })
+  }
+  const rows = await db
+    .prepare(
+      `SELECT androidKey IS NOT NULL AS android,hash=? AS current,expires FROM sessions
+      WHERE user=? AND expires>? ORDER BY current DESC,expires DESC`,
+    )
+    .bind(hash, me.id, Date.now())
+    .all()
+  return c.json(rows.results)
+}
+
 export async function changePassword(c: Ctx) {
   const input = z
     .object({ user: z.uuid(), password, current: z.string().max(128).optional() })
