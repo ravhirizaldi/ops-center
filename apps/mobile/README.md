@@ -14,7 +14,14 @@ Signed ARM64 sideload, Android 13 or newer. Enable a secure screen lock. Use a l
 
 Use the signing wrapper for releases. It obfuscates Dart and stores the ARM64 symbols, R8 mapping and APK SHA-256 in a unique private directory under `~/.config/opscenter-signing/`. Retain these together for crash analysis. Match the APK hash before using `flutter symbolize` or R8 Retrace. Never distribute symbols with the APK. Obfuscation makes code harder to read; it does not protect embedded secrets.
 
-The workspace and alarm block screenshots and hide non-system overlay windows. Local app data is excluded from Android cloud backup and device transfer. Sign in again on a replacement phone.
+The workspace and alarm block screenshots by default and hide non-system overlay windows. Local app data is excluded from Android cloud backup and device transfer. Sign in again on a replacement phone.
+
+For visual review, an authorized ADB host can allow screenshots and screen recording of the foreground workspace. The Android user setting takes effect immediately and persists across updates and reboots. The separate alarm activity and Recents previews stay protected. Delete the setting after review:
+
+```sh
+adb shell settings put secure orbitail_allow_screenshots 1
+adb shell settings delete secure orbitail_allow_screenshots
+```
 
 ## Sign in and page
 

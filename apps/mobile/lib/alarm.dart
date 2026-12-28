@@ -219,7 +219,7 @@ class _AlarmScreenState extends State<AlarmScreen> {
                             rehearsal ? 'DRILL · P1' : 'P1 · CRITICAL',
                             style: const TextStyle(
                               color: Color(0xffff8590),
-                              fontSize: 15,
+                              fontSize: 16,
                               letterSpacing: 2.2,
                               fontWeight: FontWeight.w700,
                             ),
@@ -232,7 +232,7 @@ class _AlarmScreenState extends State<AlarmScreen> {
                             textAlign: TextAlign.center,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: _display(34, color: Colors.white),
+                            style: _display(32, color: Colors.white),
                           ),
                           if (widget.preview ||
                               incident == null ||

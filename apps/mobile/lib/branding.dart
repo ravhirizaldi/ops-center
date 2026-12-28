@@ -18,15 +18,15 @@ class _OrbitailWordmark extends StatelessWidget {
         ),
         const SizedBox(width: 8),
       ],
-      _art('mark', width: credit ? 22 : 36),
-      SizedBox(width: credit ? 6 : 10),
+      _art('mark', width: credit ? 24 : 40),
+      const SizedBox(width: 8),
       Flexible(
         child: FittedBox(
           fit: BoxFit.scaleDown,
           child: Text(
             'Orbitail',
             style: _display(
-              credit ? 17 : 30,
+              credit ? 18 : 32,
               color: onSky ? Colors.white : null,
             ),
           ),
@@ -84,7 +84,7 @@ class _WorkspaceIdentity extends StatelessWidget {
                 license && company.isNotEmpty ? company : app,
                 maxLines: compact ? 1 : null,
                 overflow: compact ? TextOverflow.ellipsis : null,
-                style: _display(compact ? 16 : 21, color: colors.onSurface),
+                style: _display(compact ? 16 : 24, color: colors.onSurface),
               ),
               if (company.isNotEmpty &&
                   company != app &&
@@ -97,7 +97,7 @@ class _WorkspaceIdentity extends StatelessWidget {
                   style: TextStyle(
                     fontFamily: 'Inter',
                     fontWeight: FontWeight.w500,
-                    fontSize: compact ? 11 : 14,
+                    fontSize: compact ? 12 : 14,
                     color: colors.onSurfaceVariant,
                   ),
                 ),
@@ -145,7 +145,7 @@ Future<void> _aboutOrbitail(
         ClipRRect(
           borderRadius: BorderRadius.circular(24),
           child: SizedBox(
-            height: 194,
+            height: 200,
             child: _OrbitSky(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 0, 16),
@@ -162,7 +162,7 @@ Future<void> _aboutOrbitail(
                             const SizedBox(height: 8),
                             Text(
                               'Orbitail',
-                              style: _display(36, color: Colors.white),
+                              style: _display(32, color: Colors.white),
                             ),
                             const Text(
                               'ENTERPRISE',

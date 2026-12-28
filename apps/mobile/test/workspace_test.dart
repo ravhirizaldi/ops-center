@@ -427,6 +427,36 @@ void main() {
       expect(day, DateTime(2028, 2, 28));
     },
   );
+  testWidgets('week strip swipes one day across Monday, arrows move a week', (
+    tester,
+  ) async {
+    var day = DateTime(2026, 12, 28);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (_, update) => AgendaCalendar(
+              day: day,
+              month: false,
+              events: const [],
+              shifts: const [],
+              tasks: const [],
+              pick: (date) => update(() => day = date),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.fling(find.text('28'), const Offset(160, 0), 800);
+    await tester.pumpAndSettle();
+    expect(day, DateTime(2026, 12, 27));
+    await tester.fling(find.text('27'), const Offset(-160, 0), 800);
+    await tester.pumpAndSettle();
+    expect(day, DateTime(2026, 12, 28));
+    await tester.tap(find.byTooltip('Previous week'));
+    await tester.pumpAndSettle();
+    expect(day, DateTime(2026, 12, 21));
+  });
   test('deadline and stale pager status never imply a successful response', () {
     final deadline = DateTime.utc(2026, 12, 27);
     expect(

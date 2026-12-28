@@ -45,13 +45,13 @@ class _PagerSetup extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: _pageColor(context, _mint),
+        flexibleSpace: const _LightField(_mint),
         title: const Text('Pager setup'),
         actions: [TextButton(onPressed: logout, child: const Text('Sign out'))],
       ),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+          padding: const EdgeInsets.only(bottom: 16),
           children: [
             _Scene(
               _mint,
@@ -59,7 +59,7 @@ class _PagerSetup extends StatelessWidget {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('Set up critical alerts', style: _display(25)),
+                  Text('Set up critical alerts', style: _display(24)),
                   const SizedBox(height: 8),
                   Text(
                     '${remaining.length} ${remaining.length == 1 ? 'step' : 'steps'} left before you can open the workspace.',
@@ -76,52 +76,55 @@ class _PagerSetup extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 16),
-            Panel(
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    next == 'vendorReviewed'
-                        ? '$vendor settings'
-                        : pagerPermissions[next]!,
-                    style: const TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.w600,
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Panel(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      next == 'vendorReviewed'
+                          ? '$vendor settings'
+                          : pagerPermissions[next]!,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    hint,
-                    style: TextStyle(
-                      color: colors.onSurfaceVariant,
-                      height: 1.5,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  FilledButton(
-                    onPressed: () => native.invokeMethod('settings', next),
-                    child: const Text('Open settings'),
-                  ),
-                  if (next == 'vendorReviewed') ...[
                     const SizedBox(height: 8),
-                    const Text(
-                      'Android can’t verify these manufacturer settings. Confirm them on this phone.',
+                    Text(
+                      hint,
+                      style: TextStyle(
+                        color: colors.onSurfaceVariant,
+                        height: 1.5,
+                      ),
                     ),
-                    TextButton(
-                      onPressed: () async {
-                        await native.invokeMethod('reviewedVendor');
-                        if (context.mounted) refresh();
-                      },
-                      child: const Text('I checked these settings'),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: () => native.invokeMethod('settings', next),
+                      child: const Text('Open settings'),
                     ),
+                    if (next == 'vendorReviewed') ...[
+                      const SizedBox(height: 8),
+                      const Text(
+                        'Android can’t verify these manufacturer settings. Confirm them on this phone.',
+                      ),
+                      TextButton(
+                        onPressed: () async {
+                          await native.invokeMethod('reviewedVendor');
+                          if (context.mounted) refresh();
+                        },
+                        child: const Text('I checked these settings'),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
             for (final entry in pagerPermissions.entries)
               if (entry.key != 'vendorReviewed' || vendor != '')
                 ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16),
                   leading: PhosphorIcon(
                     info[entry.key] == true
                         ? PhosphorIconsDuotone.checkCircle
@@ -271,7 +274,6 @@ class _PagerHealthState extends State<PagerHealth> {
   Widget build(BuildContext context) {
     final running = info['running'] == true;
     final colors = Theme.of(context).colorScheme;
-    final sky = _pageColor(context, _lilac);
     final status = pagerStatus(info);
     final last = info['lastSync'] ?? 0;
     final volume = info['volume'] as int?;
@@ -286,15 +288,15 @@ class _PagerHealthState extends State<PagerHealth> {
         : null;
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: sky,
-        title: Text('Pager health', style: _display(21)),
+        flexibleSpace: const _LightField(_lilac),
+        title: const Text('Pager health'),
       ),
       body: SafeArea(
         child: ListView(
           padding: EdgeInsets.zero,
           children: [
-            ColoredBox(
-              color: sky,
+            _LightField(
+              _lilac,
               child: LayoutBuilder(
                 builder: (context, box) => Stack(
                   alignment: Alignment.bottomCenter,
@@ -302,7 +304,7 @@ class _PagerHealthState extends State<PagerHealth> {
                     _art('relay', width: box.maxWidth),
                     Padding(
                       padding: EdgeInsets.fromLTRB(
-                        20,
+                        16,
                         8,
                         box.maxWidth * .39,
                         box.maxWidth * .28,
@@ -315,7 +317,7 @@ class _PagerHealthState extends State<PagerHealth> {
                             alignment: Alignment.centerLeft,
                             child: Text(
                               status,
-                              style: _display(38, color: colors.onSurface),
+                              style: _display(32, color: colors.onSurface),
                             ),
                           ),
                           const SizedBox(height: 8),
@@ -367,7 +369,7 @@ class _PagerHealthState extends State<PagerHealth> {
                                     Expanded(
                                       child: Text(
                                         'Alarm volume',
-                                        style: _display(22),
+                                        style: _display(24),
                                       ),
                                     ),
                                     if (volume != null && maxVolume != null)
@@ -444,7 +446,7 @@ class _PagerHealthState extends State<PagerHealth> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    Text('Phone settings', style: _display(23)),
+                    Text('Phone settings', style: _display(24)),
                     const SizedBox(height: 8),
                     access(
                       'Notifications & display',
@@ -566,7 +568,7 @@ class _IncidentSummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final muted = times.copyWith(color: colors.onSurfaceVariant, fontSize: 13);
+    final muted = times.copyWith(color: colors.onSurfaceVariant, fontSize: 14);
     final a = data['alert'] as RowData;
     final source = data['source'] as String?;
     final title = incidentTitle(a, source);
@@ -595,7 +597,7 @@ class _IncidentSummary extends StatelessWidget {
         const SizedBox(height: 4),
         Text(
           value,
-          style: times.copyWith(fontSize: 15, fontWeight: FontWeight.w600),
+          style: times.copyWith(fontSize: 16, fontWeight: FontWeight.w600),
         ),
       ],
     );
@@ -621,7 +623,7 @@ class _IncidentSummary extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 16),
-          Text(source ?? title, style: _display(28)),
+          Text(source ?? title, style: _display(24)),
           if (source != null && title.isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(
@@ -643,7 +645,7 @@ class _IncidentSummary extends StatelessWidget {
               child: Text(
                 countdown(local(a['deadline']), at),
                 style: _display(
-                  36,
+                  32,
                   color: ink,
                 ).copyWith(fontFeatures: times.fontFeatures),
               ),
@@ -726,7 +728,7 @@ class _TimelineItem extends StatelessWidget {
                     child: Text(
                       action,
                       style: const TextStyle(
-                        fontSize: 15,
+                        fontSize: 14,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -940,7 +942,10 @@ class _IncidentState extends State<Incident> {
     }
     if (drill) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Standby drill')),
+        appBar: AppBar(
+          flexibleSpace: const _LightField(_lilac),
+          title: const Text('Standby drill'),
+        ),
         body: SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -969,7 +974,7 @@ class _IncidentState extends State<Incident> {
     }
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: _pageColor(context, waiting ? _rose : _mint),
+        flexibleSpace: _LightField(waiting ? _rose : _mint),
         title: const Text('Incident'),
         actions: [
           TextButton.icon(
@@ -1048,7 +1053,7 @@ class _IncidentState extends State<Incident> {
                       child: Text(
                         'Timeline',
                         style: TextStyle(
-                          fontSize: 20,
+                          fontSize: 18,
                           fontWeight: FontWeight.w700,
                           letterSpacing: -.5,
                         ),

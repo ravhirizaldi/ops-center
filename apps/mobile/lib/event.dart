@@ -408,7 +408,7 @@ class _EventFormState extends State<EventForm> {
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('People & place', style: _display(21)),
+            Text('People & place', style: _display(24)),
             const SizedBox(height: 8),
             if (admin)
               PickField(

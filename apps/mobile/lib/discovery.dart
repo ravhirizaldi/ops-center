@@ -417,7 +417,7 @@ class _DiscoveryPageState extends State<_DiscoveryPage> {
                           child: Text(
                             label,
                             style: const TextStyle(
-                              fontSize: 13,
+                              fontSize: 12,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -466,7 +466,7 @@ class _DiscoveryPageState extends State<_DiscoveryPage> {
               Text(
                 browsing ? 'Nothing to show yet' : 'No matches for “$query”',
                 textAlign: TextAlign.center,
-                style: _display(21),
+                style: _display(18),
               ),
               if (filter != 'All')
                 TextButton(
@@ -534,7 +534,7 @@ class _DiscoveryPageState extends State<_DiscoveryPage> {
       title: Text(
         item['label'],
         style: TextStyle(
-          fontSize: 15,
+          fontSize: 14,
           fontWeight: unread ? FontWeight.w700 : FontWeight.w500,
         ),
       ),
@@ -631,8 +631,7 @@ class _DiscoveryPageState extends State<_DiscoveryPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      backgroundColor: _pageColor(
-        context,
+      flexibleSpace: _LightField(
         search
             ? _lilac
             : inbox
@@ -660,36 +659,37 @@ class _DiscoveryPageState extends State<_DiscoveryPage> {
       child: Column(
         children: [
           if (search)
-            Container(
-              decoration: BoxDecoration(
-                color: _pageColor(context, _lilac),
-                borderRadius: const BorderRadius.vertical(
-                  bottom: Radius.circular(24),
-                ),
-              ),
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-              child: TextField(
-                controller: input,
-                textInputAction: TextInputAction.search,
-                maxLength: 150,
-                decoration: InputDecoration(
-                  hintText: 'Tasks, people, incidents…',
-                  counterText: '',
-                  prefixIcon: const PhosphorIcon(
-                    PhosphorIconsBold.magnifyingGlass,
+            _LightField(
+              _lilac,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                child: _Glass(
+                  radius: BorderRadius.circular(16),
+                  child: TextField(
+                    controller: input,
+                    textInputAction: TextInputAction.search,
+                    maxLength: 150,
+                    decoration: InputDecoration(
+                      hintText: 'Tasks, people, incidents…',
+                      filled: false,
+                      counterText: '',
+                      prefixIcon: const PhosphorIcon(
+                        PhosphorIconsBold.magnifyingGlass,
+                      ),
+                      suffixIcon: input.text.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: 'Clear search',
+                              icon: const PhosphorIcon(PhosphorIconsBold.x),
+                              onPressed: () {
+                                input.clear();
+                                changeQuery('');
+                              },
+                            ),
+                    ),
+                    onChanged: changeQuery,
                   ),
-                  suffixIcon: input.text.isEmpty
-                      ? null
-                      : IconButton(
-                          tooltip: 'Clear search',
-                          icon: const PhosphorIcon(PhosphorIconsBold.x),
-                          onPressed: () {
-                            input.clear();
-                            changeQuery('');
-                          },
-                        ),
                 ),
-                onChanged: changeQuery,
               ),
             ),
           if (inbox)
@@ -752,7 +752,7 @@ class _DiscoveryPageState extends State<_DiscoveryPage> {
                                   ? 'No notifications here'
                                   : 'No activity history',
                               textAlign: TextAlign.center,
-                              style: _display(23),
+                              style: _display(24),
                             ),
                           ],
                         ),

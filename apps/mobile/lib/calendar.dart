@@ -24,14 +24,14 @@ class _JournalWeek extends StatelessWidget {
     }
 
     return Material(
-      color: _pageColor(context, _lilac),
-      borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
-      clipBehavior: Clip.antiAlias,
+      color: Theme.of(context).scaffoldBackgroundColor,
       child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onHorizontalDragEnd: (drag) {
-          if (drag.primaryVelocity!.abs() > 120) {
-            move(drag.primaryVelocity! < 0 ? 1 : -1);
-          }
+          final velocity = drag.primaryVelocity!;
+          if (velocity.abs() <= 120) return;
+          final target = DateUtils.addDaysToDate(day, velocity < 0 ? 1 : -1);
+          if (!target.isAfter(today)) pick?.call(target);
         },
         child: Column(
           children: [
@@ -65,7 +65,7 @@ class _JournalWeek extends StatelessWidget {
                             fit: BoxFit.scaleDown,
                             child: Text(
                               DateFormat.EEEE().format(day),
-                              style: _display(43),
+                              style: _display(32),
                             ),
                           ),
                           const SizedBox(height: 4),
@@ -128,47 +128,47 @@ class _JournalWeek extends StatelessWidget {
                   ),
                 ],
               ),
-            ),
-            Divider(
-              color: colors.onSurface.withValues(alpha: .15),
-              height: 1,
-              indent: 20,
-              endIndent: 20,
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: AnimatedAlign(
-                      alignment: Alignment((day.weekday - 4) / 3, 0),
-                      duration: motion(context),
-                      curve: Curves.easeOutCubic,
-                      child: FractionallySizedBox(
-                        widthFactor: 1 / 7,
-                        heightFactor: 1,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(24),
-                            color: colors.primary,
+              footer: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: _Glass(
+                  radius: BorderRadius.circular(16),
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: AnimatedAlign(
+                            alignment: Alignment((day.weekday - 4) / 3, 0),
+                            duration: motion(context),
+                            curve: Curves.easeOutCubic,
+                            child: FractionallySizedBox(
+                              widthFactor: 1 / 7,
+                              heightFactor: 1,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(12),
+                                  color: colors.primary,
+                                ),
+                              ),
+                            ),
                           ),
                         ),
-                      ),
+                        Row(
+                          children: [
+                            for (var i = 0; i < 7; i++)
+                              Expanded(
+                                child: _date(
+                                  context,
+                                  DateUtils.addDaysToDate(monday, i),
+                                  today,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
-                  Row(
-                    children: [
-                      for (var i = 0; i < 7; i++)
-                        Expanded(
-                          child: _date(
-                            context,
-                            DateUtils.addDaysToDate(monday, i),
-                            today,
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
+                ),
               ),
             ),
           ],
@@ -211,7 +211,7 @@ class _JournalWeek extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   '${d.day}',
-                  style: _display(20).copyWith(
+                  style: _display(18).copyWith(
                     color: color,
                     decoration: d == today && !active
                         ? TextDecoration.underline
@@ -312,146 +312,163 @@ class AgendaCalendar extends StatelessWidget {
       pick(DateTime(target.year, target.month, math.min(day.day, last)));
     }
 
-    return Material(
-      color: _pageColor(context, _sky),
-      clipBehavior: Clip.antiAlias,
-      borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
-      child: GestureDetector(
-        onHorizontalDragEnd: (drag) {
-          if (drag.primaryVelocity!.abs() > 120) {
-            move(drag.primaryVelocity! < 0 ? 1 : -1);
-          }
-        },
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: TextButton(
-                      style: TextButton.styleFrom(
-                        alignment: Alignment.centerLeft,
-                        foregroundColor: colors.onSurface,
-                      ),
-                      onPressed: () async {
-                        final chosen = await pickMoment(
-                          context,
-                          'Choose date',
-                          day,
-                        );
-                        if (context.mounted && chosen != null) pick(chosen);
-                      },
-                      child: Row(
-                        children: [
-                          Flexible(
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                DateFormat.yMMMM().format(day),
-                                style: _display(29),
+    return _LightField(
+      _sky,
+      fade: true,
+      child: Material(
+        type: MaterialType.transparency,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onHorizontalDragEnd: (drag) {
+            final velocity = drag.primaryVelocity!;
+            if (velocity.abs() <= 120) return;
+            final step = velocity < 0 ? 1 : -1;
+            if (month) return move(step);
+            pick(DateUtils.addDaysToDate(day, step));
+          },
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextButton(
+                        style: TextButton.styleFrom(
+                          alignment: Alignment.centerLeft,
+                          foregroundColor: colors.onSurface,
+                        ),
+                        onPressed: () async {
+                          final chosen = await pickMoment(
+                            context,
+                            'Choose date',
+                            day,
+                          );
+                          if (context.mounted && chosen != null) pick(chosen);
+                        },
+                        child: Row(
+                          children: [
+                            Flexible(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  DateFormat.yMMMM().format(day),
+                                  style: _display(24),
+                                ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          const PhosphorIcon(
-                            PhosphorIconsBold.caretDown,
-                            size: 15,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Previous $unit',
-                    onPressed: () => move(-1),
-                    icon: const PhosphorIcon(
-                      PhosphorIconsBold.caretLeft,
-                      size: 19,
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Next $unit',
-                    onPressed: () => move(1),
-                    icon: const PhosphorIcon(
-                      PhosphorIconsBold.caretRight,
-                      size: 19,
-                    ),
-                  ),
-                ],
-              ),
-              Row(
-                children: [
-                  for (var i = 0; i < 7; i++)
-                    Expanded(
-                      child: Center(
-                        child: Text(
-                          DateFormat.E().format(
-                            DateUtils.addDaysToDate(first, i),
-                          ),
-                          style: TextStyle(
-                            color: colors.onSurface,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
-                            height: 2.2,
-                          ),
+                            const SizedBox(width: 8),
+                            const PhosphorIcon(
+                              PhosphorIconsBold.caretDown,
+                              size: 15,
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                ],
-              ),
-              AnimatedSize(
-                duration: motion(context),
-                curve: Curves.easeOutCubic,
-                alignment: Alignment.topCenter,
-                child: Column(
+                    if (!DateUtils.isSameDay(day, today))
+                      IconButton(
+                        tooltip: 'Today',
+                        color: colors.primary,
+                        onPressed: () => pick(today),
+                        icon: const PhosphorIcon(
+                          PhosphorIconsDuotone.calendarDot,
+                        ),
+                      ),
+                    IconButton(
+                      tooltip: 'Previous $unit',
+                      onPressed: () => move(-1),
+                      icon: const PhosphorIcon(
+                        PhosphorIconsBold.caretLeft,
+                        size: 19,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Next $unit',
+                      onPressed: () => move(1),
+                      icon: const PhosphorIcon(
+                        PhosphorIconsBold.caretRight,
+                        size: 19,
+                      ),
+                    ),
+                  ],
+                ),
+                Row(
                   children: [
-                    for (var week = 0; week < length; week += 7)
-                      Row(
-                        children: [
-                          for (var i = 0; i < 7; i++)
-                            Expanded(
-                              child:
-                                  month &&
-                                      (week + i < start.weekday - 1 ||
-                                          week + i >= cells)
-                                  ? const SizedBox.shrink()
-                                  : _cell(
-                                      context,
-                                      DateUtils.addDaysToDate(first, week + i),
-                                      today,
-                                      marks,
-                                    ),
+                    for (var i = 0; i < 7; i++)
+                      Expanded(
+                        child: Center(
+                          child: Text(
+                            DateFormat.E().format(
+                              DateUtils.addDaysToDate(first, i),
                             ),
+                            style: TextStyle(
+                              color: colors.onSurface,
+                              fontWeight: FontWeight.w600,
+                              fontSize: 12,
+                              height: 2.2,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                AnimatedSize(
+                  duration: motion(context),
+                  curve: Curves.easeOutCubic,
+                  alignment: Alignment.topCenter,
+                  child: Column(
+                    children: [
+                      for (var week = 0; week < length; week += 7)
+                        Row(
+                          children: [
+                            for (var i = 0; i < 7; i++)
+                              Expanded(
+                                child:
+                                    month &&
+                                        (week + i < start.weekday - 1 ||
+                                            week + i >= cells)
+                                    ? const SizedBox.shrink()
+                                    : _cell(
+                                        context,
+                                        DateUtils.addDaysToDate(
+                                          first,
+                                          week + i,
+                                        ),
+                                        today,
+                                        marks,
+                                      ),
+                              ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 20, indent: 10, endIndent: 10),
+                Wrap(
+                  spacing: 16,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    for (final mark in _Mark.values)
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _dot(mark.color(colors), 8),
+                          const SizedBox(width: 8),
+                          Text(
+                            mark.label,
+                            style: TextStyle(
+                              color: colors.onSurface,
+                              fontSize: 12,
+                            ),
+                          ),
                         ],
                       ),
                   ],
                 ),
-              ),
-              const Divider(height: 20, indent: 10, endIndent: 10),
-              Wrap(
-                spacing: 16,
-                runSpacing: 8,
-                alignment: WrapAlignment.center,
-                children: [
-                  for (final mark in _Mark.values)
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _dot(mark.color(colors), 8),
-                        const SizedBox(width: 8),
-                        Text(
-                          mark.label,
-                          style: TextStyle(
-                            color: colors.onSurface,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
-                    ),
-                ],
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

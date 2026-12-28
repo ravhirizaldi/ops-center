@@ -23,11 +23,13 @@ Orbitail Enterprise is the product. Workspace settings control the application n
 
 ## Orbitail Enterprise for Android
 
-The signed Flutter app has its own layout. Use plum ink on lilac-white paper by day and true black behind dark pages at night. Bundle Bricolage Grotesque for headlines and Inter for records, with tabular times. Both fonts and their OFL licenses are in `apps/mobile/assets/`.
+The signed Flutter app has its own layout. Use navy ink on ice blue by day and a midnight header fading to OLED black at night. Bundle Bricolage Grotesque for headlines and Inter for records, with tabular times. Both fonts and their OFL licenses are in `apps/mobile/assets/`.
 
 - Use an 8 dp spacing grid across Android pages, editors and sheets: 8 dp between related controls, 16 dp for standard content insets, and 24 or 32 dp for section breaks. Use 4 dp for compact details. Keep touch targets, system insets and artwork dimensions independent of the spacing grid.
+- Type scale: Bricolage 32 for hero values, 24 for sections and 18 for items. Inter 16 for input and primary records, 14 for supporting data, 12 for metadata. Use tabular figures for times. Keep the alarm countdown oversized.
+- Run the destination color to the screen edges, with a soft light behind the illustration and fine orbital paths. Use frosted material for short summaries or controls over that light, solid surfaces for records and forms. Respect high contrast, reduce motion and OLED black. Never put a blur over the lock-screen alarm or acknowledgement controls.
 - Keep Orbitail's planet-cat mark on the launcher, Android splash, login, unlock and notification icon. Show workspace identity in the signed-in header and Settings, with full details and developer credit in About.
-- Give each destination a job and a paper color: lilac day log, apricot assignments, mint standby, blue calendar. The incident queue changes from mint to coral when incidents are active. Always express urgency and connection state in text too.
+- Let the hero title sit directly on the sky. Tint the light violet for the day log, orchid for tasks, teal for standby and blue for the calendar. Incident light switches from teal to coral when incidents are active. Always express urgency and connection state in text too. Frost the floating dock over scrolling content and reserve its measured height below the last record and the Add button.
 - The ginger cat writes, works at a laptop, sleeps next to the radio and rides on a van. These original SVGs live in `apps/mobile/assets/` alongside the siren. Artwork never contains record text. The selected date moves along the week strip and respects reduced motion.
 - Keep the five destinations fixed within thumb reach. Home and Schedule share a movable floating creation button above the dock, with extra scroll clearance below the last record. Search opens on working shortcuts and relevant records. Sheets group related actions; editors keep Save reachable independently of the scrolling fields.
 - Keep lock-screen alarms separate: high-contrast countdown, explicit drill labeling, generic incident information and immediate acknowledgement.

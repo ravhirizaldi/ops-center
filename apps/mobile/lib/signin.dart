@@ -128,16 +128,30 @@ class _SignIn extends StatelessWidget {
                       top: top + 16,
                       left: 0,
                       right: 0,
-                      child: const _OrbitailWordmark(onSky: true),
+                      child: const Center(
+                        child: _OrbitailWordmark(onSky: true),
+                      ),
                     ),
                     Padding(
                       padding: EdgeInsets.only(top: sheetTop + 16 * (1 - t)),
-                      child: Material(
-                        color: theme.scaffoldBackgroundColor,
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(34),
+                      child: _Glass(
+                        radius: const BorderRadius.vertical(
+                          top: Radius.circular(32),
                         ),
                         child: Container(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                theme.scaffoldBackgroundColor.withValues(
+                                  alpha: .75,
+                                ),
+                                theme.scaffoldBackgroundColor,
+                              ],
+                              stops: const [0, .26],
+                            ),
+                          ),
                           width: bounds.maxWidth,
                           constraints: BoxConstraints(
                             minHeight:
@@ -176,7 +190,7 @@ class _SignIn extends StatelessWidget {
                     children: [
                       Text(
                         state.blocked ? 'Device check failed' : 'Sign in',
-                        style: _display(36),
+                        style: _display(32),
                       ),
                       const SizedBox(height: 4),
                       Text(
@@ -185,7 +199,7 @@ class _SignIn extends StatelessWidget {
                             : 'Use your workspace account.',
                         style: TextStyle(
                           color: colors.onSurfaceVariant,
-                          fontSize: 15,
+                          fontSize: 14,
                         ),
                       ),
                       const SizedBox(height: 24),

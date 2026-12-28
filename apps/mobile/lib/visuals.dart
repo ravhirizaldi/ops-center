@@ -4,14 +4,14 @@ Duration motion(BuildContext context) => MediaQuery.disableAnimationsOf(context)
     ? Duration.zero
     : const Duration(milliseconds: 210);
 
-const _ink = Color(0xff241c43);
-const _violet = Color(0xff5941b1);
+const _ink = Color(0xff152140);
+const _violet = Color(0xff414fad);
 const _butter = Color(0xffffd4a1);
 const _lilac = Color(0xffddd3ff);
 const _mint = Color(0xffb6f2de);
 const _sky = Color(0xffc9e6ff);
 const _rose = Color(0xffffc6b7);
-const _paper = Color(0xfff7f6fc);
+const _paper = Color(0xfff3f7fd);
 
 enum Notice { success, warning, error, info }
 
@@ -141,7 +141,7 @@ class _TopNoticeState extends State<_TopNotice>
                           child: Text(
                             text,
                             style: const TextStyle(
-                              fontSize: 15,
+                              fontSize: 14,
                               fontWeight: FontWeight.w600,
                               color: _ink,
                             ),
@@ -173,16 +173,271 @@ TextStyle _display(double size, {Color? color}) => TextStyle(
   fontFamily: 'Bricolage',
   fontSize: size,
   color: color,
-  fontWeight: size >= 24 ? FontWeight.w800 : FontWeight.w700,
+  fontWeight: size >= 32 ? FontWeight.w700 : FontWeight.w600,
   fontVariations: [FontVariation.opticalSize(size.clamp(14, 48))],
-  height: 1.12,
-  letterSpacing: -size * .012,
+  height: 1.16,
+  letterSpacing: -size * .018,
 );
 
 Color _pageColor(BuildContext context, Color tint) =>
     Theme.of(context).brightness == Brightness.dark
     ? Color.alphaBlend(tint.withValues(alpha: .14), Colors.black)
     : tint;
+
+// The toolbar and the scene share a horizon; only the scene fades into the page.
+class _LightField extends StatelessWidget {
+  const _LightField(
+    this.tint, {
+    this.orbits = false,
+    this.child,
+    this.fade = false,
+  });
+  final Color tint;
+  final bool orbits, fade;
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final high = MediaQuery.highContrastOf(context);
+    final base = dark ? const Color(0xff090f25) : const Color(0xffeaf2ff);
+    final canvas = Theme.of(context).scaffoldBackgroundColor;
+    final light = switch (tint) {
+      _mint => const Color(0xff32adbe),
+      _butter => const Color(0xffbd89cb),
+      _rose => const Color(0xffe07184),
+      _sky => const Color(0xff4493d9),
+      _ => const Color(0xff8564e0),
+    };
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: base,
+        gradient: high
+            ? null
+            : LinearGradient(
+                colors: [
+                  base,
+                  Color.lerp(base, const Color(0xff536aca), dark ? .13 : .08)!,
+                  Color.lerp(base, light, dark ? .26 : .3)!,
+                ],
+                stops: const [0, .48, 1],
+              ),
+      ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: fade || orbits
+              ? LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [canvas.withValues(alpha: 0), canvas],
+                  stops: const [.12, 1],
+                )
+              : null,
+        ),
+        child: orbits && !high
+            ? CustomPaint(painter: _OrbitLines(dark, light), child: child)
+            : child ?? const SizedBox.expand(),
+      ),
+    );
+  }
+}
+
+class _OrbitLines extends CustomPainter {
+  const _OrbitLines(this.dark, this.light);
+  final bool dark;
+  final Color light;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bounds = Offset.zero & size;
+    final w = size.width, h = size.height;
+    final glow = Rect.fromCenter(
+      center: Offset(w * .81, h * .45),
+      width: w * .84,
+      height: h * .94,
+    );
+    canvas.drawRect(
+      bounds,
+      Paint()
+        ..shader = RadialGradient(
+          radius: .5,
+          colors: [
+            light.withValues(alpha: dark ? .54 : .45),
+            const Color(0xff6886ff).withValues(alpha: dark ? .22 : .12),
+            light.withValues(alpha: 0),
+          ],
+        ).createShader(glow),
+    );
+    final paint = Paint();
+    for (var i = 0; i < 26; i++) {
+      paint.color = Colors.white.withValues(
+        alpha: (dark ? .22 : .5) + i % 4 * .1,
+      );
+      canvas.drawCircle(
+        Offset(
+          w * (.48 + (i * 37 % 51) / 100),
+          h * (.05 + (i * 19 % 79) / 100),
+        ),
+        i % 5 == 0 ? 1.25 : .62,
+        paint,
+      );
+    }
+    paint
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = .8
+      ..shader = LinearGradient(
+        colors: [
+          Colors.transparent,
+          Colors.white.withValues(alpha: dark ? .28 : .9),
+          Colors.transparent,
+        ],
+        stops: const [.25, .81, 1],
+      ).createShader(bounds);
+    canvas.drawPath(
+      Path()
+        ..moveTo(0, h * .89)
+        ..quadraticBezierTo(w * .65, h * .88, w, h * .1),
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_OrbitLines oldDelegate) =>
+      oldDelegate.dark != dark || oldDelegate.light != light;
+}
+
+class _GlassEdge extends CustomPainter {
+  const _GlassEdge(this.radius, this.dark);
+  final BorderRadius radius;
+  final bool dark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final rim = radius.toRRect(rect).scaleRadii();
+    final paint = Paint()..style = PaintingStyle.stroke;
+    paint.shader = LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: dark
+          ? const [
+              Color(0x9cf6fbff),
+              Color(0x386991f4),
+              Color(0x337f9de2),
+              Color(0x54bcd6ff),
+            ]
+          : const [
+              Colors.white,
+              Color(0xaaffffff),
+              Color(0x306b82a4),
+              Colors.white,
+            ],
+      stops: const [0, .32, .7, 1],
+    ).createShader(rect);
+    canvas.drawRRect(rim.deflate(.5), paint..strokeWidth = 1);
+  }
+
+  @override
+  bool shouldRepaint(_GlassEdge old) =>
+      old.radius != radius || old.dark != dark;
+}
+
+class _Glass extends StatelessWidget {
+  const _Glass({
+    required this.child,
+    this.radius = const BorderRadius.all(Radius.circular(24)),
+    this.floating = false,
+  });
+  final Widget child;
+  final BorderRadius radius;
+  final bool floating;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final dark = colors.brightness == Brightness.dark;
+    final solid = MediaQuery.highContrastOf(context);
+    final shadow = dark ? Colors.black : _ink;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: [
+          if (floating)
+            BoxShadow(
+              color: shadow.withValues(alpha: dark ? .6 : .18),
+              offset: const Offset(0, -4),
+              blurRadius: 20,
+              blurStyle: BlurStyle.outer,
+            ),
+          BoxShadow(
+            color: shadow.withValues(
+              alpha: floating
+                  ? .22
+                  : dark
+                  ? .18
+                  : .07,
+            ),
+            offset: const Offset(0, 4),
+            blurRadius: floating ? 8 : 16,
+            blurStyle: BlurStyle.outer,
+          ),
+        ],
+      ),
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          border: floating
+              ? Border.all(
+                  color: solid
+                      ? colors.onSurface
+                      : (dark ? Colors.white : _violet).withValues(alpha: .24),
+                )
+              : null,
+        ),
+        child: ClipRRect(
+          borderRadius: radius,
+          child: BackdropFilter(
+            enabled: !solid && !MediaQuery.disableAnimationsOf(context),
+            filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+            child: CustomPaint(
+              foregroundPainter: solid ? null : _GlassEdge(radius, dark),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: solid ? colors.surface : null,
+                  gradient: solid
+                      ? null
+                      : LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: switch ((floating, dark)) {
+                            (true, true) => const [
+                              Color(0xdd263557),
+                              Color(0xde0c1733),
+                            ],
+                            (true, false) => const [
+                              Color(0xbadce7ff),
+                              Color(0xc8f3f8ff),
+                            ],
+                            (false, true) => const [
+                              Color(0xba273552),
+                              Color(0xb8101b36),
+                            ],
+                            (false, false) => const [
+                              Color(0xcaffffff),
+                              Color(0x9deaf2ff),
+                            ],
+                          },
+                        ),
+                ),
+                child: Material(type: MaterialType.transparency, child: child),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 Widget _art(String name, {double? width, double? height}) => SvgPicture.asset(
   'assets/$name.svg',
@@ -324,95 +579,80 @@ class WorkDock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: colors.outlineVariant)),
-      ),
-      child: SafeArea(
-        top: false,
-        minimum: const EdgeInsets.fromLTRB(4, 4, 4, 8),
-        child: Row(
-          children: [
-            for (final (i, item) in destinations.indexed)
-              Expanded(
-                child: Semantics(
-                  button: true,
-                  selected: i == index,
-                  child: InkWell(
-                    onTap: () => select(i),
-                    highlightColor: Colors.transparent,
-                    child: Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 2),
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 8,
-                        horizontal: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: i == index ? item.tint : Colors.transparent,
-                        borderRadius: const BorderRadius.only(
-                          topLeft: Radius.circular(18),
-                          topRight: Radius.circular(18),
-                          bottomLeft: Radius.circular(8),
-                          bottomRight: Radius.circular(8),
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      child: _Glass(
+        floating: true,
+        radius: BorderRadius.circular(20),
+        child: Padding(
+          padding: const EdgeInsets.all(4),
+          child: Row(
+            children: [
+              for (final (i, item) in destinations.indexed)
+                Expanded(
+                  child: Semantics(
+                    button: true,
+                    selected: i == index,
+                    child: InkWell(
+                      onTap: () => select(i),
+                      highlightColor: Colors.transparent,
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: 48),
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 4,
+                          horizontal: 2,
                         ),
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          TweenAnimationBuilder<double>(
-                            key: ValueKey(i == index),
-                            tween: Tween(begin: i == index ? 0 : 1, end: 1),
-                            duration: motion(context),
-                            builder: (_, t, child) {
-                              final lift = math.sin(math.pi * t);
-                              return Transform.translate(
-                                offset: Offset(0, -5 * lift),
-                                child: Transform.rotate(
-                                  angle: i == index ? -.12 - .18 * lift : 0,
-                                  child: child,
-                                ),
-                              );
-                            },
-                            child: SizedBox(
-                              height: 27,
+                        decoration: BoxDecoration(
+                          color: i == index
+                              ? colors.primary.withValues(alpha: .12)
+                              : null,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            SizedBox(
+                              height: 24,
                               child: Center(
                                 child: Badge.count(
                                   count: count,
                                   isLabelVisible: i == 1 && count > 0,
                                   child: PhosphorIcon(
                                     i == index ? item.active : item.icon,
-                                    size: 24,
+                                    size: 22,
                                     color: i == index
-                                        ? _ink
+                                        ? colors.primary
                                         : colors.onSurfaceVariant,
                                   ),
                                 ),
                               ),
                             ),
-                          ),
-                          const SizedBox(height: 2),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              item.label,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: i == index
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                                color: i == index
-                                    ? _ink
-                                    : colors.onSurfaceVariant,
+                            const SizedBox(height: 2),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                item.label,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: i == index
+                                      ? FontWeight.w600
+                                      : FontWeight.w500,
+                                  color: i == index
+                                      ? colors.primary
+                                      : colors.onSurfaceVariant,
+                                ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -422,7 +662,7 @@ class WorkDock extends StatelessWidget {
 class _FloatingAdd extends StatefulWidget {
   const _FloatingAdd(this.onPressed);
   final VoidCallback? onPressed;
-  static const size = 52.0, inset = 12.0;
+  static const size = 48.0, inset = 16.0;
   @override
   State<_FloatingAdd> createState() => _FloatingAddState();
 }
@@ -468,7 +708,7 @@ class _FloatingAddState extends State<_FloatingAdd> {
                   backgroundColor: colors.primary,
                   foregroundColor: colors.onPrimary,
                   shape: const CircleBorder(),
-                  elevation: 4,
+                  elevation: 2,
                   child: const PhosphorIcon(PhosphorIconsBold.plus, size: 26),
                 ),
               ),
@@ -494,27 +734,52 @@ class _Scene extends StatelessWidget {
   final Widget child;
   final Widget? footer;
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: _pageColor(context, tint),
-      borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
-    ),
+  Widget build(BuildContext context) => _LightField(
+    tint,
+    orbits: true,
     child: Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 4, 16),
-          child: Row(
-            children: [
-              Expanded(flex: compact ? 66 : 55, child: child),
-              Expanded(
-                flex: compact ? 34 : 45,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxHeight: compact ? 90 : 148),
-                  child: _art(art),
-                ),
+        LayoutBuilder(
+          builder: (context, bounds) {
+            final tight =
+                bounds.maxWidth < 360 ||
+                MediaQuery.textScalerOf(context).scale(16) > 19;
+            final artWidth = math.min(
+              compact ? 128.0 : 184.0,
+              bounds.maxWidth *
+                  (tight
+                      ? .26
+                      : compact
+                      ? .3
+                      : .36),
+            );
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(24, 8, 16, 8),
+              child: Row(
+                children: [
+                  Expanded(child: child),
+                  const SizedBox(width: 8),
+                  ShaderMask(
+                    blendMode: BlendMode.srcATop,
+                    shaderCallback: (rect) => LinearGradient(
+                      begin: Alignment.topRight,
+                      end: Alignment.bottomLeft,
+                      colors: [
+                        Colors.white.withValues(alpha: .08),
+                        Colors.transparent,
+                        _violet.withValues(alpha: .22),
+                      ],
+                    ).createShader(rect),
+                    child: _art(
+                      art,
+                      width: artWidth,
+                      height: compact ? 88 : 120,
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            );
+          },
         ),
         ?footer,
       ],
@@ -599,7 +864,7 @@ class _EntryPass extends StatelessWidget {
                 child: Text(
                   label,
                   textAlign: TextAlign.center,
-                  style: _display(19, color: ink),
+                  style: _display(18, color: ink),
                 ),
               ),
             ),
@@ -641,63 +906,67 @@ class _Arrival extends StatelessWidget {
             : unlock == null
             ? _paper
             : Color.lerp(_paper, tint, .45),
-        body: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const _OrbitailWordmark(),
-                  const SizedBox(height: 48),
-                  TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0, end: 1),
-                    duration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : const Duration(milliseconds: 540),
-                    curve: Curves.easeOutCubic,
-                    builder: (_, v, cat) => Transform.translate(
-                      offset: Offset(120 * (v - 1), 0),
-                      child: cat,
-                    ),
-                    child: _art(
-                      unlock == null ? 'orbi-pilot' : 'welcome-$scene',
-                      width: 316,
-                    ),
-                  ),
-                  const SizedBox(height: 48),
-                  if (unlock == null) ...[
-                    const Text('Opening workspace…'),
-                    const SizedBox(height: 16),
-                    if (!MediaQuery.disableAnimationsOf(context))
-                      const SizedBox(
-                        width: 144,
-                        child: LinearProgressIndicator(minHeight: 3),
+        body: _LightField(
+          tint,
+          orbits: true,
+          child: SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const _OrbitailWordmark(),
+                    const SizedBox(height: 32),
+                    TweenAnimationBuilder<double>(
+                      tween: Tween(begin: 0, end: 1),
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 540),
+                      curve: Curves.easeOutCubic,
+                      builder: (_, v, cat) => Transform.translate(
+                        offset: Offset(120 * (v - 1), 0),
+                        child: cat,
                       ),
-                  ] else ...[
-                    Text(
-                      name?.isNotEmpty == true
-                          ? '$greeting,\n$name!'
-                          : 'Welcome back',
-                      style: _display(38),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Use your fingerprint or screen lock',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      child: _art(
+                        unlock == null ? 'orbi-pilot' : 'welcome-$scene',
+                        width: 316,
                       ),
                     ),
                     const SizedBox(height: 32),
-                    _EntryPass(
-                      prompting ? 'Verifying…' : 'Unlock workspace',
-                      prompting ? null : unlock,
-                      unlock: true,
-                    ),
+                    if (unlock == null) ...[
+                      const Text('Opening workspace…'),
+                      const SizedBox(height: 16),
+                      if (!MediaQuery.disableAnimationsOf(context))
+                        const SizedBox(
+                          width: 144,
+                          child: LinearProgressIndicator(minHeight: 3),
+                        ),
+                    ] else ...[
+                      Text(
+                        name?.isNotEmpty == true
+                            ? '$greeting,\n$name!'
+                            : 'Welcome back',
+                        style: _display(32),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Use your fingerprint or screen lock',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 32),
+                      _EntryPass(
+                        prompting ? 'Verifying…' : 'Unlock workspace',
+                        prompting ? null : unlock,
+                        unlock: true,
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
@@ -746,6 +1015,7 @@ class StatusTag extends StatelessWidget {
         switch (text) {
           'Blocked' || 'Overdue' => colors.error,
           'Done' ||
+          'Completed' ||
           'Submitted' ||
           'On duty' ||
           'Connected' ||
@@ -770,7 +1040,7 @@ class StatusTag extends StatelessWidget {
             text,
             style: TextStyle(
               color: ink,
-              fontSize: 13,
+              fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
           ),

@@ -346,13 +346,13 @@ class _ActivityFormState extends State<ActivityForm> {
           children: [
             Text(
               from ? 'Start time' : 'End time',
-              style: const TextStyle(fontSize: 13),
+              style: const TextStyle(fontSize: 14),
             ),
             if (value.isNotEmpty)
               Text(
                 value,
                 style: times.copyWith(
-                  fontSize: 17,
+                  fontSize: 16,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -547,7 +547,7 @@ class _ActivityFormState extends State<ActivityForm> {
                           Expanded(
                             child: Text(
                               DateFormat('EEEE, d MMMM yyyy').format(date),
-                              style: _display(19),
+                              style: _display(18),
                             ),
                           ),
                           const PhosphorIcon(

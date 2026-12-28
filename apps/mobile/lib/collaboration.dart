@@ -48,7 +48,7 @@ class _Attachment extends StatelessWidget {
                 foregroundColor: Colors.white,
                 title: Text(
                   file['name'],
-                  style: _display(20, color: Colors.white),
+                  style: _display(18, color: Colors.white),
                 ),
               ),
               body: Center(
@@ -167,8 +167,8 @@ class _DiscussionState extends State<_Discussion> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      backgroundColor: _pageColor(context, _sky),
-      title: Text(widget.title, style: _display(21), maxLines: 2),
+      flexibleSpace: const _LightField(_sky),
+      title: Text(widget.title, style: _display(18), maxLines: 2),
     ),
     body: SafeArea(
       child: Column(

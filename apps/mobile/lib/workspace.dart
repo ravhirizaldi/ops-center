@@ -335,7 +335,7 @@ class _WorkspaceState extends State<Workspace> {
                         children: [
                           _art(art, height: 84),
                           const SizedBox(height: 8),
-                          Text(label, style: _display(22)),
+                          Text(label, style: _display(18)),
                         ],
                       ),
                     ),
@@ -487,7 +487,7 @@ class _WorkspaceState extends State<Workspace> {
           textAlign: TextAlign.center,
           style: const TextStyle(
             fontWeight: FontWeight.w600,
-            fontSize: 17,
+            fontSize: 16,
             letterSpacing: -.35,
           ),
         ),
@@ -555,8 +555,12 @@ class _WorkspaceState extends State<Workspace> {
   }
 
   Widget switcher(String a, String b, bool value, ValueChanged<bool>? change) =>
-      Padding(
-        padding: const EdgeInsets.only(bottom: 8),
+      DecoratedBox(
+        decoration: BoxDecoration(
+          border: tab == 4
+              ? null
+              : Border(bottom: BorderSide(color: colors.outlineVariant)),
+        ),
         child: Stack(
           alignment: Alignment.bottomCenter,
           children: [
@@ -566,27 +570,12 @@ class _WorkspaceState extends State<Workspace> {
               alignment: value ? Alignment.centerRight : Alignment.centerLeft,
               child: FractionallySizedBox(
                 widthFactor: .5,
-                child: Center(
-                  child: Transform.rotate(
-                    angle: -.035,
-                    child: Container(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      height: 9,
-                      width: 90,
-                      decoration: BoxDecoration(
-                        color: tab == 4
-                            ? colors.onSurface.withValues(alpha: .14)
-                            : destinations[tab].tint.withValues(
-                                alpha: colors.brightness == Brightness.dark
-                                    ? .29
-                                    : 1,
-                              ),
-                        borderRadius: const BorderRadius.horizontal(
-                          left: Radius.circular(9),
-                          right: Radius.circular(3),
-                        ),
-                      ),
-                    ),
+                child: Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 16),
+                  height: 2,
+                  decoration: BoxDecoration(
+                    color: colors.primary,
+                    borderRadius: BorderRadius.circular(2),
                   ),
                 ),
               ),
@@ -604,12 +593,13 @@ class _WorkspaceState extends State<Workspace> {
                               : colors.onSurfaceVariant,
                           disabledForegroundColor: colors.onSurfaceVariant,
                           padding: const EdgeInsets.symmetric(
-                            vertical: 16,
+                            vertical: 8,
                             horizontal: 4,
                           ),
-                          textStyle: _display(18).copyWith(
+                          textStyle: TextStyle(
+                            fontSize: 14,
                             fontWeight: value == (i == 1)
-                                ? FontWeight.w700
+                                ? FontWeight.w600
                                 : FontWeight.w500,
                           ),
                         ),
@@ -653,7 +643,7 @@ class _WorkspaceState extends State<Workspace> {
                     DateFormat('MMM').format(start),
                     style: TextStyle(
                       color: ink,
-                      fontSize: 13,
+                      fontSize: 12,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -662,7 +652,7 @@ class _WorkspaceState extends State<Workspace> {
                     '${start.day}',
                     style: times.copyWith(
                       color: ink,
-                      fontSize: 23,
+                      fontSize: 24,
                       height: 1.05,
                       fontWeight: FontWeight.w700,
                     ),
@@ -681,11 +671,11 @@ class _WorkspaceState extends State<Workspace> {
                   style: times.copyWith(
                     fontWeight: FontWeight.w600,
                     color: ink,
-                    fontSize: 13,
+                    fontSize: 14,
                   ),
                 ),
                 const SizedBox(height: 4),
-                Text(r['title'], style: _display(19)),
+                Text(r['title'], style: _display(18)),
                 const SizedBox(height: 4),
                 Text(
                   '${r['type']} · ${project(r['project'])}',
@@ -729,7 +719,7 @@ class _WorkspaceState extends State<Workspace> {
                           Text(
                             row['startTime'],
                             style: times.copyWith(
-                              fontSize: 15,
+                              fontSize: 16,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
@@ -737,7 +727,7 @@ class _WorkspaceState extends State<Workspace> {
                           Text(
                             row['endTime'] ?? '',
                             style: times.copyWith(
-                              fontSize: 13,
+                              fontSize: 12,
                               color: colors.onSurfaceVariant,
                             ),
                           ),
@@ -785,7 +775,7 @@ class _WorkspaceState extends State<Workspace> {
                         Text(
                           row['title'],
                           style: const TextStyle(
-                            fontSize: 17,
+                            fontSize: 16,
                             letterSpacing: -.4,
                             fontWeight: FontWeight.w600,
                           ),
@@ -796,7 +786,7 @@ class _WorkspaceState extends State<Workspace> {
                           style: TextStyle(
                             color: colors.primary,
                             fontWeight: FontWeight.w500,
-                            fontSize: 13,
+                            fontSize: 12,
                           ),
                         ),
                         if ((row['performed'] ?? '').isNotEmpty) ...[
@@ -838,6 +828,9 @@ class _WorkspaceState extends State<Workspace> {
   Future<void> details(RowData r, {bool event = false}) async {
     final editable =
         admin || (event ? r['organizer'] : r['member']) == me['id'];
+    final String category = (event ? r['type'] : r['category']) ?? '';
+    Widget fact(PhosphorDuotoneIconData icon, String label) =>
+        detailLine(icon, label, color: colors.onSurface);
     await workSheet<void>(
       context,
       r['title'],
@@ -848,55 +841,60 @@ class _WorkspaceState extends State<Workspace> {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: _pageColor(context, event ? _sky : _butter),
-              borderRadius: BorderRadius.circular(18),
+              color: colors.surface,
+              border: Border.all(color: colors.outlineVariant),
+              borderRadius: BorderRadius.circular(16),
             ),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    if ((r['status'] ?? '').isNotEmpty) StatusTag(r['status']),
-                    if (event) StatusTag(r['type']),
-                    if (!event && (r['category'] ?? '').isNotEmpty)
-                      StatusTag(r['category']),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                detailLine(
-                  PhosphorIconsDuotone.folderOpen,
-                  project(r['project']),
-                ),
+                if (category.isNotEmpty || (r['status'] ?? '').isNotEmpty) ...[
+                  Wrap(
+                    spacing: 16,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (category.isNotEmpty)
+                        Text(
+                          category,
+                          style: _display(18, color: colors.onSurface),
+                        ),
+                      if ((r['status'] ?? '').isNotEmpty)
+                        StatusTag(r['status']),
+                    ],
+                  ),
+                  const Divider(height: 24),
+                ],
+                fact(PhosphorIconsDuotone.folderOpen, project(r['project'])),
                 const SizedBox(height: 8),
                 if (event)
-                  detailLine(
+                  fact(
                     PhosphorIconsDuotone.clock,
                     '${r['allDay'] == true ? 'All day · ' : ''}${stamp(r['start'])} – ${stamp(r['end'])}',
                   ),
                 if (!event)
-                  detailLine(
+                  fact(
                     PhosphorIconsDuotone.clock,
                     '${DateFormat('EEE, d MMM y').format(DateTime.parse(r['date'] ?? date))}${(r['startTime'] ?? '').isEmpty ? '' : ' · ${r['startTime']} – ${r['endTime']}'}',
                   ),
                 if (event && r['organizer'] != null) ...[
                   const SizedBox(height: 8),
-                  detailLine(
+                  fact(
                     PhosphorIconsDuotone.userCircle,
                     'Organizer · ${name(r['organizer'])}',
                   ),
                 ],
                 if (event && (r['participants'] as List).isNotEmpty) ...[
                   const SizedBox(height: 8),
-                  detailLine(
+                  fact(
                     PhosphorIconsDuotone.users,
                     (r['participants'] as List).map(name).join(', '),
                   ),
                 ],
                 if (!event) ...[
                   const SizedBox(height: 8),
-                  detailLine(
+                  fact(
                     PhosphorIconsDuotone.briefcase,
                     [
                       if ((r['client'] ?? '') != '') r['client'],
@@ -908,7 +906,7 @@ class _WorkspaceState extends State<Workspace> {
                 ],
                 if ((r['location'] ?? '').isNotEmpty) ...[
                   const SizedBox(height: 8),
-                  detailLine(PhosphorIconsDuotone.mapPin, r['location']),
+                  fact(PhosphorIconsDuotone.mapPin, r['location']),
                 ],
               ],
             ),
@@ -928,7 +926,7 @@ class _WorkspaceState extends State<Workspace> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(label, style: _display(19)),
+                    Text(label, style: _display(18)),
                     const SizedBox(height: 4),
                     SelectableText(
                       r[field].toString(),
@@ -1084,7 +1082,7 @@ class _WorkspaceState extends State<Workspace> {
                 text: '${minutes ~/ 60}h ${minutes % 60}m',
                 style: times.copyWith(
                   fontWeight: FontWeight.w700,
-                  fontSize: 20,
+                  fontSize: 18,
                   letterSpacing: -.6,
                 ),
                 children: [
@@ -1132,7 +1130,7 @@ class _WorkspaceState extends State<Workspace> {
             const SizedBox(height: 8),
             Text(
               'Due today · $done of ${due.length} done',
-              style: TextStyle(color: colors.onSurfaceVariant, fontSize: 13),
+              style: TextStyle(color: colors.onSurfaceVariant, fontSize: 14),
             ),
           ],
           for (final t in deadlines.take(2))
@@ -1151,7 +1149,7 @@ class _WorkspaceState extends State<Workspace> {
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontWeight: FontWeight.w600,
-                  fontSize: 15,
+                  fontSize: 16,
                 ),
               ),
               trailing: Text(
@@ -1232,14 +1230,19 @@ class _WorkspaceState extends State<Workspace> {
                 : '$count active ${count == 1 ? 'incident' : 'incidents'}',
             style: _display(32),
           ),
-          TextButton.icon(
-            style: TextButton.styleFrom(padding: EdgeInsets.zero),
-            onPressed: loading ? null : filterAlerts,
-            icon: const PhosphorIcon(PhosphorIconsDuotone.funnel, size: 20),
-            label: Text(
-              alertFilters.isEmpty
-                  ? 'Search & filter'
-                  : 'Filters · ${alertFilters.length}',
+          const SizedBox(height: 8),
+          _Glass(
+            child: TextButton.icon(
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+              ),
+              onPressed: loading ? null : filterAlerts,
+              icon: const PhosphorIcon(PhosphorIconsDuotone.funnel, size: 20),
+              label: Text(
+                alertFilters.isEmpty
+                    ? 'Search & filter'
+                    : 'Filters · ${alertFilters.length}',
+              ),
             ),
           ),
         ],
@@ -1283,7 +1286,7 @@ class _WorkspaceState extends State<Workspace> {
                 ? _recoveryColor(colors)
                 : colors.error,
           ),
-          title: Text('Pager · ${pagerStatus(device)}', style: _display(19)),
+          title: Text('Pager · ${pagerStatus(device)}', style: _display(18)),
           subtitle: Text(
             (device['lastSync'] ?? 0) > 0
                 ? 'Last check ${DateFormat.Hms().format(DateTime.fromMillisecondsSinceEpoch(device['lastSync']))}'
@@ -1345,7 +1348,7 @@ class _WorkspaceState extends State<Workspace> {
               ],
             ),
             const SizedBox(height: 8),
-            Text(r['source'], style: _display(23)),
+            Text(r['source'], style: _display(24)),
             if (r['title'] != r['source'])
               Text(
                 incidentTitle(r, r['source']),
@@ -1470,7 +1473,7 @@ class _WorkspaceState extends State<Workspace> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(t['title'], style: _display(20)),
+                Text(t['title'], style: _display(18)),
                 const SizedBox(height: 4),
                 Text(
                   '${project(t['project'])}${(tab == 2 && teamTasks) || (tab == 4 && teamCalendar) ? ' · ${name(t['assignee'])}' : ''}',
@@ -1491,7 +1494,7 @@ class _WorkspaceState extends State<Workspace> {
                             ? colors.error
                             : colors.onSurfaceVariant,
                         fontWeight: FontWeight.w500,
-                        fontSize: 13,
+                        fontSize: 12,
                       ),
                     ),
                     StatusTag(t['status']),
@@ -1507,7 +1510,7 @@ class _WorkspaceState extends State<Workspace> {
                         Text(
                           t['priority'],
                           style: TextStyle(
-                            fontSize: 13,
+                            fontSize: 12,
                             color: colors.onSurfaceVariant,
                           ),
                         ),
@@ -1617,23 +1620,29 @@ class _WorkspaceState extends State<Workspace> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '${active.length} open ${active.length == 1 ? 'task' : 'tasks'}',
-              style: _display(34),
+              active.isEmpty
+                  ? 'All clear'
+                  : '${active.length} open ${active.length == 1 ? 'task' : 'tasks'}',
+              style: _display(32),
             ),
-            const SizedBox(height: 8),
-            Text(
-              '$lateCount overdue · $todayCount today',
-              style: const TextStyle(fontWeight: FontWeight.w500),
-            ),
-            const SizedBox(height: 8),
-            FilledButton.icon(
-              onPressed: editTask,
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(48, 44),
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+            if (active.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                '$lateCount overdue · $todayCount today',
+                style: const TextStyle(fontWeight: FontWeight.w500),
               ),
-              icon: const PhosphorIcon(PhosphorIconsBold.plus, size: 18),
-              label: const Text('New task'),
+            ],
+            const SizedBox(height: 8),
+            _Glass(
+              child: TextButton.icon(
+                onPressed: editTask,
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                ),
+                icon: const PhosphorIcon(PhosphorIconsBold.plus, size: 18),
+                label: const Text('New task'),
+              ),
             ),
           ],
         ),
@@ -1734,7 +1743,7 @@ class _WorkspaceState extends State<Workspace> {
         children: [
           Row(
             children: [
-              Expanded(child: Text(project(s['project']), style: _display(21))),
+              Expanded(child: Text(project(s['project']), style: _display(18))),
               StatusTag(
                 active
                     ? 'On duty'
@@ -1771,11 +1780,11 @@ class _WorkspaceState extends State<Workspace> {
                       children: [
                         FittedBox(
                           fit: BoxFit.scaleDown,
-                          child: Text(clock(s[key]), style: _display(26)),
+                          child: Text(clock(s[key]), style: _display(24)),
                         ),
                         Text(
                           DateFormat('EEE, d MMM').format(local(s[key])),
-                          style: times.copyWith(fontSize: 13),
+                          style: times.copyWith(fontSize: 14),
                         ),
                       ],
                     ),
@@ -1918,7 +1927,7 @@ class _WorkspaceState extends State<Workspace> {
                 radius: 12,
                 backgroundColor: palette[id.hashCode % palette.length],
                 foregroundColor: _ink,
-                child: Text(initials, style: _display(11)),
+                child: Text(initials, style: _display(12)),
               ),
             ),
             const SizedBox(width: 8),
@@ -1927,7 +1936,7 @@ class _WorkspaceState extends State<Workspace> {
                 label,
                 style: const TextStyle(
                   fontWeight: FontWeight.w600,
-                  fontSize: 13,
+                  fontSize: 14,
                 ),
               ),
             ),
@@ -1990,7 +1999,7 @@ class _WorkspaceState extends State<Workspace> {
               Text(
                 span,
                 style: times.copyWith(
-                  fontSize: 13,
+                  fontSize: 14,
                   fontWeight: FontWeight.w700,
                   color: colors.primary,
                 ),
@@ -2009,7 +2018,7 @@ class _WorkspaceState extends State<Workspace> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (!side) ...[timeBlock, const SizedBox(height: 4)],
-              Text(title, style: _display(expanded ? 21 : 18)),
+              Text(title, style: _display(expanded ? 24 : 18)),
               if (secondary.isNotEmpty) ...[
                 const SizedBox(height: 4),
                 Text(
@@ -2018,7 +2027,7 @@ class _WorkspaceState extends State<Workspace> {
                   overflow: expanded ? null : TextOverflow.ellipsis,
                   style: TextStyle(
                     color: colors.onSurfaceVariant,
-                    fontSize: 13,
+                    fontSize: 14,
                     height: 1.4,
                   ),
                 ),
@@ -2087,7 +2096,7 @@ class _WorkspaceState extends State<Workspace> {
                         children: [
                           Text(
                             DateFormat('EEEE, d MMM').format(at),
-                            style: _display(19),
+                            style: _display(18),
                           ),
                           const SizedBox(height: 4),
                           Text(
@@ -2154,7 +2163,7 @@ class _WorkspaceState extends State<Workspace> {
           foregroundColor: colors.onSurface,
           child: Text((u['name'] as String).characters.first.toUpperCase()),
         ),
-        title: Text(u['name'], style: _display(17)),
+        title: Text(u['name'], style: _display(18)),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -2169,7 +2178,7 @@ class _WorkspaceState extends State<Workspace> {
                 line,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 13, color: colors.onSurfaceVariant),
+                style: TextStyle(fontSize: 14, color: colors.onSurfaceVariant),
               ),
           ],
         ),
@@ -2257,31 +2266,18 @@ class _WorkspaceState extends State<Workspace> {
       (t) => t['end'] == dateKey(day) && t['status'] != 'Done',
     );
     return [
-      ColoredBox(
-        color: _pageColor(context, _sky),
+      _LightField(
+        _sky,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: switcher(
-                  'Month',
-                  'Week',
-                  !month,
-                  (week) => setState(() => month = !week),
-                ),
-              ),
-              const SizedBox(width: 16),
-              TextButton.icon(
-                icon: const PhosphorIcon(
-                  PhosphorIconsDuotone.calendarDot,
-                  size: 18,
-                ),
-                onPressed: () => pickAgenda(now()),
-                label: const Text('Today'),
-              ),
-            ],
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: _Glass(
+            radius: BorderRadius.circular(16),
+            child: switcher(
+              'Month',
+              'Week',
+              !month,
+              (week) => setState(() => month = !week),
+            ),
           ),
         ),
       ),
@@ -2467,33 +2463,43 @@ class _WorkspaceState extends State<Workspace> {
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              pagerStatus(device) == 'Connected'
-                  ? 'Pager connected'
-                  : pagerStatus(device),
-              style: _display(22),
+            Row(
+              children: [
+                if (pagerStatus(device) == 'Connected') ...[
+                  Icon(Icons.circle, size: 8, color: _recoveryColor(colors)),
+                  const SizedBox(width: 8),
+                ],
+                Expanded(
+                  child: Text(
+                    pagerStatus(device) == 'Connected'
+                        ? 'Pager connected'
+                        : pagerStatus(device),
+                    style: _display(18),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 4),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                minimumSize: const Size(48, 48),
-              ),
-              onPressed: pager,
-              icon: const PhosphorIcon(
-                PhosphorIconsDuotone.bellRinging,
-                size: 18,
-              ),
-              label: const FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text('Manage pager'),
+            const SizedBox(height: 8),
+            _Glass(
+              child: TextButton.icon(
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                ),
+                onPressed: pager,
+                icon: const PhosphorIcon(
+                  PhosphorIconsDuotone.bellRinging,
+                  size: 18,
+                ),
+                label: const FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('Manage pager'),
+                ),
               ),
             ),
           ],
         ),
         compact: true,
       ),
-      const SizedBox(height: 8),
       switcher(
         'Team',
         'My coverage',
@@ -2536,17 +2542,15 @@ class _WorkspaceState extends State<Workspace> {
     }
   }
 
-  Color get cover => _pageColor(
-    context,
-    tab == 1 && count == 0 ? _mint : destinations[tab].tint,
-  );
-
   @override
   Widget build(BuildContext context) => Scaffold(
+    extendBody: true,
     appBar: AppBar(
-      backgroundColor: cover,
+      flexibleSpace: _LightField(
+        tab == 1 && count == 0 ? _mint : destinations[tab].tint,
+      ),
       animateColor: !MediaQuery.disableAnimationsOf(context),
-      titleSpacing: 12,
+      titleSpacing: 16,
       title: Semantics(
         button: ready,
         hint: ready ? 'About Orbitail' : null,
@@ -2602,7 +2606,7 @@ class _WorkspaceState extends State<Workspace> {
                   .map((s) => s.characters.first)
                   .join()
                   .toUpperCase(),
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
             ),
           ),
           onPressed: () async {
@@ -2626,98 +2630,118 @@ class _WorkspaceState extends State<Workspace> {
         ),
       ],
     ),
-    body: SafeArea(
-      bottom: false,
-      child: Column(
-        children: [
-          if (loading && !ready)
-            Expanded(
-              child: ListView(
-                padding: EdgeInsets.zero,
-                children: [
-                  if (tab == 0) _JournalWeek(DateUtils.dateOnly(now()), null),
-                  const SizedBox(height: 16),
-                  const Padding(
-                    padding: EdgeInsets.all(16),
-                    child: _LoadingRows(),
-                  ),
-                ],
-              ),
-            ),
-          if (silenced.isNotEmpty)
-            Material(
-              color: colors.primaryContainer,
-              child: ListTile(
-                leading: const PhosphorIcon(PhosphorIconsDuotone.speakerSlash),
-                title: Text(
-                  silenced.startsWith('drill:')
-                      ? 'DRILL · Silenced'
-                      : 'Incident silenced',
-                ),
-                subtitle: Text(
-                  'Tap to acknowledge · ${math.max(0, ((device['silenceUntil'] - DateTime.now().millisecondsSinceEpoch) / 1000).ceil())}s left',
-                ),
-                trailing: const PhosphorIcon(
-                  PhosphorIconsBold.caretRight,
-                  size: 18,
-                ),
-                onTap: () => incident(silenced),
-              ),
-            ),
-          if (error != null)
-            ListTile(
-              title: Text(error!),
-              subtitle: synced != null
-                  ? Text('Workspace synced ${DateFormat.Hm().format(synced!)}')
-                  : null,
-              trailing: TextButton(onPressed: load, child: const Text('Retry')),
-            ),
-          if (ready)
-            Expanded(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  _PageTurn(
-                    tab,
-                    RefreshIndicator(
-                      key: ValueKey(tab),
-                      onRefresh: () async {
-                        await load();
-                        if (mounted) await health();
-                      },
-                      child: ListView(
-                        keyboardDismissBehavior:
-                            ScrollViewKeyboardDismissBehavior.onDrag,
-                        padding: EdgeInsets.only(
-                          bottom: canAdd
-                              ? _FloatingAdd.size + 2 * _FloatingAdd.inset
-                              : 24,
-                        ),
-                        physics: const ClampingScrollPhysics(
-                          parent: AlwaysScrollableScrollPhysics(),
-                        ),
-                        children: [
-                          for (final (i, child) in content().indexed)
-                            if (i == 0 || child is AgendaCalendar)
-                              child
-                            else
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                ),
-                                child: child,
-                              ),
-                        ],
+    body: Builder(
+      builder: (context) {
+        final dock = MediaQuery.paddingOf(context).bottom;
+        return SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              if (loading && !ready)
+                Expanded(
+                  child: ListView(
+                    padding: EdgeInsets.zero,
+                    children: [
+                      if (tab == 0)
+                        _JournalWeek(DateUtils.dateOnly(now()), null),
+                      const SizedBox(height: 16),
+                      const Padding(
+                        padding: EdgeInsets.all(16),
+                        child: _LoadingRows(),
                       ),
-                    ),
+                    ],
                   ),
-                  if (canAdd && MediaQuery.viewInsetsOf(context).bottom == 0)
-                    _FloatingAdd(loading ? null : chooseAdd),
-                ],
-              ),
-            ),
-        ],
-      ),
+                ),
+              if (silenced.isNotEmpty)
+                Material(
+                  color: colors.primaryContainer,
+                  child: ListTile(
+                    leading: const PhosphorIcon(
+                      PhosphorIconsDuotone.speakerSlash,
+                    ),
+                    title: Text(
+                      silenced.startsWith('drill:')
+                          ? 'DRILL · Silenced'
+                          : 'Incident silenced',
+                    ),
+                    subtitle: Text(
+                      'Tap to acknowledge · ${math.max(0, ((device['silenceUntil'] - DateTime.now().millisecondsSinceEpoch) / 1000).ceil())}s left',
+                    ),
+                    trailing: const PhosphorIcon(
+                      PhosphorIconsBold.caretRight,
+                      size: 18,
+                    ),
+                    onTap: () => incident(silenced),
+                  ),
+                ),
+              if (error != null)
+                ListTile(
+                  title: Text(error!),
+                  subtitle: synced != null
+                      ? Text(
+                          'Workspace synced ${DateFormat.Hm().format(synced!)}',
+                        )
+                      : null,
+                  trailing: TextButton(
+                    onPressed: load,
+                    child: const Text('Retry'),
+                  ),
+                ),
+              if (ready)
+                Expanded(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      _PageTurn(
+                        tab,
+                        RefreshIndicator(
+                          key: ValueKey(tab),
+                          onRefresh: () async {
+                            await load();
+                            if (mounted) await health();
+                          },
+                          child: ListView(
+                            keyboardDismissBehavior:
+                                ScrollViewKeyboardDismissBehavior.onDrag,
+                            padding: EdgeInsets.only(
+                              bottom:
+                                  dock +
+                                  (canAdd
+                                      ? _FloatingAdd.size +
+                                            2 * _FloatingAdd.inset
+                                      : 24),
+                            ),
+                            physics: const ClampingScrollPhysics(
+                              parent: AlwaysScrollableScrollPhysics(),
+                            ),
+                            children: [
+                              for (final (i, child) in content().indexed)
+                                if (i == 0 || child is AgendaCalendar)
+                                  child
+                                else
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                    ),
+                                    child: child,
+                                  ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (canAdd &&
+                          MediaQuery.viewInsetsOf(context).bottom == 0)
+                        Padding(
+                          padding: EdgeInsets.only(bottom: dock),
+                          child: _FloatingAdd(loading ? null : chooseAdd),
+                        ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     ),
     bottomNavigationBar: WorkDock(index: tab, count: count, select: selectTab),
   );

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
@@ -110,25 +111,42 @@ ThemeData opsTheme(Brightness brightness) {
   final canvas = dark ? Colors.black : _paper;
   final colors =
       ColorScheme.fromSeed(seedColor: _violet, brightness: brightness).copyWith(
-        primary: dark ? _lilac : _violet,
+        primary: dark ? const Color(0xffb7c6ff) : _violet,
         onPrimary: dark ? Colors.black : Colors.white,
-        surface: dark ? const Color(0xff1b172b) : Colors.white,
+        surface: dark ? const Color(0xff101726) : Colors.white,
         surfaceContainerLowest: dark ? Colors.black : Colors.white,
         onSurface: dark ? _paper : _ink,
         onSurfaceVariant: dark
-            ? const Color(0xffcbc4df)
-            : const Color(0xff605878),
+            ? const Color(0xffb5bfd6)
+            : const Color(0xff485774),
         outlineVariant: dark
-            ? const Color(0xff413958)
-            : const Color(0xffe4dff3),
+            ? const Color(0xff27334b)
+            : const Color(0xffdae2ef),
       );
   return ThemeData(
     fontFamily: 'Inter',
+    textTheme: TextTheme(
+      headlineLarge: _display(32),
+      headlineSmall: _display(24),
+      titleLarge: _display(18),
+      titleMedium: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+      bodyLarge: const TextStyle(fontSize: 16, height: 1.4),
+      bodyMedium: const TextStyle(fontSize: 14, height: 1.4),
+      bodySmall: const TextStyle(fontSize: 12, height: 1.4),
+      labelLarge: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+      labelMedium: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+    ),
     splashFactory: NoSplash.splashFactory,
     highlightColor: colors.primary.withValues(alpha: .08),
     actionIconTheme: ActionIconThemeData(
-      backButtonIconBuilder: (_) =>
-          const PhosphorIcon(PhosphorIconsBold.arrowLeft),
+      backButtonIconBuilder: (_) => const _Glass(
+        child: SizedBox.square(
+          dimension: 40,
+          child: Center(
+            child: PhosphorIcon(PhosphorIconsBold.arrowLeft, size: 20),
+          ),
+        ),
+      ),
     ),
     progressIndicatorTheme: ProgressIndicatorThemeData(
       color: colors.primary,
@@ -165,15 +183,18 @@ ThemeData opsTheme(Brightness brightness) {
                 systemNavigationBarContrastEnforced: false,
               ),
       backgroundColor: canvas,
-      scrolledUnderElevation: 0,
+      elevation: 0,
+      scrolledUnderElevation: 6,
+      shadowColor: dark ? Colors.black : const Color(0x80152140),
+      surfaceTintColor: Colors.transparent,
       centerTitle: false,
-      titleTextStyle: _display(26, color: colors.onSurface),
+      titleTextStyle: _display(24, color: colors.onSurface),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        minimumSize: const Size(48, 52),
+        minimumSize: const Size(48, 48),
         textStyle: _display(18),
-        shape: const StadiumBorder(),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
@@ -185,21 +206,21 @@ ThemeData opsTheme(Brightness brightness) {
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       hintStyle: TextStyle(
         color: colors.onSurfaceVariant,
-        fontSize: 15,
+        fontSize: 16,
         fontWeight: FontWeight.w400,
         letterSpacing: 0,
       ),
       prefixIconColor: colors.onSurfaceVariant,
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         borderSide: BorderSide(color: colors.outlineVariant),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         borderSide: BorderSide(color: colors.primary, width: 1.5),
       ),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
         borderSide: BorderSide(color: colors.outlineVariant),
       ),
     ),
@@ -213,11 +234,17 @@ class Panel extends StatelessWidget {
   final VoidCallback? tap;
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 16),
+    padding: const EdgeInsets.only(bottom: 8),
     child: Material(
       color: Theme.of(context).colorScheme.surface,
       clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: Theme.of(context).colorScheme.outlineVariant
+              .withValues(alpha: .65),
+        ),
+      ),
       child: InkWell(
         onTap: tap,
         child: Padding(padding: const EdgeInsets.all(16), child: child),
@@ -231,17 +258,15 @@ class _Ticket extends StatelessWidget {
   final Color tint;
   final Widget child;
   @override
-  Widget build(BuildContext context) => Container(
-    decoration: BoxDecoration(
-      color: Theme.of(context).brightness == Brightness.light
-          ? tint
-          : tint == _sky
-          ? const Color(0xff233e56)
-          : const Color(0xff49391f),
-      borderRadius: BorderRadius.circular(20),
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(16),
+    child: _LightField(
+      tint,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        child: child,
+      ),
     ),
-    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-    child: child,
   );
 }
 

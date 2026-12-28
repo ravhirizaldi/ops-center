@@ -175,7 +175,7 @@ class _TaskPreviewState extends State<_TaskPreview> {
                                     child: Text(
                                       DateFormat('d MMM y')
                                           .format(DateTime.parse(task[k])),
-                                      style: _display(20),
+                                      style: _display(18),
                                     ),
                                   ),
                                 ],
@@ -225,7 +225,7 @@ class _TaskPreviewState extends State<_TaskPreview> {
                   const SizedBox(height: 24),
                   Row(
                     children: [
-                      Expanded(child: Text('Checklist', style: _display(21))),
+                      Expanded(child: Text('Checklist', style: _display(24))),
                       Text(
                         '$done of ${items.length} done',
                         style: times.copyWith(fontWeight: FontWeight.w600),
@@ -432,7 +432,7 @@ class _TaskEditorState extends State<_TaskEditor> {
           fit: BoxFit.scaleDown,
           child: Text(
             DateFormat('d MMM y').format(current),
-            style: _display(19, color: Theme.of(context).colorScheme.onSurface),
+            style: _display(18, color: Theme.of(context).colorScheme.onSurface),
           ),
         ),
         onTap: () async {

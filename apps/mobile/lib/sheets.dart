@@ -35,7 +35,7 @@ Future<T?> workSheet<T>(
     useSafeArea: true,
     backgroundColor: Colors.transparent,
     elevation: 0,
-    barrierColor: const Color(0x8030192d),
+    barrierColor: _ink.withValues(alpha: .52),
     sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
         ? AnimationStyle.noAnimation
         : const AnimationStyle(
@@ -56,63 +56,67 @@ Future<T?> workSheet<T>(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  margin: const EdgeInsets.only(top: 8),
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: colors.onSurfaceVariant.withValues(alpha: .3),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-                Container(
-                  margin: const EdgeInsets.only(bottom: 16),
-                  decoration: BoxDecoration(
-                    border: Border(
-                      bottom: BorderSide(color: colors.outlineVariant),
-                    ),
-                  ),
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-                  child: Row(
+                _LightField(
+                  _lilac,
+                  child: Column(
                     children: [
                       Container(
-                        width: 42,
-                        height: 42,
-                        transformAlignment: Alignment.center,
-                        transform: Matrix4.rotationZ(-.09),
+                        margin: const EdgeInsets.only(top: 8),
+                        width: 40,
+                        height: 4,
                         decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(12),
-                          color: _butter,
-                        ),
-                        child: PhosphorIcon(icon, color: _ink, size: 26),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Text(
-                          title,
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          style: _display(24),
+                          color: colors.onSurfaceVariant.withValues(alpha: .3),
+                          borderRadius: BorderRadius.circular(4),
                         ),
                       ),
-                      IconButton(
-                        tooltip: 'Close',
-                        icon: Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: colors.onSurface.withValues(alpha: .07),
-                          ),
-                          child: const PhosphorIcon(
-                            PhosphorIconsBold.x,
-                            size: 16,
-                          ),
+                      Container(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                        child: Row(
+                          children: [
+                            _Glass(
+                              radius: BorderRadius.circular(16),
+                              child: SizedBox.square(
+                                dimension: 48,
+                                child: PhosphorIcon(
+                                  icon,
+                                  color: colors.primary,
+                                  size: 24,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Text(
+                                title,
+                                maxLines: 3,
+                                overflow: TextOverflow.ellipsis,
+                                style: _display(24),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Close',
+                              icon: Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: colors.onSurface.withValues(
+                                    alpha: .07,
+                                  ),
+                                ),
+                                child: const PhosphorIcon(
+                                  PhosphorIconsBold.x,
+                                  size: 16,
+                                ),
+                              ),
+                              onPressed: () => Navigator.pop(c),
+                            ),
+                          ],
                         ),
-                        onPressed: () => Navigator.pop(c),
                       ),
                     ],
                   ),
                 ),
+                const SizedBox(height: 16),
                 Flexible(
                   child: scrollable
                       ? SingleChildScrollView(
@@ -356,7 +360,7 @@ class _Editor extends StatelessWidget {
     },
     child: Scaffold(
       appBar: AppBar(
-        backgroundColor: _pageColor(context, tint),
+        flexibleSpace: _LightField(tint),
         titleSpacing: 0,
         title: FittedBox(fit: BoxFit.scaleDown, child: Text(title)),
         actions: [
@@ -433,7 +437,7 @@ class _Toggle extends StatelessWidget {
                 child: Text(
                   label,
                   style: const TextStyle(
-                    fontSize: 15,
+                    fontSize: 16,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -661,7 +665,7 @@ class PickField extends StatelessWidget {
                   Text(
                     title,
                     style: TextStyle(
-                      fontSize: 13,
+                      fontSize: 12,
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
@@ -712,7 +716,7 @@ Future<DateTime?> pickMoment(
               textTheme: CupertinoTextThemeData(
                 dateTimePickerTextStyle: times.copyWith(
                   fontFamily: 'Inter',
-                  fontSize: 19,
+                  fontSize: 18,
                   color: theme.colorScheme.onSurface,
                 ),
               ),
