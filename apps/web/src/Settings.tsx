@@ -28,7 +28,7 @@ import {
   type Settings,
 } from '@ops/shared'
 import { api, options, useGuard, useOps, useUI } from './store'
-import { Password } from './Editor'
+import { Password } from './Password'
 import Logo from './Logo'
 import { PushPreference, VapidSettings, requiresPush } from './PushPreference'
 import './settings.css'

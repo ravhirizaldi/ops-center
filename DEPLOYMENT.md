@@ -2,6 +2,14 @@
 
 `apps/api/wrangler.jsonc` uses local emulation by default. The `production` environment binds the `ops-center` Worker at `https://office.codifiedtech.id` with workers.dev and preview URLs disabled. The remote migration, bootstrap and deploy scripts select that environment. Run through migration `0006` for the directories and project fields.
 
+## Web release checks
+
+Apply migrations through `0038_daily_event_guard.sql` before releasing attendance confirmation. A duplicate event/member/day must return 409; open the existing activity to correct it.
+
+After deployment, verify that a deep link such as `/labs` returns uncached HTML, the new `/assets/Shell-*.js` loads as JavaScript, and a nonexistent `/assets/missing.js` returns `404` with `Cache-Control: no-store`. Check again if different edge locations still serve different builds. Keep Worker-first routing: bypassing it for `/assets/*` also applies the immutable cache policy to misses.
+
+An online tab without unsaved drafts refreshes a failed module URL and reloads at most once per minute. If an old tab still shows `TYPE · Shell-…js`, reload the page after the release has propagated.
+
 ## Directory account deletion
 
 Apply migration `0035_user_archive.sql` before deploying the updated Worker. Reassign current work and standby coverage before removing an engineer. In Directory → Users, use Filters → Deleted users only → Restore, then Edit to enable sign-in if appropriate.
@@ -14,7 +22,7 @@ With the updated APK installed, administrators can use **Alert Center → Standb
 
 ## Alert Center rollout
 
-With release approval, back up D1 and apply through `0026` before deploying. Verify the `0 * * * *` and `1-59 * * * *` triggers. They run Alert Center every minute, renewals every five minutes and cleanup hourly. Use `pnpm dev` and seeded local D1 for development. Wrangler's local scheduler can be invoked manually at `http://localhost:8787/__scheduled?cron=1-59+*+*+*+*`.
+With release approval, apply through `0036_http_confirmation.sql` before deploying the Worker and web assets. The new nullable column needs no backfill. Verify the `0 * * * *` and `1-59 * * * *` triggers. They run Alert Center every minute, renewals every five minutes and cleanup hourly. Use `pnpm dev` and seeded local D1 for development. Wrangler's local scheduler can be invoked manually at `http://localhost:8787/__scheduled?cron=1-59+*+*+*+*`.
 
 1. Keep workspace notifications and Web Push enabled. Use Worker secrets for `TELEGRAM_BOT_TOKEN` (company bot from BotFather) and a separate random `TELEGRAM_WEBHOOK_SECRET`. Register `https://office.codifiedtech.id/api/hooks/telegram` via Telegram `setWebhook` with the same `secret_token` and `allowed_updates: ["callback_query"]`. Set `ALERT_ORIGIN` to the HTTPS origin without a trailing slash for another host. Add the bot to the authorized groups and verify it can send and edit messages. Group messages and mentions are visible to the whole group.
 2. For email, set `ALERT_FROM` to a verified sender address. Choose one workspace transport via Worker secrets: `SMTP_HOST` (hostname only), `SMTP_USER` and `SMTP_PASSWORD` for a public SMTP relay with implicit TLS on port 465 and PLAIN or LOGIN authentication; or `RESEND_API_KEY` for Resend. Setting `SMTP_HOST` selects SMTP even when Resend is configured. Incomplete SMTP settings leave mail queued. For local provider tests use only test credentials in ignored `apps/api/.dev.vars`. Pending deliveries can be sent once configured. Customize and preview templates under **Project → Alerts → Integrations → Email alerts**. Check a test recipient's inbox and the private delivery audit before enabling a contract.
@@ -22,6 +30,7 @@ With release approval, back up D1 and apply through `0026` before deploying. Ver
 4. Add one integration per monitoring route. Copy its token once. For PRTG, use HTTP POST to `/api/hooks/prtg`, `application/x-www-form-urlencoded`. Map notification templates to the correct group and send `token=<token>&sensorId=%sensorid&status=Down&severity=P1&title=%sensor&message=%message` with URL-encoded values. Use `status=Up` for the recovery template with the same token and sensor ID. For generic POST `/api/hooks/json`, use `Content-Type: application/json`, `Authorization: Bearer <token>` and e.g. `{"sensorId":"42","status":"down","severity":"P2","title":"WAN link unavailable"}`. Status accepts Down, Problem, Warning, Up or Recovery, case-insensitive. Severity defaults to P2. Keep tokens out of URLs and message fields. Rotate lost tokens and update both templates; disable retired integrations after recovery.
 5. Verify a test problem, repeat, first claim and recovery. Check that the group button disappears, the owner and time appear, and History supports separate closure. Inspect private audit entries for provider errors. Test uncovered and muted shifts using local data before enabling live paging.
 6. For direct monitoring, an administrator chooses **HTTP status check** in the project's **Alerts → Integrations**. Enter an identifiable name, public HTTP(S) URL and failure severity. Use a public domain on its default port without credentials, query strings or fragments. Verify the last checked time and status. A final 200 after up to five redirects is healthy. The job checks at most 20 endpoints per minute across the workspace; additional endpoints wait for subsequent ticks. Use only trusted test destinations locally, where deployed Worker DNS protections do not apply.
+7. On a controlled local P2 check, verify a single failure shows pending confirmation without a page. A second consecutive failure should page once. ACK, return 200 and verify recovery. Repeat two failures within 15 minutes of the original opening and verify the same ID and ACK. See [HTTP routing rules](ALERT_CENTER.md#routing-decisions).
 
 ## Engineering Labs rollout
 

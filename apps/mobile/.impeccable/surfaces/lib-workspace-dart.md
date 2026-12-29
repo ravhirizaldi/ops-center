@@ -2,7 +2,7 @@
 version: 1
 slug: "lib-workspace-dart"
 primary_target: "lib/workspace.dart"
-related_targets: ["lib/visuals.dart","lib/calendar.dart"]
+related_targets: ["lib/visuals.dart","lib/calendar.dart","lib/home.dart"]
 ---
 
 # Android workspace
@@ -11,14 +11,14 @@ Mode: Operate. Five tabs for an engineer reviewing the day outdoors or on a nigh
 
 ## Direction contract
 
-**THESIS:** A field notebook that changes scene when the engineer changes jobs. Make the ginger cat the guide.
+**THESIS:** Orbital UI. Show the day's work, people and progress at a glance.
 
-**OWN-WORLD:** Deep plum ink, butter, lilac, mint and blue paper, black at night. Hand-drawn cat scenes. Bricolage headlines, Inter for records and times. Alarm red belongs to urgent states.
+**OWN-WORLD:** Snow, carbon and OLED black. Electric blue for Home selection, Inter headings and records, layered team photos, orange creation control.
 
-**STORY:** Read today's commitments and log, scan the full month for coverage and deadlines, then tap a date to plan the day.
+**STORY:** Review personal logs by category, see results and follow-ups, submit the daily report. Show crews only on shared events and onsite visits. Create once from the dock.
 
-**FIRST VIEWPORT:** Carry the scene through the system bar. The weekday and week strip anchor Home. Alerts leads with incident load, Tasks with deadlines, On duty with the radio, Schedule with a bound calendar. A fixed index stays clear of records. Give the forms, inbox and settings their own paper layouts.
+**FIRST VIEWPORT:** Focus Stack puts Submit day next to logged time. Give activity categories a visible trailing edge and put times outside journal entries. Work log opens a content-sized sheet. No shortcut row.
 
-**FORM:** seed: none (pinned), “Bring back the daybook”, “keep the cat too”, “diubah semua halamannya”, “gausah terpaku sama jakarta”.
+**FORM:** seed: none (pinned), reference 3 material, references 1–2 timeline, reference 4 navigation. Reuse Orbi vectors, 8 dp rhythm and Team-first On duty.
 
 **FINISH:** "unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance"

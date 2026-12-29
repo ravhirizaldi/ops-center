@@ -8,7 +8,6 @@ import {
   ConfigProvider,
   DatePicker,
   Drawer,
-  Descriptions,
   Input,
   Pagination,
   Segmented,
@@ -16,19 +15,21 @@ import {
   Tag,
   type TableColumnsType,
 } from 'antd'
-import { PageSize, Popover, Select } from './Pickers'
-import { CalendarClock, ChevronRight, Download, Funnel, Plus, Search } from 'lucide-react'
+import { PageSize, Select } from './Pickers'
+import { CalendarClock, ChevronRight, Download, Plus, Search } from 'lucide-react'
+import { useWorkSidebar } from './WorkSidebar'
 import { renewalDays, renewalExpiry, renewalSchema, renewalStates, type Renewal } from '@ops/shared'
 import { z } from 'zod'
 import { api, dayjs, options, projectGroups, useOps } from './store'
 import { usePageURL, useTableURL } from './navigation'
 import { EmptyWork, Loading, Retry } from './Feedback'
-import { Person } from './Collection'
+import { Person, Status } from './Collection'
 import { RenewalEditor, RenewalDetails } from './RenewalDetails'
 import './renewals.css'
 
 const Calendar = lazy(() => import('./RenewalCalendar'))
 const views = ['Records', 'Calendar']
+const quickQueues = ['All', 'Within 30 days', 'Expired']
 const legacyQueues: Record<string, string> = {
   Upcoming: 'Valid',
   Expired: 'Expired',
@@ -59,6 +60,7 @@ function Tracker() {
   const [view, setView] = url.field('view', 'Records', views)
   const calendar = view === 'Calendar'
   const [q, search] = url.field('q')
+  const side = useWorkSidebar()
   if (query.error) return <Retry error={query.error} retry={query.refetch} />
   if (!query.data) return <Loading />
   const all = query.data
@@ -156,6 +158,11 @@ function Tracker() {
     { label: 'History', options: [choice('Previously renewed')] },
   ]
   const rows = matches.filter((r) => inQueue(r, status))
+  const soon = all.filter((r) => expiry(r) === 'Expiring Soon').length
+  const expired = all.filter((r) => expiry(r) === 'Expired').length
+  const next = all.find((r) => eligible(r) && days(r) >= 0)
+  const selectQueue = (value: string) =>
+    url.update({ status: value === 'All' ? '' : value, queue: '', page: '' })
   const history = status === 'Previously renewed'
   function exportRows() {
     const values = [
@@ -289,7 +296,7 @@ function Tracker() {
     </EmptyWork>
   )
   return (
-    <section className="page renewals">
+    <section className="page renewals workDesk taskDesk">
       {preview && (
         <Drawer
           open
@@ -302,39 +309,65 @@ function Tracker() {
             </Button>
           }
         >
-          <h2>{preview.name}</h2>
-          <Descriptions
-            bordered
-            size="small"
-            column={1}
-            items={Object.entries({
-              Customer: customer(preview),
-              Category: preview.category,
-              Vendor: preview.vendor,
-              'Assigned PIC': <Person id={preview.pic} />,
-              Workflow: preview.status,
-              'Start date': fmt(preview.start),
-              'Expiry date': fmt(preview.end),
-              Status: expiry(preview),
-              Project: preview.project && project(preview.project),
-            })
-              .filter(([, v]) => v)
-              .map(([label, children]) => ({ key: label, label, children }))}
-          />
+          <div className="projectBrief" data-service="true">
+            <header>
+              <img src="/orbi-service.svg" alt="" />
+              <div className="tags">
+                <strong>{preview.category}</strong>
+                <Status value={preview.status} />
+              </div>
+              <h2>{preview.name}</h2>
+              {customer(preview)}
+            </header>
+            <section>
+              <div className="line">
+                <h3>{expiry(preview)}</h3>
+                {expiryLabel(preview)}
+              </div>
+              <div className="briefDates">
+                <div>
+                  <small>Start date</small>
+                  {fmt(preview.start)}
+                </div>
+                <div>
+                  <small>Expiry date</small>
+                  {fmt(preview.end)}
+                </div>
+              </div>
+            </section>
+            <section>
+              <h3>Assigned PIC</h3>
+              <Person id={preview.pic} />
+              {preview.vendor && <div>Vendor · {preview.vendor}</div>}
+              {preview.project && (
+                <Link to={'/projects/' + preview.project}>{project(preview.project)}</Link>
+              )}
+            </section>
+          </div>
         </Drawer>
       )}
-      <div className="toolbar">
-        <h1>Renewal Tracker</h1>
+      <div className="workOrbit taskOrbit renewalOrbit">
+        <div className="orbitTitle">
+          <img src="/orbi-service.svg" alt="" />
+          <div>
+            <h1>Renewal Tracker</h1>
+            <span>
+              {soon
+                ? `${countText(soon)} expiring within 30 days`
+                : next
+                  ? `Next expiry · ${fmt(next.end)}`
+                  : 'No upcoming renewals'}
+              {expired > 0 && ` · ${countText(expired)} expired`}
+            </span>
+          </div>
+        </div>
+        <div className="spacer" />
         <Segmented
           aria-label="Renewal view"
           options={views.map(viewOption)}
           value={view}
           onChange={setView}
         />
-        <div className="spacer" />
-        <Button icon={<Download />} aria-label="Export CSV" disabled={!rows.length} onClick={exportRows}>
-          {!mobile && 'Export CSV'}
-        </Button>
         <Button type="primary" icon={<Plus />} onClick={() => add(true)}>
           {mobile ? 'Add' : 'Add renewal'}
         </Button>
@@ -348,9 +381,75 @@ function Tracker() {
           }}
         />
       )}
+      {side.sidebar(
+        'Filter renewals',
+        <div className="renewalFilters">
+          <h3>Renewal queue</h3>
+          <Select aria-label="Renewal queue" value={status} options={queues} onChange={selectQueue} />
+          <h3>Filters</h3>
+          {filters.map(([key, label, choices]) => (
+            <Select<string>
+              key={key}
+              aria-label={label}
+              allowClear
+              showSearch={{ optionFilterProp: 'label' }}
+              placeholder={label}
+              options={[...choices]}
+              value={url.params.get(key) || undefined}
+              onChange={(v) => url.update({ [key]: v, page: '' })}
+            />
+          ))}
+          {mobile ? (
+            <div className="phoneRange">
+              {['from', 'to'].map((key) => (
+                <label key={key}>
+                  Expiry {key}
+                  <Input
+                    type="date"
+                    value={key === 'from' ? from : to}
+                    min={key === 'to' ? from : undefined}
+                    max={key === 'from' ? to : undefined}
+                    onChange={(e) => url.update({ [key]: e.target.value, page: '' })}
+                  />
+                </label>
+              ))}
+            </div>
+          ) : (
+            <DatePicker.RangePicker
+              placeholder={['Expiry from', 'Expiry to']}
+              format={settings.dateFormat}
+              value={from && to ? [dayjs(from), dayjs(to)] : null}
+              onChange={(v) =>
+                url.update({
+                  from: v?.[0]?.format('YYYY-MM-DD'),
+                  to: v?.[1]?.format('YYYY-MM-DD'),
+                  page: '',
+                })
+              }
+            />
+          )}
+          {!calendar && (
+            <Select
+              aria-label="Sort renewals"
+              allowClear
+              placeholder="Sort renewals"
+              value={url.params.get('sort') || undefined}
+              onChange={(v) => url.update({ sort: v, page: '' })}
+              options={sorts.flatMap(([key, label]) =>
+                ['ascend', 'descend'].map((dir) => ({
+                  value: `${key}:${dir}`,
+                  label: `${label} ${dir === 'ascend' ? '↑' : '↓'}`,
+                })),
+              )}
+            />
+          )}
+        </div>,
+        <Button onClick={() => navigate('/renewals?view=' + view)}>Clear filters</Button>,
+      )}
       <div className={!calendar && !mobile ? 'surface flush recordTable' : 'collectionViews'}>
         <ConfigProvider componentSize={mobile ? 'large' : 'middle'}>
           <div className="toolbar filters renewalTools">
+            {side.trigger('Filter renewals', count + Number(!quickQueues.includes(status)))}
             <Input
               allowClear
               prefix={<Search />}
@@ -359,81 +458,32 @@ function Tracker() {
               value={q}
               onChange={(e) => search(e.target.value)}
             />
-            <Select
-              aria-label="Renewal queue"
-              value={status}
-              options={queues}
-              onChange={(value) =>
-                url.update({ status: value === 'All' ? '' : value, queue: '', page: '' })
-              }
+            <div className="renewalQueues">
+              {quickQueues.map((key) => (
+                <button
+                  type="button"
+                  key={key}
+                  aria-pressed={status === key}
+                  onClick={() => selectQueue(key)}
+                >
+                  {key === 'Within 30 days' ? 'Expiring soon' : key}
+                  <span>{countText(matches.filter((r) => inQueue(r, key)).length)}</span>
+                </button>
+              ))}
+              {!quickQueues.includes(status) && (
+                <Tag closable onClose={() => selectQueue('All')}>
+                  {status}
+                </Tag>
+              )}
+            </div>
+            <div className="spacer" />
+            <Button
+              icon={<Download />}
+              aria-label="Export CSV"
+              title="Export CSV"
+              disabled={!rows.length}
+              onClick={exportRows}
             />
-            <Popover
-              trigger="click"
-              title="Filter renewals"
-              content={
-                <div className="stack recordFilters renewalFilters">
-                  {filters.map(([key, label, choices]) => (
-                    <Select<string>
-                      key={key}
-                      aria-label={label}
-                      allowClear
-                      showSearch={{ optionFilterProp: 'label' }}
-                      placeholder={label}
-                      options={[...choices]}
-                      value={url.params.get(key) || undefined}
-                      onChange={(v) => url.update({ [key]: v, page: '' })}
-                    />
-                  ))}
-                  {mobile ? (
-                    <div className="phoneRange">
-                      {['from', 'to'].map((key) => (
-                        <label key={key}>
-                          Expiry {key}
-                          <Input
-                            type="date"
-                            value={key === 'from' ? from : to}
-                            min={key === 'to' ? from : undefined}
-                            max={key === 'from' ? to : undefined}
-                            onChange={(e) => url.update({ [key]: e.target.value, page: '' })}
-                          />
-                        </label>
-                      ))}
-                    </div>
-                  ) : (
-                    <DatePicker.RangePicker
-                      placeholder={['Expiry from', 'Expiry to']}
-                      format={settings.dateFormat}
-                      value={from && to ? [dayjs(from), dayjs(to)] : null}
-                      onChange={(v) =>
-                        url.update({
-                          from: v?.[0]?.format('YYYY-MM-DD'),
-                          to: v?.[1]?.format('YYYY-MM-DD'),
-                          page: '',
-                        })
-                      }
-                    />
-                  )}
-                  {!calendar && (
-                    <Select
-                      aria-label="Sort renewals"
-                      allowClear
-                      placeholder="Sort renewals"
-                      value={url.params.get('sort') || undefined}
-                      onChange={(v) => url.update({ sort: v, page: '' })}
-                      options={sorts.flatMap(([key, label]) =>
-                        ['ascend', 'descend'].map((dir) => ({
-                          value: `${key}:${dir}`,
-                          label: `${label} ${dir === 'ascend' ? '↑' : '↓'}`,
-                        })),
-                      )}
-                    />
-                  )}
-                  <Link to={'/renewals?view=' + view}>Clear filters</Link>
-                </div>
-              }
-            >
-              <Button icon={<Funnel />}>Filters{count ? ` (${count})` : ''}</Button>
-            </Popover>
           </div>
         </ConfigProvider>
         {calendar ? (
@@ -474,6 +524,8 @@ function Tracker() {
           </div>
         ) : (
           <Table
+            className="gridtable"
+            scroll={{ x: 630, y: '100%' }}
             rowKey="id"
             columns={columns}
             dataSource={rows}

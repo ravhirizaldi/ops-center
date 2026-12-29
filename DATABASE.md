@@ -4,6 +4,11 @@ The Drizzle schema lives in `apps/api/src/db/schema.ts`. SQL migrations and Driz
 
 ## Relations
 
+`schedules.status` uses UTC start-inclusive, end-exclusive intervals. Each minute the Worker advances active Scheduled/Confirmed rows to In Progress or directly to Completed if the end has passed. In Progress also closes at the end. One D1 transaction records the system audit and increments each changed version. Archived, Completed and Cancelled rows are skipped. No Daily entries or task changes are generated.
+
+- `0037` indexes `daily_activities(event, member, date)`. `0038` prevents a second unarchived log for that key on insert, relink or restore, without rewriting historical split logs. Archiving releases the slot. Task links remain many-to-one. Task resolution is projected from the latest transition to Done in `activity_logs`, only while Done.
+
+- `0036_http_confirmation.sql` adds nullable `alert_sources.pendingChecks`. This private JSON array holds up to two consecutive HTTP failures (UTC timestamp and result only) before confirmation. A 200, pause, resume or confirmation clears it. The integrations API returns only the count. Pending failures have private audit entries; confirmed samples also appear in `alert_events`.
 - `0029_alert_history.sql` indexes recovered incidents by recovery time descending and ID so a history page can stop at its limit without sorting the entire table.
 - `0028_rich_alert_mail.sql` adds nullable `html` to queued email. Plain text remains available for legacy messages and text-only clients.
 - `0027_integration_mute.sql` adds nullable UTC `muteUntil` to `alert_sources`. The later of the source and project expiry controls paging and active counters.

@@ -283,7 +283,7 @@ function Root() {
 }
 // A tab can request a previous release's chunks after a deployment.
 if (import.meta.env.PROD) {
-  window.addEventListener('vite:preloadError', () => {
+  window.addEventListener('vite:preloadError', async ({ payload }) => {
     if (drafts.size || !navigator.onLine) return
     const key = 'ops:module-reload'
     try {
@@ -293,7 +293,14 @@ if (import.meta.env.PROD) {
     } catch {
       return
     }
-    window.location.reload()
+    // Refresh a bad immutable cache entry before the browser retries the import.
+    const asset = payload?.message?.match(/\/assets\/[\w.-]+\.(?:js|css)\b/)?.[0]
+    if (asset) {
+      await fetch(asset, { cache: 'reload', signal: AbortSignal.timeout(4000) })
+        .then((res) => res.arrayBuffer())
+        .catch(() => {})
+    }
+    if (!drafts.size && navigator.onLine) window.location.reload()
   })
 }
 function PageError() {

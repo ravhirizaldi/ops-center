@@ -9,7 +9,7 @@ import {
   Route,
   Webhook,
 } from 'lucide-react'
-import type { AlertSource } from '@ops/shared'
+import { httpFailureThreshold, httpFlapMinutes, type AlertSource } from '@ops/shared'
 import { Typography } from 'antd'
 import { usePageURL } from './navigation'
 import { useOps } from './store'
@@ -172,9 +172,15 @@ export function AlertGuide({ scope }: { scope?: string }) {
               possible.
             </p>
             <p>
-              Any final status other than 200, connection failure, timeout or redirect error opens an
-              alert. Further failures keep the same deadline. A final 200 moves it to History for
-              confirmation.
+              A non-200 result, connection error, timeout or redirect error counts as a failure. P1 opens
+              immediately. P2 needs {httpFailureThreshold.P2} consecutive failures and P3/P4 need{' '}
+              {httpFailureThreshold.P3}. The response clock starts at the first failure. A final 200
+              clears pending failures or moves an active alert to History and stops paging.
+            </p>
+            <p>
+              If the same P2–P4 check fails again within {httpFlapMinutes} minutes of the original
+              opening, confirmation reopens the same alert with its owner and deadline. Closing it
+              manually ends that window. P1 always starts a new alert after recovery.
             </p>
             <p>
               Pause stops requests without clearing an incident. Resume to check again. Archived projects

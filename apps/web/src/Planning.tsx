@@ -16,11 +16,11 @@ import {
   Search,
   SlidersHorizontal,
   SquareCheckBig,
-  Table2,
   UserRoundMinus,
 } from 'lucide-react'
 import FullCalendar from '@fullcalendar/react'
 import { useCalendarSize } from './useCalendarSize'
+import { useWorkSidebar } from './WorkSidebar'
 import type { EventContentArg, EventInput } from '@fullcalendar/core'
 import { h } from '@fullcalendar/core/preact'
 import dayGrid from '@fullcalendar/daygrid'
@@ -29,7 +29,7 @@ import list from '@fullcalendar/list'
 import interaction from '@fullcalendar/interaction'
 import { overlappingEvents, people, type Kind, type Row } from '@ops/shared'
 import { Loading, Retry } from './Feedback'
-import { dayjs, live, projectGroups, useOps } from './store'
+import { dayjs, live, pending, projectGroups, useOps } from './store'
 import { usePageURL } from './navigation'
 import { dateKey, enrich, monday, useDaily } from './daily'
 import './calendar.css'
@@ -64,7 +64,7 @@ function eventContent({ event, timeText, view }: EventContentArg) {
       null,
       !agenda && timeText && h('b', null, timeText + ' '),
       event.title,
-      crew && h('small', null, agenda || view.type === 'timeGridDay' ? crew : firstNames),
+      crew && h('small', null, agenda || view.type.endsWith('Day') ? crew : firstNames),
     ),
   )
 }
@@ -72,6 +72,7 @@ const modes = { dayGridMonth: 'Month', timeGridWeek: 'Week', timeGridDay: 'Day',
 type Props = { projectId?: string; tasks?: Row[] }
 export default function Planning({ projectId, tasks }: Props) {
   const unified = !tasks
+  const side = useWorkSidebar()
   const { container, calendar } = useCalendarSize()
   const { settings, open, save, edit, can, today, data, name, project, logWork, me, mobile } = useOps()
   const url = usePageURL()
@@ -88,14 +89,16 @@ export default function Planning({ projectId, tasks }: Props) {
   const [activity, select] = url.field('activity')
   const date = url.date('date', today),
     day = dayjs(date)
+  const calendarView = tasks ? mode.replace('timeGrid', 'dayGrid') : mode
   useLayoutEffect(() => {
     const api = calendar.current?.getApi()
     if (!api) return
-    if (api.view.type !== mode) api.changeView(mode, date)
+    if (api.view.type !== calendarView) api.changeView(calendarView, date)
     else if (dayjs.utc(api.getDate()).format(dateKey) !== date) api.gotoDate(date)
-  }, [calendar, mode, date])
+  }, [calendar, calendarView, date])
   const month = mode === 'dayGridMonth',
     single = mode === 'timeGridDay'
+  const deadlines = !!tasks && (month || mode === 'listWeek')
   const from = month ? monday(day.startOf('month').format(dateKey)) : single ? date : monday(date)
   const to = dayjs(from)
     .add(month ? 41 : single ? 0 : 6, 'day')
@@ -155,8 +158,14 @@ export default function Planning({ projectId, tasks }: Props) {
       start,
       end,
       allDay,
-      editable: editable && can(kind, r),
-      classNames: ['calItem', 'cal' + group.replace(' ', ''), ...(overlap ? ['calOverlap'] : [])],
+      editable: editable && !r.archived && can(kind, r),
+      durationEditable: deadlines ? false : undefined,
+      classNames: [
+        'calItem',
+        'cal' + group.replace(' ', ''),
+        ...(overlap ? ['calOverlap'] : []),
+        ...(tasks ? [!pending(r) ? 'taskClosed' : r.end! < today ? 'taskLate' : 'taskOpen'] : []),
+      ],
       extendedProps: {
         kind,
         record: r.id,
@@ -170,7 +179,14 @@ export default function Planning({ projectId, tasks }: Props) {
   }
   if (tasks) {
     for (const r of tasks)
-      add('tasks', r, 'Tasks', r.title!, r.start!, dayjs(r.end).add(1, 'day').format(dateKey))
+      add(
+        'tasks',
+        r,
+        'Tasks',
+        r.title!,
+        deadlines ? r.end! : r.start!,
+        dayjs(r.end).add(1, 'day').format(dateKey),
+      )
   } else {
     for (const r of data.schedules)
       if (inRange(r))
@@ -264,6 +280,11 @@ export default function Planning({ projectId, tasks }: Props) {
   const engineers = data.users
     .filter((u) => u.active)
     .map((u) => ({ value: u.id, label: u.id === me.id ? `${u.name} (me)` : u.name }))
+  const clear = (
+    <Button onClick={() => url.update({ q: '', person: '', project: '', layer: '' })}>
+      Clear filters
+    </Button>
+  )
   const filters = (
     <div className="stack calFilters">
       <Input
@@ -274,15 +295,17 @@ export default function Planning({ projectId, tasks }: Props) {
         onChange={(e) => search(e.target.value)}
         placeholder="Search calendar"
       />
-      <Select
-        aria-label="Event type"
-        value={layer}
-        options={['All', ...Object.keys(layers)].map((value) => ({
-          value,
-          label: value === 'All' ? 'All types' : value,
-        }))}
-        onChange={choose}
-      />
+      {mobile && (
+        <Select
+          aria-label="Event type"
+          value={layer}
+          options={['All', ...Object.keys(layers)].map((value) => ({
+            value,
+            label: value === 'All' ? 'All types' : value,
+          }))}
+          onChange={choose}
+        />
+      )}
       <Select
         showSearch={{ optionFilterProp: 'label' }}
         aria-label="Engineer"
@@ -301,12 +324,13 @@ export default function Planning({ projectId, tasks }: Props) {
         onChange={relate}
         options={projectGroups(data.projects.filter(live))}
       />
-      <Button onClick={() => url.update({ q: '', person: '', project: '', layer: '' })}>
-        Clear filters
-      </Button>
+      {mobile && clear}
     </div>
   )
-  const filterButton = (
+  const filterCount = [q, person, projectFilter, layer !== 'All'].filter(Boolean).length
+  const filterButton = !mobile ? (
+    side.trigger('Calendar filters', filterCount)
+  ) : (
     <Popover trigger="click" title="Calendar filters" placement="bottomRight" content={filters}>
       <Button
         aria-label="Calendar filters"
@@ -317,22 +341,19 @@ export default function Planning({ projectId, tasks }: Props) {
             .filter(Boolean)
             .join(' · ') || 'Calendar filters'
         }
-      >
-        {!mobile &&
-          (layer !== 'All'
-            ? layer
-            : person
-              ? name(person)
-              : projectFilter
-                ? 'Project'
-                : q
-                  ? 'Search'
-                  : null)}
-      </Button>
+      />
     </Popover>
   )
   return (
-    <section className="page calendarPage">
+    <section
+      className={
+        tasks
+          ? 'page calendarPage taskCalendar'
+          : !mobile
+            ? 'page calendarPage workDesk calendarDesk'
+            : 'page calendarPage'
+      }
+    >
       <svg width="0" height="0" aria-hidden style={{ position: 'absolute' }}>
         <defs>
           {Object.entries(layers).map(([group, Icon]) => (
@@ -340,8 +361,11 @@ export default function Planning({ projectId, tasks }: Props) {
           ))}
         </defs>
       </svg>
-      <div className="calControls">
+      <div className={unified ? 'calControls workOrbit' : 'calControls'}>
         <div className="row calRange">
+          {unified && filterButton}
+          {unified && <img src="/orbi-clock.svg" alt="" />}
+          {tasks && <CalendarDays aria-hidden />}
           {mobile ? (
             <label className="calDate">
               {day.format(month ? 'MMM YYYY' : 'D MMM YYYY')} <ChevronDown />
@@ -387,6 +411,7 @@ export default function Planning({ projectId, tasks }: Props) {
           <Button onClick={() => url.update({ date: today })}>Today</Button>
           <Button type="text" aria-label="Next period" icon={<ChevronRight />} onClick={() => move(1)} />
         </div>
+        {tasks && <span className="calBasis">{deadlines ? 'Due dates' : 'Work periods'}</span>}
         <Segmented
           block={mobile}
           aria-label="Calendar view"
@@ -395,62 +420,75 @@ export default function Planning({ projectId, tasks }: Props) {
           options={Object.entries(modes).map(([value, label]) => ({
             value,
             label,
-            icon: mobile ? undefined : viewIcon(label),
+            icon: mobile || tasks ? undefined : viewIcon(label),
           }))}
         />
         {unified && (
-          <div className="row calendarActions">
-            {!mobile && (
-              <Button
-                type="text"
-                title="Events table"
-                icon={<Table2 />}
-                aria-label="Events table"
-                onClick={() => url.update({ view: 'Table' })}
-              />
-            )}
-            {filterButton}
-            <Dropdown
-              sheetTitle="Add"
-              trigger={['click']}
-              menu={{
-                items: [
-                  { key: 'visit', icon: <MapPin />, label: 'Plan visit' },
-                  { key: 'event', icon: <CalendarDays />, label: 'New event' },
-                  { key: 'activity', icon: <NotebookPen />, label: 'Add activity' },
-                  { key: 'task', icon: <SquareCheckBig />, label: 'New task' },
-                ],
-                onClick: ({ key }) => {
-                  if (key === 'visit') visit(date)
-                  else if (key === 'activity')
-                    logWork({
-                      project: projectFilter || undefined,
-                      initial: { date: date > today ? today : date },
-                    })
-                  else if (key === 'task')
-                    edit('tasks', undefined, {
-                      start: date,
-                      end: date,
-                      project: projectFilter || undefined,
-                    })
-                  else
-                    edit('schedules', undefined, {
-                      start: iso(`${date}T${settings.hours.start}`),
-                      end: dayjs(iso(`${date}T${settings.hours.start}`))
-                        .add(1, 'hour')
-                        .toISOString(),
-                      project: projectFilter || undefined,
-                    })
-                },
-              }}
-            >
-              <Button type="primary" icon={<Plus />}>
-                Add
-              </Button>
-            </Dropdown>
-          </div>
+          <Dropdown
+            sheetTitle="Add"
+            trigger={['click']}
+            menu={{
+              items: [
+                { key: 'visit', icon: <MapPin />, label: 'Plan visit' },
+                { key: 'event', icon: <CalendarDays />, label: 'New event' },
+                { key: 'activity', icon: <NotebookPen />, label: 'Add activity' },
+                { key: 'task', icon: <SquareCheckBig />, label: 'New task' },
+              ],
+              onClick: ({ key }) => {
+                if (key === 'visit') visit(date)
+                else if (key === 'activity')
+                  logWork({
+                    project: projectFilter || undefined,
+                    initial: { date: date > today ? today : date },
+                  })
+                else if (key === 'task')
+                  edit('tasks', undefined, {
+                    start: date,
+                    end: date,
+                    project: projectFilter || undefined,
+                  })
+                else
+                  edit('schedules', undefined, {
+                    start: iso(`${date}T${settings.hours.start}`),
+                    end: dayjs(iso(`${date}T${settings.hours.start}`))
+                      .add(1, 'hour')
+                      .toISOString(),
+                    project: projectFilter || undefined,
+                  })
+              },
+            }}
+          >
+            <Button className="calendarAdd" type="primary" icon={<Plus />} aria-label="Add">
+              Add
+            </Button>
+          </Dropdown>
         )}
       </div>
+      {unified &&
+        !mobile &&
+        side.sidebar(
+          'Calendar filters',
+          <>
+            {filters}
+            <div className="workChoices" role="group" aria-label="Calendar layers">
+              <button aria-pressed={layer === 'All'} onClick={() => choose('')}>
+                {viewIcon('All')}All types
+              </button>
+              {Object.entries(layers).map(([label, Icon]) => (
+                <button
+                  key={label}
+                  className={'cal' + label.replace(' ', '')}
+                  aria-pressed={layer === label}
+                  onClick={() => choose(layer === label ? '' : label)}
+                >
+                  <Icon aria-hidden />
+                  {label}
+                </button>
+              ))}
+            </div>
+          </>,
+          clear,
+        )}
       {unified && daily.error && <Retry error={daily.error} retry={daily.refetch} />}
       <div
         ref={container}
@@ -463,7 +501,7 @@ export default function Planning({ projectId, tasks }: Props) {
           // Batch date, view and event changes outside React's layout commit.
           rerenderDelay={1}
           plugins={[dayGrid, timeGrid, list, interaction]}
-          initialView={mode}
+          initialView={calendarView}
           initialDate={date}
           now={wall(new Date().toISOString())}
           timeZone="UTC"
@@ -482,7 +520,7 @@ export default function Planning({ projectId, tasks }: Props) {
           eventOrder={month ? 'priority,start,-duration,title' : 'start,-duration,title'}
           eventOrderStrict
           eventDisplay="block"
-          dayMaxEvents={month ? 2 : 1}
+          dayMaxEvents={tasks ? month : month ? 2 : 1}
           eventMaxStack={single ? 4 : compact ? 1 : 2}
           slotEventOverlap={false}
           businessHours={{
@@ -542,7 +580,11 @@ export default function Planning({ projectId, tasks }: Props) {
                 ...row,
                 ...(tasks
                   ? {
-                      start: event.startStr.slice(0, 10),
+                      start: deadlines
+                        ? dayjs(row.start)
+                            .add(dayjs(event.startStr).diff(dayjs(row.end), 'day'), 'day')
+                            .format(dateKey)
+                        : event.startStr.slice(0, 10),
                       end: dayjs(event.endStr).subtract(1, 'day').format(dateKey),
                     }
                   : { start: iso(event.startStr), end: iso(event.endStr), allDay: event.allDay }),
@@ -563,7 +605,7 @@ export default function Planning({ projectId, tasks }: Props) {
           <div className="row">
             <div className="spacer" />
             <Button type="primary" onClick={() => drill(agenda)}>
-              View by hour
+              {tasks ? 'View day' : 'View by hour'}
             </Button>
           </div>
         }
@@ -583,7 +625,13 @@ export default function Planning({ projectId, tasks }: Props) {
                   onClick={() => viewRecord(kind, record)}
                 >
                   <time>
-                    {allDay ? 'All day' : start.slice(0, 10) < agenda ? '00:00' : start.slice(11, 16)}
+                    {deadlines
+                      ? 'Due'
+                      : allDay
+                        ? 'All day'
+                        : start.slice(0, 10) < agenda
+                          ? '00:00'
+                          : start.slice(11, 16)}
                     {!allDay && end && (
                       <small>{end.slice(0, 10) > agenda ? '24:00' : end.slice(11, 16)}</small>
                     )}

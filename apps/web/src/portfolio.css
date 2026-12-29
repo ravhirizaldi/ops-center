@@ -30,6 +30,7 @@
   --accent: light-dark(#106f64, #80ead7);
 }
 .projectBrief > header {
+  display: flow-root;
   padding: 20px;
   border-radius: 20px;
   background: linear-gradient(125deg, color-mix(in srgb, var(--accent) 14%, var(--paper)), var(--paper));
@@ -38,6 +39,16 @@
   float: right;
   width: 29%;
   margin: 0 -5px 6px 8px;
+}
+.projectBrief header .companyLogo {
+  width: 68px;
+  max-width: 28%;
+  object-fit: contain;
+}
+.projectBrief .eventLine > svg {
+  color: var(--accent);
+  width: 16px;
+  height: 16px;
 }
 .projectBrief header strong,
 .projectBrief summary,

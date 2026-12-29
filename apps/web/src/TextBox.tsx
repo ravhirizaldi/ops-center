@@ -61,6 +61,7 @@ function suggestions() {
 }
 
 export type BoxProps = {
+  autoFocus?: boolean
   id?: string
   value?: string
   onChange?: (v: string) => void
@@ -89,6 +90,7 @@ function serialize(editor: Editor) {
   return rich ? marker + editor.getMarkdown() : editor.getText({ blockSeparator: '\n' })
 }
 export default function TextBox({
+  autoFocus,
   id,
   value = '',
   label,
@@ -108,6 +110,7 @@ export default function TextBox({
   const last = useRef(value)
   const [link, setLink] = useState<{ url: string; title: string; editing: boolean; insert: boolean }>()
   const editor = useEditor({
+    autofocus: autoFocus ? 'end' : false,
     shouldRerenderOnTransaction: true,
     editable: !locked,
     content: content(value),

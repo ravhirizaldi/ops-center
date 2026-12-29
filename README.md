@@ -2,7 +2,7 @@
 
 Internal project, task, field coverage and scheduling workspace. One React application and one Cloudflare Worker share Zod contracts. See [architecture](ARCHITECTURE.md), [database](DATABASE.md), [deployment and recovery](DEPLOYMENT.md) and [contributor conventions](AGENTS.md).
 
-In **Tasks → Board**, drag cards to reorder or change status, and drag column headers to rearrange the board. On touchscreens, press and hold before dragging. Click a column name to collapse or expand it. **Customize** controls the details shown on cards. Status changes are shared; board order, collapsed columns and card preferences are saved per account in this browser.
+Open **Projects → a project → Tasks → Board** to drag cards between statuses or reorder columns. On touchscreens, press and hold before dragging. Click a column name to collapse or expand it. Empty Backlog, Blocked and Cancelled columns stay hidden unless you select **Customize → Show all columns**. The card menu can move tasks to hidden columns. Status changes are shared; board order, collapsed columns and card preferences are saved per account in this browser. The standalone Tasks menu offers Table and Calendar.
 
 **Assign people and teams:** In projects, recurring services, tasks, events and onsite visits, search for a person or a Directory team. Select one or more teams, then add or remove individual names. A team selects its current active members. Selecting a fully included team again removes those members. Saving records the people shown, so later Directory changes do not reassign work. For tasks, choose the primary assignee for due-date reminders; everyone else is a collaborator. A new task with no selection defaults to you.
 
@@ -95,6 +95,8 @@ An event can link to a project and optionally a task within it. Open the event t
 For a **Meeting**, paste a Zoom, Google Meet, Teams or Webex link into Description or Location to create a **Join** button. Pasting an English or Indonesian Zoom invitation into Description fills an empty title and sets Start in workspace time and End one hour later. You can adjust either before saving. Check the times manually for invitations with ambiguous dates or unfamiliar time zones.
 
 Use **Discussion** to post comments and mention members, and **Files** to preview or download event attachments. Organizers and administrators can upload files. In any rich-text editor, select text and use the link button, or insert a web address with an optional label. Saved HTTP and HTTPS links open in a new tab.
+
+Events automatically move from **Scheduled** or **Confirmed** to **In Progress** at the start and **Completed** at the end. If the event did not happen, the organizer or administrator can set **Cancelled** even after completion. Automatic completion does not close a linked task or record attendance.
 
 Each participant sees the day's scheduled events in **Daily activities**. **Overlap** marks conflicting reservations; you can review the times or save anyway. Choose **Record results** or select a calendar event in Add activity to prefill the work details. Adjust the actual time before saving. All-day events leave times blank; split overnight work at midnight. Planned events do not add hours to reports. Changing a schedule updates reservations without rewriting recorded work.
 

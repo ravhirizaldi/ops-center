@@ -75,7 +75,9 @@ export default function LabCommand({
       {command.expected && (
         <>
           <h3>Expected output</h3>
-          <p className="copy">{command.expected}</p>
+          <pre className="labCode labOutput" tabIndex={0} aria-label="Expected output">
+            <samp>{command.expected}</samp>
+          </pre>
         </>
       )}
       <div className="row labButtons">

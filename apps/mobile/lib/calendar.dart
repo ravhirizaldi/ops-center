@@ -1,5 +1,78 @@
 part of 'main.dart';
 
+class _PlanetDay extends StatelessWidget {
+  const _PlanetDay(this.date, {required this.selected, required this.today});
+  final DateTime date;
+  final bool selected, today;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final foreground = colors.onSurface;
+    return SizedBox(
+      height: 40,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          if (selected)
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: .7, end: 1),
+              duration: motion(context),
+              curve: Curves.easeOutBack,
+              builder: (_, t, planet) =>
+                  Transform.scale(scale: t, child: planet),
+              child: _art('date-planet', width: 48),
+            )
+          else if (today)
+            Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: foreground),
+              ),
+            ),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: selected ? 8 : 4),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                '${date.day}',
+                style: times.copyWith(
+                  fontSize: 16,
+                  fontWeight: selected || today
+                      ? FontWeight.w800
+                      : FontWeight.w600,
+                  color: selected ? _ink : foreground,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+Widget _flipDate(Widget child, Animation<double> animation) => AnimatedBuilder(
+  animation: animation,
+  child: child,
+  builder: (_, face) {
+    final outgoing = animation.status == AnimationStatus.reverse;
+    final t = animation.value;
+    return ExcludeSemantics(
+      excluding: outgoing,
+      child: Transform(
+        alignment: Alignment.center,
+        transform: Matrix4.identity()
+          ..setEntry(3, 2, .002)
+          ..rotateX((outgoing ? -1 : 1) * math.pi * (1 - t) / 2),
+        child: Opacity(opacity: t, child: face),
+      ),
+    );
+  },
+);
+
 class _JournalWeek extends StatelessWidget {
   const _JournalWeek(this.day, this.pick);
   final DateTime day;
@@ -7,7 +80,6 @@ class _JournalWeek extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     final today = DateUtils.dateOnly(now());
     final monday = DateUtils.addDaysToDate(day, 1 - day.weekday);
     final next = DateUtils.addDaysToDate(day, 7);
@@ -23,156 +95,87 @@ class _JournalWeek extends StatelessWidget {
       );
     }
 
-    return Material(
-      color: _pageColor(context, _lilac),
-      borderRadius: const BorderRadius.vertical(bottom: Radius.circular(32)),
-      clipBehavior: Clip.antiAlias,
-      child: GestureDetector(
-        onHorizontalDragEnd: (drag) {
-          if (drag.primaryVelocity!.abs() > 120) {
-            move(drag.primaryVelocity! < 0 ? 1 : -1);
-          }
-        },
-        child: Column(
-          children: [
-            _Scene(
-              _lilac,
-              'orbi',
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Semantics(
-                    button: true,
-                    label: 'Choose date',
-                    child: InkWell(
-                      onTap: pick == null
-                          ? null
-                          : () async {
-                              final chosen = await pickMoment(
-                                context,
-                                'Choose date',
-                                day,
-                                latest: today,
-                              );
-                              if (context.mounted && chosen != null) {
-                                pick!(chosen);
-                              }
-                            },
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              DateFormat.EEEE().format(day),
-                              style: _display(43),
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  DateFormat('d MMM yyyy').format(day),
-                                  style: times.copyWith(
-                                    color: colors.onSurfaceVariant,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              PhosphorIcon(
-                                PhosphorIconsBold.caretDown,
-                                color: colors.onSurfaceVariant,
-                                size: 14,
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onHorizontalDragEnd: (drag) {
+        final velocity = drag.primaryVelocity!;
+        if (velocity.abs() <= 120) return;
+        final target = DateUtils.addDaysToDate(day, velocity < 0 ? 1 : -1);
+        if (!target.isAfter(today)) pick?.call(target);
+      },
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: TextButton.icon(
+                  style: TextButton.styleFrom(
+                    alignment: Alignment.centerLeft,
+                    padding: EdgeInsets.zero,
                   ),
-                  Wrap(
-                    children: [
-                      IconButton(
-                        tooltip: 'Previous week',
-                        color: colors.onSurface,
-                        onPressed: pick == null ? null : () => move(-1),
-                        icon: const PhosphorIcon(
-                          PhosphorIconsBold.arrowLeft,
-                          size: 19,
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Next week',
-                        color: colors.onSurface,
-                        disabledColor: colors.outline,
-                        onPressed: !canAdvance || pick == null
-                            ? null
-                            : () => move(1),
-                        icon: const PhosphorIcon(
-                          PhosphorIconsBold.arrowRight,
-                          size: 19,
-                        ),
-                      ),
-                      if (!DateUtils.isSameDay(day, today))
-                        TextButton(
-                          onPressed: pick == null ? null : () => pick!(today),
-                          style: TextButton.styleFrom(
-                            foregroundColor: colors.primary,
-                            backgroundColor: colors.surface,
-                          ),
-                          child: const Text('Today'),
-                        ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            Divider(
-              color: colors.onSurface.withValues(alpha: .15),
-              height: 1,
-              indent: 20,
-              endIndent: 20,
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: AnimatedAlign(
-                      alignment: Alignment((day.weekday - 4) / 3, 0),
-                      duration: motion(context),
-                      curve: Curves.easeOutCubic,
-                      child: FractionallySizedBox(
-                        widthFactor: 1 / 7,
-                        heightFactor: 1,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(24),
-                            color: colors.primary,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  Row(
-                    children: [
-                      for (var i = 0; i < 7; i++)
-                        Expanded(
-                          child: _date(
+                  onPressed: pick == null
+                      ? null
+                      : () async {
+                          final chosen = await pickMoment(
                             context,
-                            DateUtils.addDaysToDate(monday, i),
-                            today,
-                          ),
-                        ),
-                    ],
+                            'Choose date',
+                            day,
+                            latest: today,
+                          );
+                          if (context.mounted && chosen != null) pick!(chosen);
+                        },
+                  label: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: AnimatedSwitcher(
+                      duration: motion(context),
+                      transitionBuilder: _flipDate,
+                      child: Text(
+                        DateFormat('EEE, d MMM yyyy').format(day),
+                        key: ValueKey(day),
+                        style: _homeText(17),
+                      ),
+                    ),
                   ),
-                ],
+                  icon: const PhosphorIcon(
+                    PhosphorIconsDuotone.calendarBlank,
+                    size: 20,
+                  ),
+                ),
               ),
-            ),
-          ],
-        ),
+              if (day != today)
+                TextButton(
+                  style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                  onPressed: pick == null ? null : () => pick!(today),
+                  child: const Text('Today'),
+                ),
+              IconButton(
+                tooltip: 'Previous week',
+                onPressed: pick == null ? null : () => move(-1),
+                icon: const PhosphorIcon(PhosphorIconsBold.caretLeft, size: 18),
+              ),
+              IconButton(
+                tooltip: 'Next week',
+                onPressed: pick == null || !canAdvance ? null : () => move(1),
+                icon: const PhosphorIcon(
+                  PhosphorIconsBold.caretRight,
+                  size: 18,
+                ),
+              ),
+            ],
+          ),
+          Row(
+            children: [
+              for (var i = 0; i < 7; i++)
+                Expanded(
+                  child: _date(
+                    context,
+                    DateUtils.addDaysToDate(monday, i),
+                    today,
+                  ),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -181,7 +184,7 @@ class _JournalWeek extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final active = DateUtils.isSameDay(d, day);
     final future = d.isAfter(today);
-    final color = active
+    final ink = active
         ? colors.onPrimary
         : future
         ? colors.onSurfaceVariant
@@ -189,34 +192,43 @@ class _JournalWeek extends StatelessWidget {
     return Semantics(
       selected: active,
       button: true,
+      enabled: !future,
       label: DateFormat.yMMMMEEEEd().format(d),
       child: InkWell(
         onTap: future || pick == null ? null : () => pick!(d),
         child: ExcludeSemantics(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
+          child: AnimatedContainer(
+            duration: motion(context),
+            curve: Curves.easeOutCubic,
+            margin: const EdgeInsets.symmetric(horizontal: 2),
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+            decoration: BoxDecoration(
+              color: active
+                  ? colors.primary
+                  : future
+                  ? null
+                  : colors.surface,
+              borderRadius: BorderRadius.circular(16),
+              border: d == today && !active
+                  ? Border.all(color: colors.primary)
+                  : null,
+            ),
             child: Column(
               children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('${d.day}', style: _homeText(18, color: ink)),
+                ),
+                const SizedBox(height: 4),
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(
                     DateFormat.E().format(d),
                     style: TextStyle(
-                      color: color,
+                      color: ink,
                       fontSize: 12,
-                      fontWeight: FontWeight.w500,
+                      fontWeight: FontWeight.w400,
                     ),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '${d.day}',
-                  style: _display(20).copyWith(
-                    color: color,
-                    decoration: d == today && !active
-                        ? TextDecoration.underline
-                        : null,
-                    decorationColor: colors.primary,
                   ),
                 ),
               ],
@@ -230,8 +242,7 @@ class _JournalWeek extends StatelessWidget {
 
 enum _Mark {
   event('Events'),
-  duty('On duty'),
-  task('Tasks due');
+  duty('On duty');
 
   const _Mark(this.label);
   final String label;
@@ -239,27 +250,49 @@ enum _Mark {
   Color color(ColorScheme colors) => switch (this) {
     _Mark.event => colors.primary,
     _Mark.duty => _recoveryColor(colors),
-    _Mark.task =>
-      colors.brightness == Brightness.dark
-          ? const Color(0xffffbd71)
-          : const Color(0xffa85400),
   };
+}
+
+class _CalendarFold extends StatelessWidget {
+  const _CalendarFold(this.open, this.child, {this.fromBottom = false});
+  final bool open, fromBottom;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(end: open ? 1 : 0),
+    duration: motion(context) * 1.5,
+    curve: Curves.easeInOutCubic,
+    child: child,
+    builder: (_, t, child) => t == 0
+        ? const SizedBox.shrink()
+        : ClipRect(
+            child: Align(
+              alignment: fromBottom
+                  ? Alignment.bottomCenter
+                  : Alignment.topCenter,
+              heightFactor: t,
+              child: Opacity(opacity: t, child: child),
+            ),
+          ),
+  );
 }
 
 class AgendaCalendar extends StatelessWidget {
   const AgendaCalendar({
     super.key,
+    this.toggle,
     required this.day,
     required this.month,
     required this.events,
     required this.shifts,
-    required this.tasks,
     required this.pick,
   });
   final DateTime day;
   final bool month;
-  final Iterable<RowData> events, shifts, tasks;
+  final Iterable<RowData> events, shifts;
   final ValueChanged<DateTime> pick;
+  final VoidCallback? toggle;
 
   // Expand only the visible dates. A shift ending at midnight belongs to the preceding day.
   Map<DateTime, Set<_Mark>> _marks(DateTime first, int length) {
@@ -286,25 +319,34 @@ class AgendaCalendar extends StatelessWidget {
     for (final shift in shifts) {
       span(shift, _Mark.duty);
     }
-    for (final task in tasks) {
-      if (task['status'] == 'Done') continue;
-      final due = DateTime.parse(task['end']);
-      if (!due.isBefore(first) && !due.isAfter(last)) add(due, _Mark.task);
-    }
     return marks;
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final start = month ? DateTime(day.year, day.month) : day;
+    final start = DateTime(day.year, day.month);
     final first = DateUtils.addDaysToDate(start, 1 - start.weekday);
     final cells =
         start.weekday - 1 + DateUtils.getDaysInMonth(day.year, day.month);
-    final length = month ? (cells / 7).ceil() * 7 : 7;
+    final length = (cells / 7).ceil() * 7;
+    final selectedWeek = (start.weekday + day.day - 2) ~/ 7 * 7;
     final marks = _marks(first, length);
     final today = DateUtils.dateOnly(now());
     final unit = month ? 'month' : 'week';
+    Widget cell(int index) {
+      final inWeek = index >= selectedWeek && index < selectedWeek + 7;
+      final date = DateUtils.addDaysToDate(first, index);
+      if (!inWeek && date.month != day.month) return const SizedBox.shrink();
+      final child = _cell(context, date, today, marks, inWeek);
+      return date.month == day.month ? child : _CalendarFold(!month, child);
+    }
+
+    Widget week(int offset) => Row(
+      children: [
+        for (var i = offset; i < offset + 7; i++) Expanded(child: cell(i)),
+      ],
+    );
     void move(int step) {
       if (!month) return pick(DateUtils.addDaysToDate(day, 7 * step));
       final target = DateUtils.addMonthsToMonthDate(day, step);
@@ -313,18 +355,22 @@ class AgendaCalendar extends StatelessWidget {
     }
 
     return Material(
-      color: _pageColor(context, _sky),
+      color: colors.surface,
       clipBehavior: Clip.antiAlias,
-      borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
+      borderRadius: BorderRadius.circular(24),
       child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onHorizontalDragEnd: (drag) {
-          if (drag.primaryVelocity!.abs() > 120) {
-            move(drag.primaryVelocity! < 0 ? 1 : -1);
-          }
+          final velocity = drag.primaryVelocity!;
+          if (velocity.abs() <= 120) return;
+          final step = velocity < 0 ? 1 : -1;
+          if (month) return move(step);
+          pick(DateUtils.addDaysToDate(day, step));
         },
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          padding: const EdgeInsets.fromLTRB(8, 4, 8, 12),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
               Row(
                 children: [
@@ -347,9 +393,14 @@ class AgendaCalendar extends StatelessWidget {
                           Flexible(
                             child: FittedBox(
                               fit: BoxFit.scaleDown,
-                              child: Text(
-                                DateFormat.yMMMM().format(day),
-                                style: _display(29),
+                              child: AnimatedSwitcher(
+                                duration: motion(context),
+                                transitionBuilder: _flipDate,
+                                child: Text(
+                                  DateFormat.yMMMM().format(day),
+                                  key: ValueKey(DateFormat.yM().format(day)),
+                                  style: _homeText(18),
+                                ),
                               ),
                             ),
                           ),
@@ -378,78 +429,87 @@ class AgendaCalendar extends StatelessWidget {
                       size: 19,
                     ),
                   ),
-                ],
-              ),
-              Row(
-                children: [
-                  for (var i = 0; i < 7; i++)
-                    Expanded(
-                      child: Center(
-                        child: Text(
-                          DateFormat.E().format(
-                            DateUtils.addDaysToDate(first, i),
-                          ),
-                          style: TextStyle(
-                            color: colors.onSurface,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
-                            height: 2.2,
-                          ),
+                  if (toggle != null)
+                    IconButton(
+                      tooltip: month ? 'Show week' : 'Show month',
+                      onPressed: toggle,
+                      icon: AnimatedSwitcher(
+                        duration: motion(context),
+                        transitionBuilder: _flipDate,
+                        child: PhosphorIcon(
+                          month
+                              ? PhosphorIconsDuotone.rows
+                              : PhosphorIconsDuotone.calendarDots,
+                          key: ValueKey(month),
+                          size: 21,
                         ),
                       ),
                     ),
                 ],
               ),
-              AnimatedSize(
-                duration: motion(context),
-                curve: Curves.easeOutCubic,
-                alignment: Alignment.topCenter,
-                child: Column(
+              _CalendarFold(
+                month,
+                Column(
                   children: [
-                    for (var week = 0; week < length; week += 7)
-                      Row(
-                        children: [
-                          for (var i = 0; i < 7; i++)
-                            Expanded(
-                              child:
-                                  month &&
-                                      (week + i < start.weekday - 1 ||
-                                          week + i >= cells)
-                                  ? const SizedBox.shrink()
-                                  : _cell(
-                                      context,
-                                      DateUtils.addDaysToDate(first, week + i),
-                                      today,
-                                      marks,
-                                    ),
-                            ),
-                        ],
-                      ),
-                  ],
-                ),
-              ),
-              const Divider(height: 20, indent: 10, endIndent: 10),
-              Wrap(
-                spacing: 16,
-                runSpacing: 8,
-                alignment: WrapAlignment.center,
-                children: [
-                  for (final mark in _Mark.values)
                     Row(
-                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        _dot(mark.color(colors), 8),
-                        const SizedBox(width: 8),
-                        Text(
-                          mark.label,
-                          style: TextStyle(
-                            color: colors.onSurface,
-                            fontSize: 13,
+                        for (var i = 0; i < 7; i++)
+                          Expanded(
+                            child: Center(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  DateFormat.E().format(
+                                    DateUtils.addDaysToDate(first, i),
+                                  ),
+                                  style: TextStyle(
+                                    color: colors.onSurface,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 13,
+                                    height: 2.2,
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
-                        ),
                       ],
                     ),
-                ],
+                    for (var i = 0; i < selectedWeek; i += 7) week(i),
+                  ],
+                ),
+                fromBottom: true,
+              ),
+              week(selectedWeek),
+              _CalendarFold(
+                month,
+                Column(
+                  children: [
+                    for (var i = selectedWeek + 7; i < length; i += 7) week(i),
+                    const Divider(height: 24),
+                    Wrap(
+                      spacing: 16,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.center,
+                      children: [
+                        for (final mark in _Mark.values)
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _dot(mark.color(colors), 8),
+                              const SizedBox(width: 8),
+                              Text(
+                                mark.label,
+                                style: TextStyle(
+                                  color: colors.onSurface,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -469,6 +529,7 @@ class AgendaCalendar extends StatelessWidget {
     DateTime d,
     DateTime today,
     Map<DateTime, Set<_Mark>> marks,
+    bool inWeek,
   ) {
     final colors = Theme.of(context).colorScheme;
     final selected = DateUtils.isSameDay(day, d);
@@ -491,35 +552,26 @@ class AgendaCalendar extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Container(
-                  constraints: const BoxConstraints(
-                    minHeight: 32,
-                    minWidth: 32,
-                  ),
-                  decoration: BoxDecoration(
-                    color: selected ? colors.primary : Colors.transparent,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: current ? colors.primary : Colors.transparent,
-                    ),
-                  ),
-                  child: Center(
-                    widthFactor: 1,
-                    heightFactor: 1,
-                    child: Text(
-                      '${d.day}',
-                      style: times.copyWith(
-                        fontSize: 16,
-                        fontWeight: selected || current
-                            ? FontWeight.w700
-                            : FontWeight.w500,
-                        color: selected ? colors.onPrimary : colors.onSurface,
+                _PlanetDay(d, selected: selected, today: current),
+                if (inWeek)
+                  _CalendarFold(
+                    !month,
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        DateFormat.E().format(d),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: selected
+                              ? colors.primary
+                              : colors.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   ),
-                ),
                 SizedBox(
-                  height: 11,
+                  height: 8,
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [

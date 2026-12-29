@@ -48,23 +48,150 @@
   border-radius: 0;
   border-bottom: 1px solid var(--line);
 }
-.calendarActions {
-  gap: 4px;
+.calendarDesk .workSidebar {
+  border: 0;
+  border-right: 1px solid var(--line);
+  border-radius: 0;
 }
-.calendarActions .ant-btn {
+.calendarDesk > .retry {
+  position: absolute;
+  inset-inline: 0;
+  z-index: 2;
+  background: var(--paper);
+}
+.main .calControls.workOrbit .calRange :is(input, .ant-picker-suffix, .ant-btn-text),
+.main .calControls.workOrbit .calDate {
+  color: white;
+}
+.main .workOrbit .calRange .ant-btn-default {
+  background: #ffffff17;
+  border-color: #ffffff69;
+  color: white;
+}
+.main .workOrbit .calRange .ant-btn-default:hover {
+  background: #ffffff32;
+}
+.main .workOrbit .calRange img {
+  margin-inline-end: 8px;
+  width: 56px;
+  height: 52px;
+}
+.main .workOrbit .calRange .workFilterToggle {
+  margin-inline-end: 12px;
+  background: #28194e8c;
   border-radius: 12px;
+  font-weight: 600;
 }
-.calendarActions .ant-btn span:not(.ant-btn-icon) {
-  max-width: 130px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.main .workOrbit .calRange .workFilterToggle:is(:hover, [aria-expanded='true']) {
+  background: #ffffff26;
 }
-.calendarPage .calControls .ant-segmented {
+.main .workOrbit .calRange .ant-picker input {
+  font-size: 19px;
+}
+.main .workOrbit .calRange .ant-picker:focus-within {
+  outline: 2px solid #ffc77e;
+}
+.main .workOrbit .calRange .ant-picker {
+  width: 248px;
+}
+.main .workOrbit .calRange .shortDate {
+  width: 188px;
+}
+.calControls.workOrbit::before {
+  position: static;
+  flex: 1;
+  align-self: stretch;
+  margin-block: -10px;
+  background-position: calc(50% + 65px) 65%;
+  mask-image: linear-gradient(90deg, transparent, black 16% 78%, transparent);
+}
+.calControls.workOrbit .calRange {
+  order: -1;
+}
+.taskCalendar {
+  container-type: inline-size;
+}
+.taskCalendar .calControls {
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 16px 16px 0 0;
+}
+.taskCalendar .calRange > svg {
+  color: var(--blue);
+  margin-right: 8px;
+  width: 20px;
+  height: 20px;
+}
+.taskCalendar .calBasis {
+  margin-right: auto;
+  padding-left: 12px;
+  border-left: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+}
+.taskCalendar .calControls > .ant-segmented {
+  flex: none;
+  margin-left: auto;
+}
+.taskCalendar .calRange .ant-picker.shortDate {
+  width: 166px;
+}
+.taskCalendar .calRange .ant-picker:not(.shortDate) {
+  width: 213px;
+}
+.taskCalendar .calRange .ant-picker input {
+  font-size: 17px;
+}
+.taskCalendar .calItem.taskOpen {
+  --tone: var(--blue);
+}
+.taskCalendar .calItem.taskLate {
+  --tone: var(--red);
+}
+.taskCalendar .calItem.taskClosed {
+  --tone: var(--muted);
+}
+.taskCalendar .calendar .fc .calItem:not(tr) {
+  border: none;
+  border-left: 3px solid var(--tone);
+  border-radius: 4px;
+}
+.taskCalendar .calendar .fc-dayGridMonth-view .calContent svg {
+  display: none;
+}
+.taskCalendar .calendar .fc-dayGridMonth-view .calContent {
+  padding: 2px 5px;
+  color: var(--ink);
+  font-weight: 500;
+}
+.taskCalendar .calendar .fc-dayGridMonth-view .taskClosed .calContent {
+  color: var(--muted);
+}
+.taskCalendar .calendar .fc .fc-daygrid-day-number {
+  margin: 2px 4px;
+  line-height: 23px;
+  min-width: 23px;
+}
+.taskCalendar .calendar .fc-dayGridDay-view .calContent small {
+  display: block;
+}
+@container (max-width: 820px) {
+  .taskCalendar .calBasis,
+  .taskCalendar .calRange > svg {
+    display: none;
+  }
+}
+@container (max-width: 630px) {
+  .taskCalendar .calControls > .ant-segmented {
+    flex-basis: 100%;
+  }
+}
+.calendarPage .calControls:not(.workOrbit) .ant-segmented {
   background: var(--soft);
   padding: 4px;
   border-radius: 13px;
 }
-.calendarPage .calControls .ant-segmented-item-selected {
+.calendarPage .calControls:not(.workOrbit) .ant-segmented-item-selected {
   background: var(--paper);
   color: var(--blue);
   font-weight: 600;
@@ -241,9 +368,6 @@
 .calSummary .calOverlap {
   --tone: light-dark(#984800, #ffbd70);
 }
-.calendar .fc .calOverlap:not(tr) {
-  border-inline-start: 3px solid var(--tone);
-}
 .dark .calTasks {
   --tone: #ffc16e;
 }
@@ -280,17 +404,17 @@
   border: 0;
 }
 .calendar .fc-col-header-cell {
-  background: var(--bg);
+  background: color-mix(in srgb, var(--soft) 50%, var(--paper));
   font-size: 12px;
   color: var(--muted);
-  font-weight: 550;
+  font-weight: 650;
 }
 .calendar .fc-col-header-cell.fc-day-today {
   background: var(--soft);
   color: var(--blue);
 }
 .calendar .fc .fc-col-header-cell-cushion {
-  padding: 6px 0;
+  padding: 8px 0;
 }
 .calendar .fc .fc-daygrid-day-number {
   font:
@@ -330,10 +454,9 @@
   border-radius: 4px;
 }
 .calendar .fc .calItem:not(tr) {
-  border: 0;
+  border: 1px solid color-mix(in srgb, var(--tone) 18%, var(--paper));
   border-radius: 7px;
-  border-inline-start: 3px solid var(--tone);
-  background: color-mix(in srgb, var(--tone) 12%, var(--paper));
+  background: color-mix(in srgb, var(--tone) 9%, var(--paper));
   box-shadow: none;
 }
 .calendar .fc .calItem:hover {
@@ -478,16 +601,19 @@
   .calendarPage .calControls .ant-segmented-item-icon + span {
     margin-inline-start: 4px;
   }
-  .calendarActions .ant-btn span:not(.ant-btn-icon) {
-    max-width: 78px;
+  .main .workOrbit .calRange .ant-picker:not(.shortDate) {
+    width: 218px;
   }
 }
-@container (max-width:910px) {
+@container (max-width:1030px) {
   .calControls {
     gap: 4px;
     padding: 6px 10px;
   }
-  .calendarActions {
+  .calControls.workOrbit::before {
+    display: none;
+  }
+  .calendarAdd {
     margin-left: auto;
   }
   .calControls > .ant-segmented {
@@ -496,6 +622,15 @@
   }
   .calControls .ant-segmented-item {
     flex: 1;
+  }
+}
+@container (max-width:740px) {
+  .main .workOrbit .calRange .workFilterToggle {
+    padding-inline: 9px;
+    margin-inline-end: 4px;
+  }
+  .calRange .workFilterToggle .ant-btn-icon + span {
+    display: none;
   }
 }
 @container (max-width:665px) {
@@ -521,6 +656,9 @@
   }
 }
 @media (max-width: 699px) {
+  .main .workOrbit .calRange img {
+    display: none;
+  }
   .main > .calendarPage .calControls {
     padding: 4px 8px;
   }
@@ -531,8 +669,18 @@
   .calendarPage .calRange .ant-btn {
     padding-inline: 4px;
   }
-  .calendarActions .ant-btn-primary {
-    padding-inline: 10px;
+  .main .workOrbit .calendarAdd {
+    width: 44px;
+    padding: 0;
+  }
+  .calendarAdd .ant-btn-icon + span {
+    display: none;
+  }
+  .phoneRoot .calControls.workOrbit {
+    gap: 4px;
+  }
+  .phoneRoot .calDate {
+    white-space: nowrap;
   }
   .calendar .fc .fc-list-event td {
     padding: 8px;

@@ -73,6 +73,7 @@ import {
   Actions,
   Collection,
   CompanyLogo,
+  Due,
   GridTable,
   MemberAvatar,
   Person,
@@ -81,12 +82,13 @@ import {
   TaskStatus,
 } from './Collection'
 import { Feed } from './Feed'
-import { Password } from './Editor'
+import { Password } from './Password'
 import { WorkOverview } from './WorkOverview'
 import { Contract, ProjectWork, serviceUsage } from './ProjectSummary'
-import { duration, eventFields } from './daily'
+import { duration, eventFields, useDaily } from './daily'
 import './dutyBrief.css'
-import { EventOverview } from './EventOverview'
+import { EventOverview, EventWhen } from './EventOverview'
+import { MeetingRooms } from './MeetingRooms'
 import { PhoneSheet, Popconfirm } from './Pickers'
 import { PhoneAdd } from './PhoneWeek'
 const tabIcons: Record<string, LucideIcon> = {
@@ -677,15 +679,222 @@ export function RecordPreview({
         <DutyBrief row={row} />
       ) : row && kind === 'projects' ? (
         <ProjectPreview row={row} />
+      ) : row && kind === 'tasks' ? (
+        <TaskPreview row={row} />
+      ) : row && kind === 'schedules' ? (
+        <EventPreview row={row} dismiss={dismiss} />
       ) : row ? (
-        <>
-          <h2 style={{ overflowWrap: 'anywhere' }}>{titleOf(row)}</h2>
-          <Overview row={row} preview />
-        </>
+        <DirectoryPreview row={row} kind={kind} />
       ) : (
         <Result status="404" title="Record not found" />
       )}
     </Drawer>
+  )
+}
+function EventPreview({ row, dismiss }: { row: Row; dismiss: () => void }) {
+  const { data, project, can } = useOps()
+  const navigate = useNavigate()
+  const editable = !row.archived && can('schedules', row)
+  const task = data.tasks.find((t) => t.id === row.task)
+  const participants = people(row).filter((id) => id !== row.organizer)
+  const dispatch = row.type === 'Onsite Visit' && !people(row).includes(row.organizer!)
+  return (
+    <div className="projectBrief">
+      <header>
+        <img src="/orbi-clock.svg" alt="" />
+        <strong>{row.type}</strong>
+        <h2>{row.title}</h2>
+        {row.project && <Link to={'/projects/' + row.project}>{project(row.project)}</Link>}
+      </header>
+      <section>
+        <EventWhen event={row} />
+        <Button
+          icon={<NotebookPen />}
+          onClick={() => {
+            dismiss()
+            navigate(`/schedules/${row.id}?tab=overview#minutes`)
+          }}
+        >
+          {editable ? (row.minutes ? 'Edit MoM' : 'Add MoM') : 'View MoM'}
+        </Button>
+        <MeetingRooms value={row.meetingLinks} />
+        {task && (
+          <Link className="briefTask" to={'/tasks/' + task.id}>
+            <ListChecks />
+            <span>{task.title}</span>
+            <small>Task</small>
+            <ChevronRight />
+          </Link>
+        )}
+        {row.description && <Notes text={row.description} />}
+      </section>
+      <section>
+        <h3>{dispatch ? 'Organizer · not attending' : 'Organizer'}</h3>
+        <Person id={row.organizer} />
+        {!!participants.length && (
+          <>
+            <h3>{dispatch ? 'Participants' : 'Other participants'}</h3>
+            <div className="tags">
+              {participants.map((id) => (
+                <Person key={id} id={id} />
+              ))}
+            </div>
+          </>
+        )}
+        {row.creator && row.creator !== row.organizer && (
+          <div className="tags">
+            Created by <Person id={row.creator} />
+          </div>
+        )}
+      </section>
+      {row.minutes && (
+        <section>
+          <h3>Meeting minutes</h3>
+          <Notes text={row.minutes} />
+        </section>
+      )}
+    </div>
+  )
+}
+
+function DirectoryPreview({ row, kind }: { row: Row; kind: Kind }) {
+  const { data, project, fmt } = useOps()
+  const members = kind === 'teams' ? data.users.filter((u) => u.team === row.id && u.active) : []
+  return (
+    <div className="projectBrief">
+      <header>
+        {row.logo ? (
+          <CompanyLogo logo={row.logo} size={68} />
+        ) : (
+          <img src={kind === 'milestones' ? '/orbi-survey.svg' : '/orbi-pilot.svg'} alt="" />
+        )}
+        <div className="tags">
+          <strong>{labels[kind]}</strong>
+          {(row.archived || row.status) && <Status value={row.archived ? 'Archived' : row.status} />}
+        </div>
+        <h2>{titleOf(row)}</h2>
+        {row.project && <Link to={'/projects/' + row.project}>{project(row.project)}</Link>}
+      </header>
+      {row.end && (
+        <section>
+          <h3>Target date</h3>
+          {fmt(row.end)}
+        </section>
+      )}
+      {kind === 'teams' && (
+        <section>
+          <h3>Active members · {countText(members.length)}</h3>
+          <div className="tags">
+            {members.map((u) => (
+              <Person key={u.id} id={u.id} />
+            ))}
+          </div>
+        </section>
+      )}
+      {(row.contactPerson || row.email || row.phone || row.address) && (
+        <section>
+          <h3>Contact</h3>
+          {row.contactPerson}
+          {row.email && <a href={'mailto:' + row.email}>{row.email}</a>}
+          {row.phone && <a href={'tel:' + row.phone}>{row.phone}</a>}
+          {row.address && <div>{row.address}</div>}
+        </section>
+      )}
+      {row.notes && (
+        <section>
+          <h3>Notes</h3>
+          <Notes text={row.notes} />
+        </section>
+      )}
+      {row.creator && (
+        <section>
+          <div className="tags">
+            Created by <Person id={row.creator} />
+          </div>
+        </section>
+      )}
+    </div>
+  )
+}
+
+function TaskPreview({ row }: { row: Row }) {
+  const { fmt, project, open } = useOps()
+  const steps = row.checklist ?? []
+  return (
+    <div className="projectBrief">
+      <header>
+        <img src="/orbi-logbook.svg" alt="" />
+        <div className="tags">
+          {row.archived ? <Status value="Archived" /> : <TaskStatus row={row} />}
+          <Priority row={row} />
+        </div>
+        <h2>{row.title}</h2>
+        {row.project && (
+          <button className="plain link" onClick={() => open('projects', row.project!)}>
+            {project(row.project)}
+          </button>
+        )}
+      </header>
+      <section>
+        <div className="briefDates">
+          <div>
+            <small>Start</small>
+            {fmt(row.start)}
+          </div>
+          <div>
+            <small>Due</small>
+            <Due row={row} />
+          </div>
+          {row.actual && (
+            <div>
+              <small>Completed</small>
+              {fmt(row.actual)}
+            </div>
+          )}
+          {!!steps.length && (
+            <div>
+              <small>Checklist</small>
+              {steps.filter((s) => s.done).length} of {steps.length}
+            </div>
+          )}
+        </div>
+        {row.description && <Notes text={row.description} />}
+      </section>
+      <section>
+        <h3>Assignee</h3>
+        <Person id={row.assignee} />
+        {!!row.collaborators?.length && (
+          <>
+            <h3>Collaborators</h3>
+            <div className="tags">
+              {row.collaborators.map((id) => (
+                <Person key={id} id={id} />
+              ))}
+            </div>
+          </>
+        )}
+        {row.resolvedBy && (
+          <div className="tags">
+            Resolved by <Person id={row.resolvedBy} /> {fmt(row.resolvedAt)}
+          </div>
+        )}
+        {row.creator && row.creator !== row.assignee && (
+          <div className="tags">
+            Created by <Person id={row.creator} />
+          </div>
+        )}
+      </section>
+      {(!!row.estimated || !!row.spent || row.weight !== 1) && (
+        <section>
+          <h3>Effort</h3>
+          <div className="line">
+            {!!row.estimated && <span>Estimated · {row.estimated} h</span>}
+            {!!row.spent && <span>Actual · {row.spent} h</span>}
+            {row.weight !== 1 && <span>Progress weight · {row.weight}</span>}
+          </div>
+        </section>
+      )}
+    </div>
   )
 }
 function ProjectPreview({ row }: { row: Row }) {
@@ -890,7 +1099,7 @@ function Overview({ row: r, preview = false }: { row: Row; preview?: boolean }) 
       !Array.isArray(v),
   )
   return (
-    <div className="scroll surface">
+    <div className={preview ? undefined : 'scroll surface'}>
       {r.archived && (
         <Alert
           type="warning"
@@ -899,7 +1108,7 @@ function Overview({ row: r, preview = false }: { row: Row; preview?: boolean }) 
       )}
       <Descriptions
         size="small"
-        bordered
+        bordered={!preview}
         column={preview ? 1 : { xs: 1, sm: 1, md: 2, lg: 2, xl: 3, xxl: 3 }}
         items={fields.map(([key, v]) => ({
           key,
@@ -964,6 +1173,20 @@ export default function Details() {
   const k = kinds.find((k) => k === params.kind),
     r: Row | undefined = k && data[k].find((v) => v.id === params.id)
   const [reset, show] = useState(false)
+  const event = k === 'schedules' && data.schedules.find((e) => e.id === r?.id)
+  const attendance =
+    event && live(event) && event.start <= now && people(event).includes(me.id)
+      ? eventFields(event, data, settings, today)
+      : undefined
+  const logged = useDaily(
+    {
+      member: me.id,
+      event: attendance?.event ?? undefined,
+      from: attendance?.date,
+      to: attendance?.date,
+    },
+    !!attendance,
+  )
   const initialTab = 'Overview'
   const projectTab = k === 'projects' ? url.params.get('tab') : null
   const { data: counts } = useQuery<Record<string, number>>({
@@ -1066,12 +1289,13 @@ export default function Details() {
       'projects',
       data.projects.filter((p) => p[k === 'clients' ? 'clientId' : 'upstreamId'] === r.id),
     )
-  if (k === 'tasks' || k === 'projects')
+  if (k === 'tasks' || k === 'projects' || k === 'schedules')
     items.Activities = (
       <Activities
         view="related"
         project={k === 'projects' ? r.id : undefined}
         task={k === 'tasks' ? r.id : undefined}
+        event={k === 'schedules' ? r.id : undefined}
       />
     )
   if (k === 'projects') {
@@ -1222,10 +1446,24 @@ export default function Details() {
           {r.id === me.id ? 'Change password' : 'Reset password'}
         </Button>
       )}
+      {!mobile && k === 'tasks' && live(r) && (
+        <Button
+          icon={<CalendarDays />}
+          onClick={() =>
+            edit('schedules', undefined, {
+              project: r.project,
+              task: r.id,
+              title: r.title,
+            })
+          }
+        >
+          Schedule event
+        </Button>
+      )}
       {mobile && work
         ? k === 'tasks' && !r.archived && <PhoneAdd project={r.project} task={r} />
         : !r.archived &&
-          (k !== 'schedules' || (live(r) && people(r).includes(me.id))) &&
+          (k !== 'schedules' || (attendance && logged.isSuccess)) &&
           (['tasks', 'projects', 'schedules', 'standby'].includes(k) || r.status === 'Onsite') && (
             <Button
               type={work || mobile ? 'primary' : 'default'}
@@ -1257,15 +1495,20 @@ export default function Details() {
                       workMode: 'Onsite',
                     },
                   })
-                const event = data.schedules.find((e) => e.id === r.id)
-                if (event) logWork({ initial: eventFields(event, data, settings, today) })
+                if (logged.data?.length)
+                  return navigate(`/daily?date=${attendance?.date}&activity=${logged.data[0].id}`)
+                if (attendance) logWork({ initial: attendance })
               }}
             >
               {k === 'standby'
                 ? 'Log incident'
-                : k === 'schedules' || k === 'availability'
-                  ? 'Record results'
-                  : 'Add activity'}
+                : k === 'schedules'
+                  ? logged.data?.length
+                    ? 'View activity'
+                    : 'Confirm attendance'
+                  : k === 'availability'
+                    ? 'Record results'
+                    : 'Add activity'}
             </Button>
           )}
       <LabShortcut href={`/${k}/${r.id}`} />

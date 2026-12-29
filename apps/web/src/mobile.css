@@ -924,13 +924,8 @@
     }
   }
   .phoneRoot :is(.dayPicker, .calControls) .ant-btn,
-  .phoneRoot .toolbar .ant-btn,
-  .phoneRoot .submissions .phoneItem :is(.person, .ant-btn) {
+  .phoneRoot .toolbar .ant-btn {
     min-height: 44px;
-  }
-  .phoneRoot .submissions .phoneItem .person {
-    white-space: normal;
-    color: var(--blue);
   }
   .phoneRoot :is(.auditPage, .activityPage) .toolbar input[type='date'],
   .phoneRoot .dayPicker input,
@@ -941,7 +936,6 @@
   }
   .phoneRoot .calControls > .ant-segmented {
     width: 100%;
-    background: var(--line);
   }
   .phoneRoot .calControls .ant-segmented-item-label {
     padding-inline: 2px;
@@ -956,7 +950,7 @@
     font-size: 14px;
     font-weight: 600;
   }
-  .phoneRoot :is(.submissions, .activityPage, .adminPage, .renewals) > .toolbar:first-child,
+  .phoneRoot :is(.activityPage, .adminPage, .renewals) > .toolbar:first-child,
   .phoneRoot .renewals .toolbar {
     flex-wrap: wrap;
     max-height: none;

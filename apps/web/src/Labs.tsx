@@ -159,7 +159,11 @@ function Versions({
                   {row.content.platform} · {row.content.impact}
                 </small>
                 <pre className="labCode">{row.content.code}</pre>
-                <p className="copy">{row.content.expected}</p>
+                {row.content.expected && (
+                  <pre className="labCode labOutput" tabIndex={0} aria-label="Expected output">
+                    <samp>{row.content.expected}</samp>
+                  </pre>
+                )}
               </>
             ) : (
               <div>

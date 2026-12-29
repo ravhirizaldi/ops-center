@@ -63,12 +63,25 @@ function TaskWork({ row }: { row: Row }) {
   const { data, can, save, fmt } = useOps()
   const checklist = row.checklist ?? []
   const dependencies = data.tasks.filter((t) => row.dependencies?.includes(t.id))
+  const events = data.schedules
+    .filter((e) => e.task === row.id && !e.archived)
+    .sort((a, b) => a.start.localeCompare(b.start))
   const query = useDaily({ task: row.id })
   const recent = enrich(query.data ?? [], data)
     .sort((a, b) => chronological(b, a))
     .slice(0, 3)
   return (
     <>
+      {!!events.length && (
+        <section>
+          <h2>Calendar events</h2>
+          {events.map((e) => (
+            <p key={e.id}>
+              <Link to={'/schedules/' + e.id}>{e.title}</Link> · {fmt(e.start)} · {e.status}
+            </p>
+          ))}
+        </section>
+      )}
       {!!checklist.length && (
         <section>
           <h2>
@@ -214,6 +227,14 @@ export function WorkOverview({ row: r, project }: { row: Row; project: boolean }
               <>
                 <dt>Completed</dt>
                 <dd>{fmt(r.actual)}</dd>
+              </>
+            )}
+            {!project && r.resolvedBy && r.resolvedAt && (
+              <>
+                <dt>Resolved by</dt>
+                <dd>
+                  <Person id={r.resolvedBy} /> · {fmt(r.resolvedAt)}
+                </dd>
               </>
             )}
             {!project && r.creator && (

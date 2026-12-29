@@ -1,21 +1,35 @@
 part of 'main.dart';
 
 class Workspace extends StatefulWidget {
-  const Workspace({super.key, required this.logout});
+  const Workspace({super.key, required this.logout, this.onLoaded});
   final VoidCallback logout;
+  final ValueChanged<bool>? onLoaded;
   @override
   State<Workspace> createState() => _WorkspaceState();
 }
 
-class _WorkspaceState extends State<Workspace> {
+class _WorkspaceState extends State<Workspace>
+    with SingleTickerProviderStateMixin {
   DateTime? logDay, agendaDay;
+  _HomeLayout homeLayout = _HomeLayout.focus;
+  final portraits = <String, Future<Uint8List?>>{};
   String taskFilter = 'Open';
   bool teamTasks = false,
       searchingTasks = false,
       teamDuty = true,
-      teamCalendar = false,
-      hourly = false;
+      teamCalendar = true,
+      columns = false;
   String? calendarProject, pendingAction;
+  Set<String> timelineMembers = {}, timelineTypes = {};
+  void timelineView({bool? team, bool? members, String? focus}) {
+    setState(() {
+      teamCalendar = team ?? teamCalendar;
+      columns = members ?? columns;
+      if (!teamCalendar) columns = false;
+      if (focus != null) timelineMembers = focus.isEmpty ? {} : {focus};
+    });
+  }
+
   int unread = 0;
   void updateUnread(int count) {
     if (mounted) setState(() => unread = count);
@@ -32,8 +46,18 @@ class _WorkspaceState extends State<Workspace> {
       r['collaborators'].contains(me['id']) ||
       projects.any((p) => p['id'] == r['project'] && p['owner'] == me['id']);
   int tab = 0, count = 0, page = 1;
+  late final pages = PageController(
+    initialPage: _dockOrder.indexOf(tab),
+    keepPage: false,
+  );
+  late final _pageMorph = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 360),
+  );
+  late final _pageTicker = Listenable.merge([pages, _pageMorph]);
+  double? _morphFrom;
   bool history = false,
-      month = true,
+      month = false,
       events = false,
       loading = false,
       more = false,
@@ -50,23 +74,61 @@ class _WorkspaceState extends State<Workspace> {
       schedule = [],
       projects = [],
       users = [];
-  DateTime? synced;
+  final snapshotTime = ValueNotifier<DateTime?>(null);
+  DateTime? get synced => snapshotTime.value;
+  bool _announced = false,
+      _refreshing = false,
+      offline = false,
+      _restoredTab = false;
+  bool? _queuedAlertsOnly;
+  int _dayRequest = 0;
   _ScreenTimer? timer;
   Timer? quietTimer;
+
+  void _onRefresh() {
+    health();
+    load(silent: true, onlyAlerts: refreshSignal.value.alertsOnly);
+  }
+
+  void _drainRefresh() {
+    final only = _queuedAlertsOnly;
+    if (only == null || loading || _refreshing) return;
+    _queuedAlertsOnly = null;
+    if (mounted &&
+        ready &&
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+      load(silent: true, onlyAlerts: only);
+    }
+  }
+
+  void _rememberTab() {
+    final id = me['id'];
+    if (id == null) return;
+    writeDraft('last_tab:$id', '$tab');
+  }
+
   @override
   void initState() {
     super.initState();
+    refreshSignal.addListener(_onRefresh);
+    _pageMorph.addStatusListener((status) {
+      if (status == AnimationStatus.completed) _morphFrom = null;
+    });
     load();
     timer = _ScreenTimer(const Duration(seconds: 30), (_) {
       health();
       if (tab == 1 || date != dateKey(logDay ?? now())) {
-        load(onlyAlerts: date == dateKey(logDay ?? now()));
+        load(onlyAlerts: date == dateKey(logDay ?? now()), silent: true);
       }
     });
   }
 
   @override
   void dispose() {
+    refreshSignal.removeListener(_onRefresh);
+    snapshotTime.dispose();
+    _pageMorph.dispose();
+    pages.dispose();
     timer?.cancel();
     quietTimer?.cancel();
     super.dispose();
@@ -98,58 +160,119 @@ class _WorkspaceState extends State<Workspace> {
 
   String get silenced => device['silenced'] ?? '';
 
-  Future<List<RowData>> records(String kind) async {
+  Future<List<RowData>> records(String kind, [RowData? first]) async {
     final rows = <RowData>[];
     for (var n = 1; ; n++) {
-      final result = await api('$kind?limit=250&page=$n&order=asc');
+      final result = n == 1 && first != null
+          ? first
+          : await api('$kind?limit=250&page=$n&order=asc');
       rows.addAll((result['items'] as List).cast<RowData>());
       if (result['more'] != true) return rows;
     }
   }
 
   Future<void> readDay(DateTime selected) async {
+    final request = ++_dayRequest;
     final day = dateKey(selected);
-    final daily = <RowData>[];
-    String cursor = '';
-    do {
-      final data = await api(
-        'daily?from=$day&to=$day&member=${me['id']}&limit=250$cursor',
-      );
-      daily.addAll((data['items'] as List).cast<RowData>());
-      cursor = data['before'] == null ? '' : '&before=${data['before']}';
-    } while (cursor.isNotEmpty);
+    final daily = await dailyRows(day, member: me['id']);
     final reports = await api('day-reports?date=$day') as List;
+    if (request != _dayRequest) return;
     report = reports.firstWhere((x) => x['member'] == me['id']);
     date = day;
     activities = daily..sort(by('startTime'));
   }
 
   Future<void> selectDay(DateTime selected) async {
-    if (loading || dateKey(selected) == date || selected.isAfter(now())) return;
+    final key = dateKey(selected);
+    if (loading || key == date || key.compareTo(dateKey(now())) > 0) {
+      return;
+    }
     setState(() {
       loading = true;
       error = null;
     });
     try {
       await readDay(selected);
-      logDay = dateKey(selected) == dateKey(now()) ? null : selected;
+      logDay = key == dateKey(now()) ? null : selected;
     } catch (e) {
       error = message(e);
     } finally {
       if (mounted) setState(() => loading = false);
+      _drainRefresh();
     }
   }
 
-  Future<void> load({bool onlyAlerts = false}) async {
-    if (loading) return;
+  Future<void> showAlerts(Map<String, String> filters, {bool? past}) {
     setState(() {
-      loading = true;
-      error = null;
+      history = past ?? history;
+      alertFilters = filters;
+      page = 1;
+      more = false;
+      alerts = [];
     });
+    return load(onlyAlerts: true);
+  }
+
+  Future<void> _readAlerts() async {
+    final scope = (history, page, alertFilters);
+    final filters = alertFilters.entries
+        .map((e) => '&${e.key}=${Uri.encodeQueryComponent(e.value)}')
+        .join();
+    final result = await Future.wait([
+      api('alerts?view=count'),
+      api(
+        'alerts?view=${history ? 'history' : 'active'}&page=$page&limit=10$filters',
+      ),
+      api('notifications?view=count'),
+    ]);
+    if (!mounted) return;
+    count = result[0]['count'];
+    unread = result[2]['unread'] ?? 0;
+    if (scope != (history, page, alertFilters)) return;
+    alerts = (result[1]['items'] as List).cast<RowData>();
+    more = result[1]['more'];
+    if (count > 0) recovered = null;
+    if (tab == 1 &&
+        !history &&
+        count == 0 &&
+        alerts.isEmpty &&
+        alertFilters.isEmpty) {
+      final recent = await api('alerts?view=history&limit=3');
+      recovered = (recent['items'] as List).cast<RowData>();
+    }
+  }
+
+  Future<void> load({bool onlyAlerts = false, bool silent = false}) async {
+    if (loading || _refreshing) {
+      _queuedAlertsOnly = (_queuedAlertsOnly ?? true) && onlyAlerts;
+      return;
+    }
+    if (silent) {
+      _refreshing = true;
+    } else {
+      setState(() {
+        loading = true;
+        error = null;
+      });
+    }
+    var ok = false;
     try {
+      if (silent) {
+        await _readAlerts();
+        if (!mounted) return;
+        if (!onlyAlerts) setState(() {});
+      }
       if (!onlyAlerts || !ready) {
         final session = await api('me');
         me = session['me'];
+        if (!_restoredTab) {
+          _restoredTab = true;
+          final stored = int.tryParse(
+            await readDraft('last_tab:${me['id']}') ?? '',
+          );
+          // The lazy PageController starts on this tab when the workspace mounts.
+          if (stored != null && _dockOrder.contains(stored)) tab = stored;
+        }
         final RowData nextSettings = session['settings'];
         final String? logo = nextSettings['logo'];
         if (settings['logo'] != logo || workspaceLogo == null) {
@@ -164,6 +287,7 @@ class _WorkspaceState extends State<Workspace> {
         }
         settings = nextSettings;
         tz.setLocalLocation(tz.getLocation(settings['timezone']));
+        final RowData? snapshot = silent ? await api('workspace') : null;
         final results = await Future.wait(
           [
             'projects',
@@ -172,11 +296,12 @@ class _WorkspaceState extends State<Workspace> {
             'standby',
             'tasks',
             'availability',
-          ].map(records),
+          ].map((kind) => records(kind, snapshot?[kind])),
         );
-        await readDay(logDay ?? now());
+        if (!silent || !loading) await readDay(logDay ?? now());
         projects = results[0];
         users = results[1];
+        portraits.removeWhere((id, _) => !users.any((u) => u['avatar'] == id));
         schedule =
             results[2]
                 .where((r) => !r['archived'] && r['status'] != 'Cancelled')
@@ -202,38 +327,40 @@ class _WorkspaceState extends State<Workspace> {
                 )
                 .toList()
               ..sort(by('end'));
-        synced = now();
+        if (!mounted) return;
+        snapshotTime.value = now();
         ready = true;
       }
-      count = (await api('alerts?view=count'))['count'];
-      final filters = alertFilters.entries
-          .map((e) => '&${e.key}=${Uri.encodeQueryComponent(e.value)}')
-          .join();
-      final batch = await api(
-        'alerts?view=${history ? 'history' : 'active'}&page=$page&limit=10$filters',
-      );
-      alerts = (batch['items'] as List).cast<RowData>();
-      more = batch['more'];
-      if (count > 0 || !onlyAlerts) recovered = null;
-      if (tab == 1 &&
-          !history &&
-          count == 0 &&
-          alerts.isEmpty &&
-          alertFilters.isEmpty &&
-          recovered == null) {
-        final recent = await api('alerts?view=history&limit=3');
-        recovered = (recent['items'] as List).cast<RowData>();
-      }
-      if (!onlyAlerts) {
-        unread = (await api('notifications?view=count'))['unread'] ?? 0;
-      }
+      if (!silent) await _readAlerts();
+      ok = true;
     } catch (e) {
-      error = message(e);
+      if (silent) {
+        if (mounted) setState(() => offline = true);
+      } else {
+        error = message(e);
+      }
     } finally {
-      if (mounted) setState(() => loading = false);
+      if (mounted) {
+        setState(() {
+          if (!silent) loading = false;
+          _refreshing = false;
+          if (ok) {
+            offline = false;
+            if (!onlyAlerts) error = null;
+          }
+        });
+      }
+      if (mounted && !onlyAlerts && !_announced) {
+        _announced = true;
+        final loaded = ready;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) widget.onLoaded?.call(loaded);
+        });
+      }
       if (mounted && ready && pendingAction != null) {
         quickAction(pendingAction!);
       }
+      _drainRefresh();
     }
   }
 
@@ -267,6 +394,7 @@ class _WorkspaceState extends State<Workspace> {
       workPage<RowData>(_TaskEditor(this, row)),
     );
     if (!mounted || saved == null) return;
+    preparePage(2);
     setState(() {
       tab = 2;
       searchingTasks = false;
@@ -276,6 +404,7 @@ class _WorkspaceState extends State<Workspace> {
           saved['assignee'] != me['id'] &&
           !saved['collaborators'].contains(me['id']);
     });
+    _rememberTab();
     notify(
       context,
       row == null ? 'Task created' : 'Task updated',
@@ -304,51 +433,134 @@ class _WorkspaceState extends State<Workspace> {
     }
   }
 
-  DateTime get selectedDay => (tab == 4 ? agendaDay : logDay) ?? now();
-  bool get canAdd => ready && (tab == 0 || tab == 4);
-
+  DateTime get selectedDay =>
+      (tab == 4
+          ? agendaDay
+          : tab == 0
+          ? logDay
+          : null) ??
+      now();
+  bool creating = false;
   Future<void> chooseAdd() async {
+    if (creating || !ready) return;
     FocusScope.of(context).unfocus();
-    final choice = await workSheet<String>(
-      context,
-      DateFormat('EEE, d MMM').format(selectedDay),
-      PhosphorIconsDuotone.plus,
-      (c) => Row(
-        children: [
-          for (final (label, art, tint) in const [
-            ('Activity', 'field-notes', _butter),
-            ('Event', 'day-off', _sky),
-          ])
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Material(
-                  color: _pageColor(c, tint),
-                  borderRadius: BorderRadius.circular(20),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: () => Navigator.pop(c, label.toLowerCase()),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 16, 8, 16),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _art(art, height: 84),
-                          const SizedBox(height: 8),
-                          Text(label, style: _display(22)),
-                        ],
-                      ),
-                    ),
+    final colors = Theme.of(context).colorScheme;
+    final dark = colors.brightness == Brightness.dark;
+    final activity = (
+      'Activity',
+      PhosphorIconsDuotone.notePencil,
+      colors.primary,
+    );
+    final task = (
+      'Task',
+      PhosphorIconsDuotone.listChecks,
+      dark ? _lilac : _violet,
+    );
+    final event = (
+      'Event',
+      PhosphorIconsDuotone.calendarPlus,
+      dark ? _mint : const Color(0xff00665e),
+    );
+    setState(() => creating = true);
+    final choice = await showGeneralDialog<String>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      barrierColor: const Color(0x66101a30),
+      transitionDuration: motion(context),
+      transitionBuilder: (_, animation, _, child) {
+        final t = animation.drive(CurveTween(curve: Curves.easeOutCubic));
+        return FadeTransition(
+          opacity: t,
+          child: ScaleTransition(
+            scale: t,
+            alignment: Alignment.bottomRight,
+            child: child,
+          ),
+        );
+      },
+      pageBuilder: (c, _, _) => SafeArea(
+        minimum: const EdgeInsets.symmetric(horizontal: 8),
+        child: Align(
+          alignment: Alignment.bottomRight,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 80),
+            child: Material(
+              color: Theme.of(c).colorScheme.surface,
+              elevation: 12,
+              shadowColor: const Color(0x55143161),
+              borderRadius: BorderRadius.circular(28),
+              clipBehavior: Clip.antiAlias,
+              child: SizedBox(
+                width: 264,
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(8),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final (i, (label, icon, accent)) in [
+                        if (tab == 2) task,
+                        if (tab == 4) event,
+                        activity,
+                        if (tab != 2) task,
+                        if (tab != 4) event,
+                      ].indexed)
+                        _Rise(
+                          i,
+                          ListTile(
+                            minTileHeight: 72,
+                            titleAlignment: ListTileTitleAlignment.center,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                            ),
+                            leading: Container(
+                              width: 48,
+                              height: 48,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: accent.withValues(
+                                  alpha: dark ? .15 : .1,
+                                ),
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: PhosphorIcon(
+                                icon,
+                                size: 26,
+                                color: accent,
+                              ),
+                            ),
+                            title: Text(label, style: _homeText(18)),
+                            subtitle: label == 'Task'
+                                ? null
+                                : Text(
+                                    DateFormat('EEE, d MMM').format(
+                                      label == 'Activity' &&
+                                              selectedDay.isAfter(now())
+                                          ? now()
+                                          : selectedDay,
+                                    ),
+                                  ),
+                            trailing: const PhosphorIcon(
+                              PhosphorIconsBold.arrowUpRight,
+                              size: 17,
+                            ),
+                            onTap: () => Navigator.pop(c, label),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),
             ),
-        ],
+          ),
+        ),
       ),
     );
-    if (!mounted || choice == null) return;
-    if (choice == 'activity') return add();
-    await editEvent();
+    if (!mounted) return;
+    setState(() => creating = false);
+    if (choice == 'Activity') return add();
+    if (choice == 'Task') return editTask();
+    if (choice == 'Event') return editEvent();
   }
 
   Future<void> editEvent([RowData? event, DateTime? dayOverride]) async {
@@ -356,6 +568,7 @@ class _WorkspaceState extends State<Workspace> {
       context,
       workPage<RowData>(
         EventForm(
+          face: face,
           day: dayOverride ?? selectedDay,
           initialTime: dayOverride,
           commitments: schedule.followedBy(availability),
@@ -369,10 +582,14 @@ class _WorkspaceState extends State<Workspace> {
     );
     if (!mounted || saved == null) return;
     final day = local(saved['start']);
+    final target = !attends(saved) || (tab == 0 && events) ? 0 : 4;
+    preparePage(target);
     setState(() {
       agendaDay = DateUtils.isSameDay(day, now()) ? null : day;
       calendarProject = null;
-      if (!attends(saved) || (tab == 0 && events)) {
+      timelineTypes.clear();
+      timelineMembers.clear();
+      if (target == 0) {
         tab = 0;
         events = true;
       } else {
@@ -380,6 +597,7 @@ class _WorkspaceState extends State<Workspace> {
       }
       query = '';
     });
+    _rememberTab();
     notify(
       context,
       event == null ? 'Event created' : 'Event updated',
@@ -415,55 +633,57 @@ class _WorkspaceState extends State<Workspace> {
       ),
     );
     if (!mounted || saved == null) return;
+    preparePage(0);
     setState(() {
       logDay = saved == dateKey(now()) ? null : DateTime.parse(saved);
       events = false;
       query = '';
       tab = 0;
     });
+    _rememberTab();
     notify(context, 'Activity saved', kind: Notice.success);
     await load();
   }
 
+  bool submitting = false;
   Future<void> submit() async {
-    final oldReport = report;
-    final ok = await workSheet<bool>(
+    if (loading || submitting || !canSubmitDay(report)) return;
+    final snapshot = report;
+    final rows = activities;
+    await workSheet<void>(
       context,
-      'Submit daily report?',
-      PhosphorIconsDuotone.fileText,
-      (c) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            '${oldReport['date']} · ${oldReport['count']} activities\nCorrections will reopen this report.',
-          ),
-          const SizedBox(height: 24),
-          FilledButton(
-            onPressed: () => Navigator.pop(c, true),
-            child: const Text('Submit'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(c),
-            child: const Text('Cancel'),
-          ),
-        ],
-      ),
+      'Daily recap',
+      (_) => _DailyRecap(snapshot, rows, () async {
+        if (!mounted || submitting) return false;
+        setState(() => submitting = true);
+        try {
+          final saved = await api(
+            'day-reports?date=${snapshot['date']}',
+            method: 'POST',
+            body: {
+              'action': 'submit',
+              'member': snapshot['member'],
+              'version': snapshot['version'],
+            },
+          );
+          if (mounted &&
+              date == snapshot['date'] &&
+              report['version'] == snapshot['version']) {
+            setState(() => report = saved);
+          }
+          return true;
+        } catch (e) {
+          if (mounted) notify(context, message(e), kind: Notice.error);
+          return false;
+        } finally {
+          if (mounted) {
+            setState(() => submitting = false);
+            unawaited(load());
+          }
+        }
+      }),
+      scrollable: false,
     );
-    if (ok != true) return;
-    try {
-      await api(
-        'day-reports?date=${oldReport['date']}',
-        method: 'POST',
-        body: {
-          'action': 'submit',
-          'member': me['id'],
-          'version': oldReport['version'],
-        },
-      );
-      if (mounted) await load();
-    } catch (e) {
-      if (mounted) notify(context, message(e), kind: Notice.error);
-    }
   }
 
   Future<void> pager() async {
@@ -472,7 +692,7 @@ class _WorkspaceState extends State<Workspace> {
   }
 
   Widget heading(String text) => Padding(
-    padding: const EdgeInsets.fromLTRB(2, 16, 2, 8),
+    padding: const EdgeInsets.only(top: 16, bottom: 8),
     child: Text(text, style: _display(24)),
   );
   ColorScheme get colors => Theme.of(context).colorScheme;
@@ -480,7 +700,7 @@ class _WorkspaceState extends State<Workspace> {
     padding: const EdgeInsets.symmetric(vertical: 16),
     child: Column(
       children: [
-        if (tab == 4) _art('orbi-rest', width: 140),
+        _art('orbi-rest', height: 104),
         const SizedBox(height: 8),
         Text(
           text,
@@ -491,13 +711,6 @@ class _WorkspaceState extends State<Workspace> {
             letterSpacing: -.35,
           ),
         ),
-        if (tab == 0 && !events || tab == 4) ...[
-          const SizedBox(height: 8),
-          Text(
-            tab == 4 ? 'Tap + to plan an event.' : 'Tap + to log an activity.',
-            style: TextStyle(color: colors.onSurfaceVariant),
-          ),
-        ],
       ],
     ),
   );
@@ -554,124 +767,61 @@ class _WorkspaceState extends State<Workspace> {
     );
   }
 
-  Widget switcher(String a, String b, bool value, ValueChanged<bool>? change) =>
-      Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Stack(
-          alignment: Alignment.bottomCenter,
-          children: [
-            AnimatedAlign(
-              duration: motion(context),
-              curve: Curves.easeOutCubic,
-              alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-              child: FractionallySizedBox(
-                widthFactor: .5,
-                child: Center(
-                  child: Transform.rotate(
-                    angle: -.035,
-                    child: Container(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      height: 9,
-                      width: 90,
-                      decoration: BoxDecoration(
-                        color: tab == 4
-                            ? colors.onSurface.withValues(alpha: .14)
-                            : destinations[tab].tint.withValues(
-                                alpha: colors.brightness == Brightness.dark
-                                    ? .29
-                                    : 1,
-                              ),
-                        borderRadius: const BorderRadius.horizontal(
-                          left: Radius.circular(9),
-                          right: Radius.circular(3),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Row(
-              children: [
-                for (final (i, label) in [a, b].indexed)
-                  Expanded(
-                    child: Semantics(
-                      selected: value == (i == 1),
-                      child: TextButton(
-                        style: TextButton.styleFrom(
-                          foregroundColor: value == (i == 1)
-                              ? colors.primary
-                              : colors.onSurfaceVariant,
-                          disabledForegroundColor: colors.onSurfaceVariant,
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 16,
-                            horizontal: 4,
-                          ),
-                          textStyle: _display(18).copyWith(
-                            fontWeight: value == (i == 1)
-                                ? FontWeight.w700
-                                : FontWeight.w500,
-                          ),
-                        ),
-                        onPressed: change == null
-                            ? null
-                            : () {
-                                if (value == (i == 1)) return;
-                                HapticFeedback.selectionClick();
-                                change(i == 1);
-                              },
-                        child: Text(label, textAlign: TextAlign.center),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ],
+  Widget orbitHeading(String title, {String? pose, Widget? planet}) => Row(
+    children: [
+      if (pose != null) ...[
+        SizedBox.square(
+          dimension: 48,
+          child: AnimatedSwitcher(
+            duration: motion(context),
+            child: SizedBox.expand(key: ValueKey(pose), child: _Orbi(pose)),
+          ),
         ),
-      );
+        const SizedBox(width: 8),
+      ],
+      Expanded(child: Text(title, style: _homeText(26))),
+      ?planet,
+    ],
+  );
 
   Widget eventTile(RowData r) {
     final start = local(r['start']);
     final active = covers(r, now());
     final ink = active ? _recoveryColor(colors) : colors.primary;
-    final journal =
-        tab == 0 && !events && DateUtils.isSameDay(start, selectedDay);
     return Panel(
       Row(
         children: [
-          if (!journal) ...[
-            Container(
-              width: 54,
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(17),
-                color: _pageColor(context, _sky),
-              ),
-              child: Column(
-                children: [
-                  Text(
-                    DateFormat('MMM').format(start),
-                    style: TextStyle(
-                      color: ink,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${start.day}',
-                    style: times.copyWith(
-                      color: ink,
-                      fontSize: 23,
-                      height: 1.05,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
+          Container(
+            width: 54,
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(17),
+              color: _pageColor(context, _sky),
             ),
-            const SizedBox(width: 16),
-          ],
+            child: Column(
+              children: [
+                Text(
+                  DateFormat('MMM').format(start),
+                  style: TextStyle(
+                    color: ink,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${start.day}',
+                  style: times.copyWith(
+                    color: ink,
+                    fontSize: 23,
+                    height: 1.05,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 16),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -709,236 +859,60 @@ class _WorkspaceState extends State<Workspace> {
     );
   }
 
-  Widget activityTile(RowData row) {
-    final timed = (row['startTime'] ?? '').isNotEmpty;
-    return InkWell(
-      onTap: () => details(row),
-      child: Padding(
-        padding: const EdgeInsets.only(left: 2, right: 8),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              width: MediaQuery.textScalerOf(context).scale(52).clamp(52, 88),
-              child: Padding(
-                padding: const EdgeInsets.only(top: 16),
-                child: timed
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            row['startTime'],
-                            style: times.copyWith(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            row['endTime'] ?? '',
-                            style: times.copyWith(
-                              fontSize: 13,
-                              color: colors.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      )
-                    : Align(
-                        alignment: Alignment.centerLeft,
-                        child: PhosphorIcon(
-                          PhosphorIconsDuotone.notebook,
-                          color: colors.primary,
-                        ),
-                      ),
-              ),
-            ),
-            Expanded(
-              child: Stack(
-                children: [
-                  Positioned(
-                    left: 6,
-                    top: 0,
-                    bottom: 0,
-                    child: VerticalDivider(
-                      width: 1,
-                      color: colors.outlineVariant,
-                    ),
-                  ),
-                  Positioned(
-                    left: 0,
-                    top: 20,
-                    child: Container(
-                      width: 13,
-                      height: 13,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: Theme.of(context).scaffoldBackgroundColor,
-                        border: Border.all(color: colors.primary, width: 3),
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 16, 0, 16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          row['title'],
-                          style: const TextStyle(
-                            fontSize: 17,
-                            letterSpacing: -.4,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${project(row['project'])} · ${row['category'] ?? 'Activity'}',
-                          style: TextStyle(
-                            color: colors.primary,
-                            fontWeight: FontWeight.w500,
-                            fontSize: 13,
-                          ),
-                        ),
-                        if ((row['performed'] ?? '').isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          Text(
-                            row['performed'],
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              height: 1.4,
-                              color: colors.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                        if ((row['status'] ?? '').isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          StatusTag(row['status']),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Future<void> previewTask(RowData task) => workSheet<void>(
     context,
     task['title'],
-    PhosphorIconsDuotone.listChecks,
     (_) => _TaskPreview(this, task),
     scrollable: false,
   );
 
-  Future<void> details(RowData r, {bool event = false}) async {
+  Future<void> details(
+    RowData r, {
+    bool event = false,
+    BuildContext? origin,
+  }) async {
     final editable =
         admin || (event ? r['organizer'] : r['member']) == me['id'];
+    Widget note(String field, String label) {
+      final value = _journalText(r[field]?.toString());
+      final required = field == 'followUp' && r['required'] == true;
+      if (value.isEmpty && !required) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.only(top: 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              required ? 'Follow-up required' : label,
+              style: _homeText(16, color: required ? colors.error : null),
+            ),
+            if (value.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              SelectableText(
+                value,
+                style: const TextStyle(fontSize: 16, height: 1.5),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
     await workSheet<void>(
       context,
       r['title'],
-      event ? PhosphorIconsDuotone.calendarDots : PhosphorIconsDuotone.notebook,
       (c) => Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: _pageColor(context, event ? _sky : _butter),
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    if ((r['status'] ?? '').isNotEmpty) StatusTag(r['status']),
-                    if (event) StatusTag(r['type']),
-                    if (!event && (r['category'] ?? '').isNotEmpty)
-                      StatusTag(r['category']),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                detailLine(
-                  PhosphorIconsDuotone.folderOpen,
-                  project(r['project']),
-                ),
-                const SizedBox(height: 8),
-                if (event)
-                  detailLine(
-                    PhosphorIconsDuotone.clock,
-                    '${r['allDay'] == true ? 'All day · ' : ''}${stamp(r['start'])} – ${stamp(r['end'])}',
-                  ),
-                if (!event)
-                  detailLine(
-                    PhosphorIconsDuotone.clock,
-                    '${DateFormat('EEE, d MMM y').format(DateTime.parse(r['date'] ?? date))}${(r['startTime'] ?? '').isEmpty ? '' : ' · ${r['startTime']} – ${r['endTime']}'}',
-                  ),
-                if (event && r['organizer'] != null) ...[
-                  const SizedBox(height: 8),
-                  detailLine(
-                    PhosphorIconsDuotone.userCircle,
-                    'Organizer · ${name(r['organizer'])}',
-                  ),
-                ],
-                if (event && (r['participants'] as List).isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  detailLine(
-                    PhosphorIconsDuotone.users,
-                    (r['participants'] as List).map(name).join(', '),
-                  ),
-                ],
-                if (!event) ...[
-                  const SizedBox(height: 8),
-                  detailLine(
-                    PhosphorIconsDuotone.briefcase,
-                    [
-                      if ((r['client'] ?? '') != '') r['client'],
-                      r['source'],
-                      if (r['workMode'] != 'Unspecified') r['workMode'],
-                      if (r['chargeable'] == true) 'Chargeable',
-                    ].whereType<String>().join(' · '),
-                  ),
-                ],
-                if ((r['location'] ?? '').isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  detailLine(PhosphorIconsDuotone.mapPin, r['location']),
-                ],
-              ],
-            ),
-          ),
-          for (final MapEntry(key: field, value: label) in const {
-            'description': 'Description',
-            'ticket': 'Ticket or reference',
-            'request': 'Request',
-            'performed': 'Work performed',
-            'result': 'Result',
-            'followUp': 'Follow-up',
-            'minutes': 'Meeting notes',
-          }.entries)
-            if ((r[field] ?? '').toString().isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(label, style: _display(19)),
-                    const SizedBox(height: 4),
-                    SelectableText(
-                      r[field].toString(),
-                      style: const TextStyle(fontSize: 16, height: 1.5),
-                    ),
-                  ],
-                ),
-              ),
-          if (r['required'] == true) const Text('Follow-up required'),
-          for (final link in r['links'] ?? []) SelectableText(link),
+          if (event) _EventSummary(this, r) else _ActivitySummary(this, r),
+          note('result', 'Result'),
+          note('followUp', 'Follow-up'),
+          note('description', 'Description'),
+          note('ticket', 'Ticket or reference'),
+          note('request', 'Request'),
+          note('performed', 'Work performed'),
+          note('minutes', 'Meeting notes'),
           for (final link in r['meetingLinks'] ?? [])
             TextButton.icon(
               onPressed: () async {
@@ -956,41 +930,103 @@ class _WorkspaceState extends State<Workspace> {
               icon: const PhosphorIcon(PhosphorIconsDuotone.videoCamera),
               label: const Text('Join meeting'),
             ),
+          if ((r['links'] ?? []).isNotEmpty || (r['files'] ?? []).isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 16, bottom: 8),
+              child: Text('Attachments', style: _homeText(16)),
+            ),
+          for (final link in r['links'] ?? []) SelectableText(link),
           for (final f in r['files'] ?? []) _Attachment(f),
-          if (event)
-            SheetOption(
-              'Discussion & files',
-              PhosphorIconsDuotone.chatCircle,
-              () {
-                Navigator.pop(c);
-                discussion('schedules', r, editable);
-              },
-            ),
-          if (event && editable)
-            SheetOption('Edit event', PhosphorIconsDuotone.notePencil, () {
-              Navigator.pop(c);
-              editEvent(r);
-            }),
-          if (!event && editable)
-            SheetOption('Edit activity', PhosphorIconsDuotone.notePencil, () {
-              Navigator.pop(c);
-              add(activity: r);
-            }),
-          if (event &&
-              attends(r) &&
-              dateKey(local(r['start'])).compareTo(dateKey(now())) <= 0) ...[
-            const SizedBox(height: 24),
-            FilledButton.icon(
-              icon: const PhosphorIcon(PhosphorIconsDuotone.notePencil),
-              onPressed: () {
-                Navigator.pop(c);
-                add(event: r);
-              },
-              label: const Text('Log activity'),
-            ),
-          ],
         ],
       ),
+      icon: event
+          ? PhosphorIconsDuotone.calendarDots
+          : PhosphorIconsDuotone.notebook,
+      footer: !editable && !event
+          ? null
+          : (c) {
+              if (!event) {
+                return SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    icon: const PhosphorIcon(
+                      PhosphorIconsDuotone.notePencil,
+                      size: 20,
+                    ),
+                    label: const Text('Edit activity'),
+                    onPressed: () {
+                      Navigator.pop(c);
+                      if (origin != null &&
+                          origin.mounted &&
+                          ModalRoute.of(origin) is ModalBottomSheetRoute) {
+                        Navigator.pop(origin);
+                      }
+                      add(activity: r);
+                    },
+                  ),
+                );
+              }
+              final edit = IconButton.filledTonal(
+                tooltip: 'Edit event',
+                style: IconButton.styleFrom(minimumSize: const Size.square(52)),
+                icon: const PhosphorIcon(PhosphorIconsDuotone.notePencil),
+                onPressed: () {
+                  Navigator.pop(c);
+                  editEvent(r);
+                },
+              );
+              final log =
+                  attends(r) &&
+                  dateKey(local(r['start'])).compareTo(dateKey(now())) <= 0;
+              void discuss() {
+                Navigator.pop(c);
+                discussion('schedules', r, editable);
+              }
+
+              const chat = PhosphorIcon(PhosphorIconsDuotone.chatCircle);
+              if (!log) {
+                return Row(
+                  children: [
+                    if (editable) ...[edit, const SizedBox(width: 8)],
+                    Expanded(
+                      child: FilledButton.tonalIcon(
+                        icon: chat,
+                        onPressed: discuss,
+                        label: const Text('Discussion & files'),
+                      ),
+                    ),
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  IconButton.filledTonal(
+                    tooltip: 'Discussion & files',
+                    onPressed: discuss,
+                    icon: chat,
+                    style: IconButton.styleFrom(
+                      minimumSize: const Size.square(52),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  if (editable) ...[edit, const SizedBox(width: 8)],
+                  Expanded(
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xff00665e),
+                        foregroundColor: Colors.white,
+                      ),
+                      icon: const PhosphorIcon(PhosphorIconsDuotone.notebook),
+                      onPressed: () {
+                        Navigator.pop(c);
+                        add(event: r);
+                      },
+                      label: const Text('Log activity'),
+                    ),
+                  ),
+                ],
+              );
+            },
     );
   }
 
@@ -1010,197 +1046,115 @@ class _WorkspaceState extends State<Workspace> {
 
   bool attends(RowData r) => attendees(r).contains(me['id']);
   Iterable<RowData> get myEvents => schedule.where(attends);
-  List<Widget> home() {
-    final current = shifts.where((r) => covers(r, now())).firstOrNull;
-    final minutes = report['duration'] as int;
-    final day = DateTime.parse(date);
-    final today = myEvents.where((r) => onDay(r, day)).toList();
-    final open = tasks.where((t) => t['status'] != 'Done').length;
+  List<Widget> allEvents() => [
+    Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Text('All events', style: _display(32)),
+    ),
+    Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton.icon(
+        onPressed: () => setState(() {
+          events = false;
+          query = '';
+        }),
+        icon: const PhosphorIcon(PhosphorIconsBold.arrowLeft),
+        label: const Text('Back to my day'),
+      ),
+    ),
+    TextField(
+      textInputAction: TextInputAction.search,
+      decoration: const InputDecoration(
+        prefixIcon: PhosphorIcon(PhosphorIconsBold.magnifyingGlass),
+        hintText: 'Search events or projects',
+      ),
+      onChanged: (s) => setState(() => query = s.trim().toLowerCase()),
+    ),
+    const SizedBox(height: 16),
+    ...eventList(
+      schedule.where(
+        (e) =>
+            '${e['title']} ${project(e['project'])} ${e['type']} ${e['location']}'
+                .toLowerCase()
+                .contains(query),
+      ),
+    ),
+  ];
+
+  List<Widget> journal(DateTime day) {
+    final combined = homeLayout == _HomeLayout.agenda;
+    final entries = dayLog(day, activities, myEvents);
+    final due = tasks.where((t) => t['end'] == date);
     final deadlines = tasks.where(
       (t) =>
           t['status'] != 'Done' &&
-          t['end'].compareTo(dateKey(day.add(const Duration(days: 7)))) <= 0,
+          t['end'] != date &&
+          t['end'].compareTo(dateKey(DateUtils.addDaysToDate(day, 7))) <= 0,
     );
-    final due = tasks.where((t) => t['end'] == date);
-    final done = due.where((t) => t['status'] == 'Done').length;
     return [
-      _JournalWeek(
-        day,
-        loading
-            ? null
-            : (d) {
-                HapticFeedback.selectionClick();
-                if (events) {
-                  setState(() {
-                    events = false;
-                    query = '';
-                  });
-                }
-                selectDay(d);
-              },
-      ),
-      if (loading)
-        const LinearProgressIndicator(minHeight: 2)
-      else
-        const SizedBox(height: 2),
-      switcher(
-        'Activities · ${activities.length}',
-        'All events',
-        events,
-        (s) => setState(() {
-          events = s;
-          query = '';
-        }),
-      ),
-      if (events) ...[
-        TextField(
-          textInputAction: TextInputAction.search,
-          decoration: const InputDecoration(
-            prefixIcon: PhosphorIcon(
-              PhosphorIconsBold.magnifyingGlass,
-              size: 19,
-            ),
-            hintText: 'Search events or projects',
+      const SizedBox(height: 16),
+      Row(
+        children: [
+          Expanded(
+            child: Text(combined ? 'Agenda' : 'Work log', style: _homeText(21)),
           ),
-          onChanged: (s) => setState(() => query = s.trim().toLowerCase()),
+          TextButton(
+            onPressed: () => setState(() {
+              events = true;
+              query = '';
+            }),
+            child: const Text('All events'),
+          ),
+        ],
+      ),
+      if (activities.isEmpty && ready)
+        Padding(
+          padding: const EdgeInsets.only(top: 8, bottom: 4),
+          child: _EmptyDay(this, day),
         ),
+      for (final entry in entries)
+        if (combined || !entry.event)
+          _AgendaEntry(this, entry.row, entry.event, day),
+      if (homeLayout != _HomeLayout.focus && canSubmitDay(report)) ...[
         const SizedBox(height: 16),
-        ...eventList(
-          schedule.where(
-            (e) =>
-                '${e['title']} ${project(e['project'])} ${e['type']} ${e['location']}'
-                    .toLowerCase()
-                    .contains(query),
-          ),
+        FilledButton.icon(
+          onPressed: loading || submitting ? null : submit,
+          icon: const PhosphorIcon(PhosphorIconsBold.paperPlaneTilt),
+          label: const Text('Submit daily report'),
         ),
-      ] else ...[
-        Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 8,
-          children: [
-            Text.rich(
-              TextSpan(
-                text: '${minutes ~/ 60}h ${minutes % 60}m',
-                style: times.copyWith(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 20,
-                  letterSpacing: -.6,
-                ),
-                children: [
-                  TextSpan(
-                    text: ' logged',
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: colors.onSurfaceVariant,
-                      fontWeight: FontWeight.w500,
-                      letterSpacing: 0,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            StatusTag(report['status']),
-            TextButton.icon(
-              onPressed: () {
-                taskFilter = 'Open';
-                teamTasks = false;
-                selectTab(2);
-              },
-              style: TextButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-              ),
-              iconAlignment: IconAlignment.end,
-              icon: const PhosphorIcon(
-                PhosphorIconsBold.arrowUpRight,
-                size: 15,
-              ),
-              label: Text('$open open ${open == 1 ? 'task' : 'tasks'}'),
-            ),
-          ],
-        ),
-        if (logDay == null && (deadlines.isNotEmpty || due.isNotEmpty)) ...[
-          if (due.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            LinearProgressIndicator(
-              value: done / due.length,
-              minHeight: 6,
-              borderRadius: BorderRadius.circular(4),
-              backgroundColor: colors.outlineVariant,
-              color: _recoveryColor(colors),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Due today · $done of ${due.length} done',
-              style: TextStyle(color: colors.onSurfaceVariant, fontSize: 13),
-            ),
-          ],
-          for (final t in deadlines.take(2))
-            ListTile(
-              onTap: () => previewTask(t),
-              contentPadding: EdgeInsets.zero,
-              leading: PhosphorIcon(
-                PhosphorIconsDuotone.flag,
-                color: t['end'].compareTo(date) < 0
-                    ? colors.error
-                    : colors.onSurfaceVariant,
-              ),
-              title: Text(
-                t['title'],
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 15,
-                ),
-              ),
-              trailing: Text(
-                DateFormat('d MMM').format(DateTime.parse(t['end'])),
-                style: times.copyWith(
-                  color: t['end'].compareTo(date) < 0
-                      ? colors.error
-                      : colors.onSurfaceVariant,
-                ),
-              ),
-            ),
-        ],
-        if (current != null && logDay == null)
-          tile(
-            PhosphorIconsDuotone.mapPinLine,
-            current['member'] == me['id'] ? 'On standby' : 'Backup',
-            '${project(current['project'])} until ${clock(current['end'])}',
-            tap: () => selectTab(3),
-          ),
-        if (today.isNotEmpty) ...[
-          heading(logDay == null ? 'Today’s schedule' : 'Schedule'),
-          ...today.map(eventTile),
-        ],
-        Row(
-          children: [
-            Expanded(child: heading('Daily work')),
-            TextButton.icon(
-              onPressed: () => discover('Activity history'),
-              icon: const PhosphorIcon(
-                PhosphorIconsDuotone.clockCounterClockwise,
-              ),
-              label: const Text('History'),
-            ),
-          ],
-        ),
-        if (activities.isEmpty)
-          empty(
-            logDay == null
-                ? 'No work logged today'
-                : 'No work logged on this day',
-          ),
-        ...activities.map(activityTile),
-        if (report['submittedAt'] == null &&
-            (activities.isNotEmpty || report['coverage'] > 0))
-          FilledButton(
-            onPressed: loading ? null : submit,
-            child: const Text('Submit daily report'),
+      ],
+      if (!combined && entries.any((entry) => entry.event)) ...[
+        const SizedBox(height: 24),
+        Text('Schedule', style: _homeText(21)),
+        for (final entry in entries)
+          if (entry.event) _AgendaEntry(this, entry.row, true, day),
+      ],
+      if (due.isNotEmpty) ...[
+        const SizedBox(height: 24),
+        Text('Tasks due', style: _homeText(21)),
+        for (final task in due)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: _Deadline(this, task),
           ),
       ],
+      if (logDay == null && deadlines.isNotEmpty)
+        ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          shape: const Border(),
+          collapsedShape: const Border(),
+          title: Text(
+            'Upcoming & overdue · ${deadlines.length}',
+            style: _homeText(19),
+          ),
+          children: [
+            for (final t in deadlines)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: _Deadline(this, t),
+              ),
+          ],
+        ),
     ];
   }
 
@@ -1220,28 +1174,98 @@ class _WorkspaceState extends State<Workspace> {
   }
 
   List<Widget> alertList() => [
-    _Scene(
-      count > 0 ? _rose : _mint,
-      'radio',
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: orbitHeading(
+        'Alerts',
+        pose: history ? 'orbi-logbook' : 'orbi-dispatch',
+        planet: _HeaderPlanet(this, 1, 'alerts-planet'),
+      ),
+    ),
+    Row(
+      children: [
+        Expanded(
+          child: _Segment(
+            'Active',
+            'History',
+            history,
+            loading ? null : (s) => showAlerts(alertFilters, past: s),
+          ),
+        ),
+        const SizedBox(width: 8),
+        IconButton(
+          tooltip: 'Search & filter',
+          onPressed: loading ? null : filterAlerts,
+          style: IconButton.styleFrom(
+            backgroundColor: colors.primary.withValues(alpha: .09),
+            foregroundColor: colors.primary,
+            minimumSize: const Size.square(48),
+          ),
+          icon: Badge.count(
+            count: alertFilters.length,
+            isLabelVisible: alertFilters.isNotEmpty,
+            child: const PhosphorIcon(PhosphorIconsDuotone.funnel),
+          ),
+        ),
+      ],
+    ),
+    if (alertFilters.isNotEmpty)
+      Wrap(
+        spacing: 8,
+        children: [
+          for (final f in alertFilters.entries)
+            InputChip(
+              label: Text(switch (f.key) {
+                'project' => project(f.value),
+                'responder' => name(f.value),
+                'ack' => f.value == 'owned' ? 'Acknowledged' : 'Unclaimed',
+                _ => f.value,
+              }, overflow: TextOverflow.ellipsis),
+              onDeleted: loading
+                  ? null
+                  : () => showAlerts({...alertFilters}..remove(f.key)),
+            ),
+        ],
+      ),
+    Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 16),
+      child: Wrap(
+        spacing: 12,
+        runSpacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           Text(
-            count == 0
+            history
+                ? 'Recovered incidents'
+                : alertFilters.isNotEmpty
+                ? 'Filtered incidents'
+                : count == 0 && alerts.isNotEmpty
+                ? 'Muted incidents'
+                : count == 0
                 ? 'No active incidents'
                 : '$count active ${count == 1 ? 'incident' : 'incidents'}',
-            style: _display(32),
+            style: _homeText(20),
           ),
-          TextButton.icon(
-            style: TextButton.styleFrom(padding: EdgeInsets.zero),
-            onPressed: loading ? null : filterAlerts,
-            icon: const PhosphorIcon(PhosphorIconsDuotone.funnel, size: 20),
-            label: Text(
-              alertFilters.isEmpty
-                  ? 'Search & filter'
-                  : 'Filters · ${alertFilters.length}',
-            ),
-          ),
+          if (!history && alerts.isNotEmpty) ...[
+            if (page > 1 || more)
+              Text(
+                'This page',
+                style: _homeText(14, color: colors.onSurfaceVariant),
+              ),
+            for (final level in ['P1', 'P2', 'P3', 'P4'])
+              if (alerts.any((r) => r['severity'] == level))
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Severity(level),
+                    const SizedBox(width: 4),
+                    Text(
+                      '${alerts.where((r) => r['severity'] == level).length}',
+                      style: _homeText(16),
+                    ),
+                  ],
+                ),
+          ],
         ],
       ),
     ),
@@ -1253,19 +1277,6 @@ class _WorkspaceState extends State<Workspace> {
           () => incident(device['drill']),
         ),
       ),
-    switcher(
-      'Active',
-      'History',
-      history,
-      loading
-          ? null
-          : (s) {
-              history = s;
-              page = 1;
-              alerts = [];
-              load(onlyAlerts: true);
-            },
-    ),
     if (alerts.isEmpty && loading) const _LoadingRows(),
     if (alerts.isEmpty && !loading && error == null)
       if (history || alertFilters.isNotEmpty)
@@ -1275,41 +1286,79 @@ class _WorkspaceState extends State<Workspace> {
               : 'No recovered incidents',
         )
       else ...[
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: PhosphorIcon(
-            PhosphorIconsDuotone.broadcast,
-            color: pagerStatus(device) == 'Connected'
-                ? _recoveryColor(colors)
-                : colors.error,
-          ),
-          title: Text('Pager · ${pagerStatus(device)}', style: _display(19)),
-          subtitle: Text(
-            (device['lastSync'] ?? 0) > 0
-                ? 'Last check ${DateFormat.Hms().format(DateTime.fromMillisecondsSinceEpoch(device['lastSync']))}'
-                : 'Check delivery and sound settings',
-          ),
-          trailing: const PhosphorIcon(PhosphorIconsBold.caretRight, size: 17),
-          onTap: pager,
-        ),
-        const Divider(),
-        if ((recovered ?? []).isNotEmpty) ...[
-          heading('Latest recoveries'),
-          for (final r in recovered!)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Severity(r['severity']),
-              title: Text(
-                r['source'],
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              subtitle: Text('Recovered · ${stamp(r['recoveredAt'])}'),
-              onTap: () => incident(r['id']),
+        Material(
+          color: colors.surface,
+          borderRadius: BorderRadius.circular(20),
+          clipBehavior: Clip.antiAlias,
+          child: ListTile(
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 8,
             ),
+            leading: CircleAvatar(
+              backgroundColor: colors.primary.withValues(alpha: .1),
+              child: PhosphorIcon(
+                PhosphorIconsDuotone.broadcast,
+                color: colors.primary,
+              ),
+            ),
+            title: Text(
+              'Pager · ${pagerStatus(device)}',
+              style: _homeText(
+                17,
+                color: pagerStatus(device) == 'Connected'
+                    ? _recoveryColor(colors)
+                    : colors.error,
+              ),
+            ),
+            subtitle: Text(
+              (device['lastSync'] ?? 0) > 0
+                  ? 'Last check ${DateFormat.Hms().format(DateTime.fromMillisecondsSinceEpoch(device['lastSync']))}'
+                  : 'Check delivery and sound settings',
+            ),
+            trailing: const PhosphorIcon(
+              PhosphorIconsBold.caretRight,
+              size: 17,
+            ),
+            onTap: pager,
+          ),
+        ),
+        if ((recovered ?? []).isNotEmpty) ...[
+          const SizedBox(height: 24),
+          Text('Latest recoveries', style: _homeText(20)),
+          const SizedBox(height: 8),
+          Material(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(20),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                for (final r in recovered!)
+                  ListTile(
+                    leading: Severity(r['severity']),
+                    title: Text(r['source'], style: _homeText(16)),
+                    subtitle: Text(
+                      'Recovered · ${stamp(r['recoveredAt'])}',
+                      style: _homeText(13, color: _recoveryColor(colors)),
+                    ),
+                    trailing: const PhosphorIcon(
+                      PhosphorIconsBold.caretRight,
+                      size: 15,
+                    ),
+                    onTap: () => incident(r['id']),
+                  ),
+              ],
+            ),
+          ),
         ],
-        heading('Standby right now'),
+        const SizedBox(height: 24),
+        Text('Standby right now', style: _homeText(20)),
+        const SizedBox(height: 8),
         if (!roster.any((r) => covers(r, now())))
-          const Text('No active shifts'),
+          Text(
+            'No active shifts',
+            style: _homeText(15, color: colors.onSurfaceVariant),
+          ),
         for (final r in roster.where((r) => covers(r, now())))
           ListTile(
             contentPadding: EdgeInsets.zero,
@@ -1317,67 +1366,103 @@ class _WorkspaceState extends State<Workspace> {
             subtitle: Text(
               '${project(r['project'])} · until ${stamp(r['end'])}',
             ),
-            leading: const PhosphorIcon(PhosphorIconsDuotone.shieldCheck),
+            leading: face(r['member']),
+            trailing: const PhosphorIcon(
+              PhosphorIconsBold.caretRight,
+              size: 15,
+            ),
+            onTap: () => shiftSheet(r),
           ),
-        SheetOption('View team roster', PhosphorIconsDuotone.usersThree, () {
-          teamDuty = true;
-          selectTab(3);
-        }),
+        SheetOption(
+          'View team roster',
+          PhosphorIconsDuotone.usersThree,
+          () => selectTab(3),
+        ),
       ],
     for (final r in alerts)
       Panel(
         Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
               children: [
-                Severity(r['severity']),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    project(r['project']),
-                    overflow: TextOverflow.ellipsis,
-                  ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Severity(r['severity']),
+                    if (r['muteUntil'] != null &&
+                        local(r['muteUntil']).isAfter(now()))
+                      const StatusTag('Muted')
+                    else if (history)
+                      StatusTag(
+                        r['closedAt'] == null ? 'Recovered' : 'Closed',
+                        color: _recoveryColor(colors),
+                      )
+                    else if (r['responder'] != null)
+                      StatusTag('Acknowledged', color: colors.primary)
+                    else
+                      StatusTag('Needs ACK', color: colors.error),
+                  ],
                 ),
-                if (r['muteUntil'] != null &&
-                    local(r['muteUntil']).isAfter(now()))
-                  const Text('Muted'),
+                Text(
+                  stamp(r['openedAt']),
+                  style: _homeText(
+                    13,
+                    color: colors.onSurfaceVariant,
+                  ).copyWith(fontFeatures: times.fontFeatures),
+                ),
               ],
             ),
+            const SizedBox(height: 16),
+            Text(r['source'], style: _homeText(20)),
             const SizedBox(height: 8),
-            Text(r['source'], style: _display(23)),
-            if (r['title'] != r['source'])
-              Text(
-                incidentTitle(r, r['source']),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            const Divider(height: 26),
+            Text(
+              [
+                project(r['project']),
+                if (r['title'] != r['source']) incidentTitle(r, r['source']),
+              ].join(' · '),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: _homeText(14, color: colors.onSurfaceVariant),
+            ),
+            if (!history && r['responder'] == null && r['deadline'] != null)
+              _SlaClock(local(r['deadline']), urgent: r['severity'] == 'P1')
+            else
+              const SizedBox(height: 16),
             Row(
               children: [
-                PhosphorIcon(
-                  history
-                      ? PhosphorIconsDuotone.checkCircle
-                      : r['responder'] == null
-                      ? PhosphorIconsDuotone.timer
-                      : PhosphorIconsDuotone.userCircle,
-                  size: 19,
-                  color: history ? _recoveryColor(colors) : colors.primary,
-                ),
+                if (!history && r['responder'] != null)
+                  face(r['responder'])
+                else
+                  PhosphorIcon(
+                    history
+                        ? PhosphorIconsDuotone.checkCircle
+                        : PhosphorIconsDuotone.timer,
+                    size: 19,
+                    color: history ? _recoveryColor(colors) : colors.primary,
+                  ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     history
                         ? '${r['closedAt'] == null ? 'Recovered' : 'Closed'} · ${stamp(r['recoveredAt'])}'
                         : r['responder'] == null
-                        ? 'Unclaimed · Due ${stamp(r['deadline'])}'
-                        : 'Responding · ${name(r['responder'])}',
-                    style: times.copyWith(
-                      fontWeight: FontWeight.w500,
+                        ? r['deadline'] == null
+                              ? 'Unclaimed'
+                              : 'Unclaimed · Due ${stamp(r['deadline'])}'
+                        : name(r['responder']),
+                    style: _homeText(
+                      14,
                       color: history
                           ? _recoveryColor(colors)
                           : colors.onSurface,
-                    ),
+                    ).copyWith(fontFeatures: times.fontFeatures),
                   ),
                 ),
                 const PhosphorIcon(PhosphorIconsBold.caretRight, size: 15),
@@ -1385,6 +1470,7 @@ class _WorkspaceState extends State<Workspace> {
             ),
           ],
         ),
+        key: ValueKey(r['id']),
         tap: () => incident(r['id']),
       ),
     if (page > 1 || more)
@@ -1435,377 +1521,224 @@ class _WorkspaceState extends State<Workspace> {
     ],
   );
 
-  Widget taskTile(RowData t) {
-    final today = now();
-    final due = DateTime.parse(t['end']);
-    final lateTask =
-        t['status'] != 'Done' && t['end'].compareTo(dateKey(today)) < 0;
-    final date = DateFormat(due.year == today.year ? 'd MMM' : 'd MMM yyyy')
-        .format(due);
-    final checklist = t['checklist'] as List? ?? const [];
-    return Panel(
-      Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 1),
-            child: PhosphorIcon(
-              t['status'] == 'Done'
-                  ? PhosphorIconsDuotone.checkCircle
-                  : t['status'] == 'Blocked'
-                  ? PhosphorIconsDuotone.prohibit
-                  : t['status'] == 'In Progress'
-                  ? PhosphorIconsDuotone.circleHalf
-                  : PhosphorIconsDuotone.circleDashed,
-              size: 24,
-              color: t['status'] == 'Done'
-                  ? _recoveryColor(colors)
-                  : lateTask
-                  ? colors.error
-                  : colors.primary,
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(t['title'], style: _display(20)),
-                const SizedBox(height: 4),
-                Text(
-                  '${project(t['project'])}${(tab == 2 && teamTasks) || (tab == 4 && teamCalendar) ? ' · ${name(t['assignee'])}' : ''}',
-                  style: TextStyle(color: colors.onSurfaceVariant),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      DateUtils.isSameDay(due, today)
-                          ? 'Due today'
-                          : '${lateTask ? 'Overdue' : 'Due'} · $date',
-                      style: times.copyWith(
-                        color: lateTask
-                            ? colors.error
-                            : colors.onSurfaceVariant,
-                        fontWeight: FontWeight.w500,
-                        fontSize: 13,
-                      ),
-                    ),
-                    StatusTag(t['status']),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        PhosphorIcon(
-                          PhosphorIconsDuotone.flag,
-                          size: 15,
-                          color: colors.onSurfaceVariant,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          t['priority'],
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-                if (checklist.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  for (final item in checklist.take(3))
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Row(
-                        children: [
-                          PhosphorIcon(
-                            item['done'] == true
-                                ? PhosphorIconsFill.checkSquare
-                                : PhosphorIconsDuotone.square,
-                            size: 18,
-                            color: item['done'] == true
-                                ? _recoveryColor(colors)
-                                : colors.onSurfaceVariant,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              item['label'],
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                decoration: item['done'] == true
-                                    ? TextDecoration.lineThrough
-                                    : null,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  if (checklist.length > 3)
-                    Text('+ ${checklist.length - 3} more'),
-                ],
-                if (tab == 2 &&
-                    t['status'] != 'Done' &&
-                    (t['assignee'] == me['id'] ||
-                        t['collaborators'].contains(me['id']))) ...[
-                  const SizedBox(height: 8),
-                  const Divider(height: 1),
-                  Wrap(
-                    spacing: 8,
-                    children: [
-                      TextButton.icon(
-                        style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                        icon: const PhosphorIcon(
-                          PhosphorIconsDuotone.notePencil,
-                          size: 18,
-                        ),
-                        onPressed: () => add(task: t),
-                        label: const Text('Log work'),
-                      ),
-                      TextButton.icon(
-                        style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                        icon: const PhosphorIcon(
-                          PhosphorIconsDuotone.chatCircle,
-                          size: 18,
-                        ),
-                        onPressed: () => discussion('tasks', t, canEditTask(t)),
-                        label: const Text('Discuss'),
-                      ),
-                    ],
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
-      tap: () => previewTask(t),
-    );
-  }
+  Widget taskTile(RowData t) => _Assignment(this, t);
 
   List<Widget> taskList() {
     final today = dateKey(now());
-    final scope = teamTasks ? projectTasks : tasks;
-    final active = scope.where((t) => t['status'] != 'Done');
-    final lateCount = active.where((t) => t['end'].compareTo(today) < 0).length;
-    final todayCount = active.where((t) => t['end'] == today).length;
-    final rows = scope.where((t) {
-      if (!'${t['title']} ${project(t['project'])} ${name(t['assignee'])} ${t['priority']} ${t['status']}'
-          .toLowerCase()
-          .contains(query)) {
-        return false;
-      }
-      if (taskFilter == 'Done') return t['status'] == 'Done';
-      if (t['status'] == 'Done') return false;
-      return switch (taskFilter) {
-        'Today' => t['end'] == today,
-        'Overdue' => t['end'].compareTo(today) < 0,
-        _ => true,
-      };
-    });
+    final scope = (teamTasks ? projectTasks : tasks)
+        .where(
+          (t) =>
+              '${t['title']} ${project(t['project'])} ${name(t['assignee'])} ${t['priority']} ${t['status']}'
+                  .toLowerCase()
+                  .contains(query),
+        )
+        .toList();
+    bool matches(RowData t, String label) => switch (label) {
+      'Open' => t['status'] != 'Done',
+      'Overdue' => t['status'] != 'Done' && t['end'].compareTo(today) < 0,
+      'Today' => t['status'] != 'Done' && t['end'] == today,
+      _ => t['status'] == label,
+    };
+    final rows = scope.where((t) => matches(t, taskFilter)).toList();
+    final compactTasks =
+        MediaQuery.sizeOf(context).width < 392 ||
+        MediaQuery.textScalerOf(context).scale(16) > 17;
+    final assignments = _Segment(
+      'Mine',
+      'Team',
+      teamTasks,
+      (v) => setState(() => teamTasks = v),
+    );
     return [
-      _Scene(
-        _butter,
-        'orbi-survey',
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '${active.length} open ${active.length == 1 ? 'task' : 'tasks'}',
-              style: _display(34),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              '$lateCount overdue · $todayCount today',
-              style: const TextStyle(fontWeight: FontWeight.w500),
-            ),
-            const SizedBox(height: 8),
-            FilledButton.icon(
-              onPressed: editTask,
-              style: FilledButton.styleFrom(
-                minimumSize: const Size(48, 44),
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+      ListenableBuilder(
+        listenable: pages,
+        builder: (context, child) => CustomPaint(
+          painter: MediaQuery.highContrastOf(context)
+              ? null
+              : _TwilightPlanet(
+                  Theme.of(context).colorScheme,
+                  compactTasks,
+                  artProgress(pagePosition, 2),
+                ),
+          child: child,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const SizedBox(
+                    width: 56,
+                    height: 48,
+                    child: _Orbi('orbi-service'),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text('Tasks', style: _homeText(26))),
+                  if (!compactTasks) SizedBox(width: 152, child: assignments),
+                  const SizedBox(width: 8),
+                  IconButton(
+                    color: colors.primary,
+                    style: IconButton.styleFrom(
+                      backgroundColor: colors.primary.withValues(alpha: .09),
+                      minimumSize: const Size.square(48),
+                    ),
+                    tooltip: searchingTasks
+                        ? 'Close task search'
+                        : 'Search tasks',
+                    onPressed: () => setState(() {
+                      searchingTasks = !searchingTasks;
+                      query = '';
+                    }),
+                    icon: PhosphorIcon(
+                      searchingTasks
+                          ? PhosphorIconsBold.x
+                          : PhosphorIconsBold.magnifyingGlass,
+                      size: 21,
+                    ),
+                  ),
+                ],
               ),
-              icon: const PhosphorIcon(PhosphorIconsBold.plus, size: 18),
-              label: const Text('New task'),
-            ),
-          ],
-        ),
-      ),
-      Row(
-        children: [
-          Expanded(
-            child: switcher(
-              'Mine',
-              'Team',
-              teamTasks,
-              (v) => setState(() => teamTasks = v),
-            ),
-          ),
-          const SizedBox(width: 8),
-          IconButton(
-            tooltip: searchingTasks ? 'Close task search' : 'Search tasks',
-            onPressed: () => setState(() {
-              searchingTasks = !searchingTasks;
-              query = '';
-            }),
-            icon: PhosphorIcon(
-              searchingTasks
-                  ? PhosphorIconsBold.x
-                  : PhosphorIconsBold.magnifyingGlass,
-              size: 21,
-            ),
-          ),
-        ],
-      ),
-      if (searchingTasks)
-        TextField(
-          autofocus: true,
-          textInputAction: TextInputAction.search,
-          decoration: const InputDecoration(
-            prefixIcon: PhosphorIcon(
-              PhosphorIconsBold.magnifyingGlass,
-              size: 19,
-            ),
-            hintText: 'Search tasks or projects',
-          ),
-          onChanged: (value) =>
-              setState(() => query = value.trim().toLowerCase()),
-        ),
-      Container(
-        margin: const EdgeInsets.only(bottom: 16, top: 4),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          color: colors.onSurface.withValues(alpha: .055),
-        ),
-        child: Row(
-          children: [
-            for (final option in const ['Open', 'Today', 'Overdue', 'Done'])
-              Expanded(
-                child: Semantics(
-                  selected: taskFilter == option,
-                  child: TextButton(
-                    style: TextButton.styleFrom(
-                      backgroundColor: option == taskFilter
-                          ? colors.primary
-                          : Colors.transparent,
-                      foregroundColor: option == taskFilter
-                          ? colors.onPrimary
-                          : colors.onSurfaceVariant,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      padding: const EdgeInsets.symmetric(horizontal: 2),
+              const SizedBox(height: 16),
+              if (compactTasks) assignments,
+              if (searchingTasks)
+                TextField(
+                  autofocus: true,
+                  textInputAction: TextInputAction.search,
+                  decoration: const InputDecoration(
+                    hintText: 'Search tasks or projects',
+                    prefixIcon: PhosphorIcon(
+                      PhosphorIconsBold.magnifyingGlass,
+                      size: 18,
                     ),
-                    onPressed: () => setState(() => taskFilter = option),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(option),
-                    ),
+                  ),
+                  onChanged: (s) =>
+                      setState(() => query = s.trim().toLowerCase()),
+                ),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 8, bottom: 16),
+                  child: Row(
+                    children: [
+                      for (final option in [
+                        'Open',
+                        'Today',
+                        'Overdue',
+                        ..._taskStates,
+                      ])
+                        _FilterCount(
+                          option,
+                          scope.where((t) => matches(t, option)).length,
+                          taskFilter == option,
+                          () => setState(() => taskFilter = option),
+                        ),
+                    ],
                   ),
                 ),
               ),
-          ],
+            ],
+          ),
         ),
       ),
       if (rows.isEmpty)
         empty(
           query.isNotEmpty
               ? 'No matching tasks'
-              : taskFilter == 'Today'
-              ? 'No tasks due today'
-              : 'No ${taskFilter == 'Done' ? 'completed' : taskFilter.toLowerCase()} tasks',
+              : switch (taskFilter) {
+                  'Open' => 'No open tasks',
+                  'Today' => 'Nothing due today',
+                  'Overdue' => 'No overdue tasks',
+                  _ => 'No tasks in $taskFilter',
+                },
         ),
-      for (final row in rows) taskTile(row),
+      for (final row in rows)
+        _Assignment(this, row, board: true, key: ValueKey(row['id'])),
     ];
   }
 
+  bool canHandover(RowData s) =>
+      admin || s['creator'] == me['id'] || s['member'] == me['id'];
+
   Widget shiftTile(RowData s) {
-    final active = covers(s, now());
+    final at = now(), start = local(s['start']), end = local(s['end']);
+    final active = covers(s, at);
+    final sameDay = DateUtils.isSameDay(start, end);
+    final date = DateFormat('EEE, d MMM');
     return Panel(
       Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Expanded(child: Text(project(s['project']), style: _display(21))),
               StatusTag(
                 active
                     ? 'On duty'
+                    : !end.isAfter(at)
+                    ? 'Past'
                     : s['member'] == me['id']
                     ? 'Primary'
                     : s['backup'] == me['id']
                     ? 'Backup'
                     : 'Scheduled',
               ),
+              Text(
+                s['category'],
+                style: _homeText(13, color: colors.onSurfaceVariant),
+              ),
             ],
           ),
-          Text(s['category'], style: TextStyle(color: colors.onSurfaceVariant)),
-          Container(
-            margin: const EdgeInsets.symmetric(vertical: 16),
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: _pageColor(context, _mint),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Row(
-              children: [
-                for (final key in ['start', 'end']) ...[
-                  if (key == 'end')
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 16),
-                      child: PhosphorIcon(
-                        PhosphorIconsBold.arrowRight,
-                        size: 20,
-                      ),
-                    ),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(clock(s[key]), style: _display(26)),
-                        ),
-                        Text(
-                          DateFormat('EEE, d MMM').format(local(s[key])),
-                          style: times.copyWith(fontSize: 13),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          detailLine(
-            PhosphorIconsDuotone.userCircle,
-            'Primary: ${name(s['member'])}',
-          ),
+          const SizedBox(height: 16),
+          Text(project(s['project']), style: _homeText(20)),
           const SizedBox(height: 8),
           detailLine(
-            PhosphorIconsDuotone.shieldCheck,
-            'Backup: ${name(s['backup'])}',
+            PhosphorIconsDuotone.clock,
+            sameDay
+                ? '${date.format(start)} · ${clock(s['start'])} – ${clock(s['end'])}'
+                : '${stamp(s['start'])} – ${stamp(s['end'])}',
           ),
+          if (active) ...[
+            const SizedBox(height: 12),
+            _Segments(
+              at.difference(start).inSeconds,
+              end.difference(start).inSeconds,
+              accent: _recoveryColor(colors),
+            ),
+          ],
+          const SizedBox(height: 16),
+          dutyPerson(s['member'], 'Primary'),
+          const SizedBox(height: 8),
+          dutyPerson(s['backup'], 'Backup'),
           if ((s['notes'] ?? '').isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 16),
-              child: Text(s['notes']),
+              child: Text(
+                s['notes'],
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(height: 1.45, color: colors.onSurfaceVariant),
+              ),
             ),
-          if (admin || s['creator'] == me['id'] || s['member'] == me['id'])
-            SheetOption(
-              'Edit handover',
-              PhosphorIconsDuotone.notePencil,
-              () => handover(s),
+          if (canHandover(s))
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: () => handover(s),
+                icon: const PhosphorIcon(
+                  PhosphorIconsDuotone.notePencil,
+                  size: 18,
+                ),
+                label: const Text('Edit handover'),
+              ),
             ),
         ],
       ),
+      tap: () => shiftSheet(s),
     );
   }
 
@@ -1815,26 +1748,38 @@ class _WorkspaceState extends State<Workspace> {
     final saved = await workSheet<bool>(
       context,
       'Shift handover',
-      PhosphorIconsDuotone.notePencil,
       (c) => StatefulBuilder(
         builder: (context, update) => Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('${name(shift['member'])} · ${stamp(shift['start'])}'),
-            const SizedBox(height: 16),
-            TextFormField(
-              initialValue: notes,
-              enabled: !saving,
-              maxLength: 6000,
-              minLines: 4,
-              maxLines: 8,
-              decoration: const InputDecoration(
-                labelText: 'Shift notes',
-                hintText: 'Open issues and next steps',
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    dutyTime(shift),
+                    const SizedBox(height: 12),
+                    dutyPerson(shift['member'], 'Primary'),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      initialValue: notes,
+                      enabled: !saving,
+                      maxLength: 6000,
+                      minLines: 4,
+                      maxLines: 8,
+                      decoration: const InputDecoration(
+                        labelText: 'Shift notes',
+                        hintText: 'Open issues and next steps',
+                      ),
+                      onChanged: (s) => notes = s,
+                    ),
+                  ],
+                ),
               ),
-              onChanged: (s) => notes = s,
             ),
-            FilledButton(
+            const SizedBox(height: 8),
+            FilledButton.icon(
               onPressed: saving
                   ? null
                   : () async {
@@ -1853,13 +1798,304 @@ class _WorkspaceState extends State<Workspace> {
                         }
                       }
                     },
-              child: const Text('Save handover'),
+              icon: const PhosphorIcon(PhosphorIconsDuotone.notePencil),
+              label: Text(saving ? 'Saving…' : 'Save handover'),
             ),
           ],
         ),
       ),
+      icon: PhosphorIconsDuotone.shieldCheck,
+      scrollable: false,
     );
     if (mounted && saved == true) await load();
+  }
+
+  Widget dutyPerson(String? id, String role) => Row(
+    children: [
+      if (id != null)
+        face(id)
+      else
+        const SizedBox.square(
+          dimension: 32,
+          child: PhosphorIcon(PhosphorIconsDuotone.userCircle),
+        ),
+      const SizedBox(width: 12),
+      Expanded(child: Text('$role · ${name(id)}', style: _homeText(15))),
+    ],
+  );
+
+  String dutyPhase(List<RowData> rows, DateTime at) {
+    if (rows.any((r) => r['status'] != 'Completed' && covers(r, at))) {
+      return 'Now';
+    }
+    if (rows.every((r) => r['status'] == 'Completed')) return 'Completed';
+    return local(rows.first['start']).isAfter(at) ? 'Later' : 'Past';
+  }
+
+  Widget dutyTime(RowData row) {
+    final start = local(row['start']), end = local(row['end']);
+    final allDay = row['allDay'] == true;
+    final last = allDay ? end.subtract(const Duration(microseconds: 1)) : end;
+    final date = DateFormat('EEE, d MMM');
+    final range = DateUtils.isSameDay(start, last)
+        ? date.format(start)
+        : '${date.format(start)} – ${date.format(last)}';
+    final phase = dutyPhase([row], now());
+    final dark = colors.brightness == Brightness.dark;
+    final ink = dark ? const Color(0xffffbd91) : const Color(0xff963709);
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: dark ? const Color(0xff3c2119) : const Color(0xffffede0),
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(range, style: _homeText(14)),
+              StatusTag(
+                phase,
+                color: phase == 'Now' ? _recoveryColor(colors) : ink,
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        allDay
+                            ? 'All day'
+                            : '${clock(row['start'])} – ${clock(row['end'])}',
+                        style: _homeText(
+                          26,
+                          color: ink,
+                        ).copyWith(fontFeatures: times.fontFeatures),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      [
+                        if (!allDay) _duration(end.difference(start).inMinutes),
+                        tz.local.name,
+                      ].join(' · '),
+                      style: _homeText(14),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              const SizedBox(
+                width: 64,
+                height: 56,
+                child: _Orbi('orbi-survey'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> shiftSheet(RowData shift) => workSheet<void>(
+    context,
+    project(shift['project']),
+    (_) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        dutyTime(shift),
+        const SizedBox(height: 16),
+        Text(shift['category'], style: _homeText(18)),
+        const SizedBox(height: 12),
+        dutyPerson(shift['member'], 'Primary'),
+        const SizedBox(height: 12),
+        dutyPerson(shift['backup'], 'Backup'),
+        if ((shift['notes'] ?? '').isNotEmpty) ...[
+          const SizedBox(height: 16),
+          SelectableText(shift['notes']),
+        ],
+      ],
+    ),
+    icon: PhosphorIconsDuotone.shieldCheck,
+    footer: !canHandover(shift)
+        ? null
+        : (c) => SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: () {
+                Navigator.pop(c);
+                handover(shift);
+              },
+              icon: const PhosphorIcon(PhosphorIconsDuotone.notePencil),
+              label: const Text('Edit handover'),
+            ),
+          ),
+  );
+
+  Set<String> dutyFields(RowData r) {
+    final p = projects.where((p) => p['id'] == r['project']).firstOrNull;
+    return <String>{
+      r['location'] ?? '',
+      r['client'] ?? '',
+      p?['client'] ?? '',
+      p?['name'] ?? '',
+      r['title'] ?? '',
+      r['type'] ?? r['status'],
+    }..remove('');
+  }
+
+  Widget dutyPeople(Set<String> people) => Wrap(
+    spacing: 12,
+    runSpacing: 8,
+    children: [
+      for (final id in people)
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            face(id),
+            const SizedBox(width: 6),
+            Flexible(child: Text(name(id), style: _homeText(15))),
+          ],
+        ),
+    ],
+  );
+
+  Future<void> agendaSheet(
+    List<RowData> rows, {
+    String? member,
+    List<String> shiftsNow = const [],
+  }) {
+    final events = rows.where((r) => r['type'] != null).toList();
+    final title = member != null
+        ? name(member)
+        : rows.first['status'] == 'Onsite' ||
+              rows.first['type'] == 'Onsite Visit'
+        ? 'Onsite visit'
+        : rows.first['status'] as String;
+    Future<void> openEvent(BuildContext c) async {
+      final event = events.length == 1
+          ? events.single
+          : await workSheet<RowData>(
+              c,
+              'Choose event',
+              (picker) => Column(
+                children: [
+                  for (final r in events)
+                    SheetOption(
+                      '${clock(r['start'])} · ${r['title']}',
+                      PhosphorIconsDuotone.calendarDots,
+                      () => Navigator.pop(picker, r),
+                    ),
+                ],
+              ),
+            );
+      if (!c.mounted || event == null) return;
+      Navigator.pop(c);
+      details(event, event: true);
+    }
+
+    Widget entry(RowData r) {
+      final onsite = r['type'] == 'Onsite Visit' || r['status'] == 'Onsite';
+      final fields = dutyFields(r);
+      if (onsite && fields.length > 1) fields.remove(r['type'] ?? r['status']);
+      final people = r['member'] == null ? attendees(r) : <String>{r['member']};
+      final notes = {_journalText(r['description']), _journalText(r['notes'])}
+        ..remove('');
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          dutyTime(r),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              PhosphorIcon(
+                onsite
+                    ? PhosphorIconsDuotone.mapPin
+                    : PhosphorIconsDuotone.calendarDots,
+                size: 22,
+                color: colors.primary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(child: Text(fields.first, style: _homeText(20))),
+            ],
+          ),
+          if (fields.length > 1) ...[
+            const SizedBox(height: 6),
+            Text(
+              fields.skip(1).join(' · '),
+              style: _homeText(15, color: colors.onSurfaceVariant),
+            ),
+          ],
+          if ((onsite || member == null) && people.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Text(
+              onsite ? 'Engineers · ${people.length}' : 'Team member',
+              style: _homeText(16),
+            ),
+            const SizedBox(height: 8),
+            dutyPeople(people),
+          ],
+          for (final note in notes) ...[
+            const SizedBox(height: 12),
+            SelectableText(
+              note,
+              style: const TextStyle(fontSize: 16, height: 1.5),
+            ),
+          ],
+        ],
+      );
+    }
+
+    return workSheet<void>(
+      context,
+      title,
+      (_) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final shift in shiftsNow)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: detailLine(PhosphorIconsDuotone.shieldCheck, shift),
+            ),
+          if (rows.length > 1)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(
+                '${rows.length} entries',
+                style: _homeText(15, color: colors.onSurfaceVariant),
+              ),
+            ),
+          for (final (i, r) in rows.indexed) ...[
+            if (i > 0) const Divider(height: 32),
+            entry(r),
+          ],
+        ],
+      ),
+      icon: member == null
+          ? PhosphorIconsDuotone.mapPin
+          : PhosphorIconsDuotone.userCircle,
+      footer: events.isEmpty
+          ? null
+          : (c) => SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: () => openEvent(c),
+                icon: const PhosphorIcon(PhosphorIconsDuotone.calendarDots),
+                label: const Text('Open event'),
+              ),
+            ),
+    );
   }
 
   List<Widget> teamStatus() {
@@ -1888,90 +2124,39 @@ class _WorkspaceState extends State<Workspace> {
       final order = priority(a).compareTo(priority(b));
       return order == 0 ? a['name'].compareTo(b['name']) : order;
     });
-    final visits = [
-      ...availability,
-      ...schedule,
-    ].where((r) => onsite(r) && onDay(r, at)).toList()..sort(by('start'));
+    final visits = groupVisits(
+      [
+        ...availability,
+        ...schedule,
+      ].where((r) => onsite(r) && onDay(r, at)).toList()..sort(by('start')),
+    );
+    final onsiteNow = members.where((u) => priority(u) == 0).length;
 
     Widget sectionTitle(String title) => Padding(
       padding: const EdgeInsets.only(top: 16, bottom: 8),
-      child: Text(title, style: _display(24)),
+      child: Text(title, style: _homeText(21)),
     );
 
-    Widget crew(RowData r) {
-      final ids = r['member'] == null ? attendees(r) : <String>{r['member']};
-      const palette = [_lilac, _mint, _butter, _sky, Color(0xffffc9dc)];
-      Widget person(String id) {
-        final label = name(id);
-        final initials = label
-            .trim()
-            .split(RegExp(r'\s+'))
-            .take(2)
-            .map((s) => s.characters.take(1))
-            .join()
-            .toUpperCase();
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ExcludeSemantics(
-              child: CircleAvatar(
-                radius: 12,
-                backgroundColor: palette[id.hashCode % palette.length],
-                foregroundColor: _ink,
-                child: Text(initials, style: _display(11)),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                label,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
-                ),
-              ),
-            ),
-          ],
-        );
-      }
-
-      return Wrap(
-        spacing: 16,
-        runSpacing: 8,
-        children: ids.map(person).toList(),
-      );
-    }
-
-    Widget stop(RowData r, {bool expanded = false}) {
-      final p = projects.where((p) => p['id'] == r['project']).firstOrNull;
-      final fields = <String>{
-        r['location'] ?? '',
-        r['client'] ?? '',
-        p?['client'] ?? '',
-        p?['name'] ?? '',
-        r['title'] ?? '',
-        r['type'] ?? r['status'],
-      }..remove('');
+    Widget stop(List<RowData> rows) {
+      final r = rows.first;
+      final fields = dutyFields(r);
+      final ids = <String>{
+        for (final row in rows)
+          if (row['member'] == null) ...attendees(row) else row['member'],
+      };
       final title = fields.first;
-      final secondary = fields
-          .skip(1)
-          .where((s) => !onsite(r) || s != (r['type'] ?? r['status']))
-          .join(' · ');
+      final secondary = rows.length > 1
+          ? '${rows.length} entries'
+          : fields
+                .skip(1)
+                .where((s) => !onsite(r) || s != (r['type'] ?? r['status']))
+                .join(' · ');
       final start = local(r['start']), end = local(r['end']);
-      final live = current(r);
-      final phase = live
-          ? 'Now'
-          : r['status'] == 'Completed'
-          ? 'Completed'
-          : start.isAfter(at)
-          ? 'Later'
-          : 'Past';
-      final accent = live ? _recoveryColor(colors) : colors.primary;
+      final phase = dutyPhase(rows, at);
+      final accent = phase == 'Now' ? _recoveryColor(colors) : colors.primary;
       final span = r['allDay'] == true
           ? 'All day'
           : '${DateUtils.isSameDay(start, at) ? clock(r['start']) : stamp(r['start'])} – ${DateUtils.isSameDay(end, at) ? clock(r['end']) : stamp(r['end'])}';
-      final notes = <String>{r['description'] ?? '', r['notes'] ?? ''}
-        ..remove('');
       return LayoutBuilder(
         builder: (c, bounds) {
           final side =
@@ -2009,13 +2194,13 @@ class _WorkspaceState extends State<Workspace> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (!side) ...[timeBlock, const SizedBox(height: 4)],
-              Text(title, style: _display(expanded ? 21 : 18)),
+              Text(title, style: _homeText(18)),
               if (secondary.isNotEmpty) ...[
                 const SizedBox(height: 4),
                 Text(
                   secondary,
-                  maxLines: expanded ? null : 2,
-                  overflow: expanded ? null : TextOverflow.ellipsis,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: colors.onSurfaceVariant,
                     fontSize: 13,
@@ -2023,25 +2208,9 @@ class _WorkspaceState extends State<Workspace> {
                   ),
                 ),
               ],
-              if (onsite(r)) ...[const SizedBox(height: 8), crew(r)],
-              if (expanded) ...[
-                for (final note in notes)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(note),
-                  ),
-                if (r['type'] != null)
-                  TextButton.icon(
-                    onPressed: () {
-                      Navigator.pop(c);
-                      details(r, event: true);
-                    },
-                    icon: const PhosphorIcon(
-                      PhosphorIconsDuotone.calendarDots,
-                      size: 18,
-                    ),
-                    label: const Text('Open event'),
-                  ),
+              if (ids.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                dutyPeople(ids),
               ],
             ],
           );
@@ -2052,71 +2221,14 @@ class _WorkspaceState extends State<Workspace> {
               children: [
                 if (side) SizedBox(width: 120, child: timeBlock),
                 Expanded(child: body),
-                if (!expanded)
-                  const Padding(
-                    padding: EdgeInsets.only(left: 8),
-                    child: PhosphorIcon(PhosphorIconsBold.caretRight, size: 16),
-                  ),
+                const Padding(
+                  padding: EdgeInsets.only(left: 8),
+                  child: PhosphorIcon(PhosphorIconsBold.caretRight, size: 16),
+                ),
               ],
             ),
           );
         },
-      );
-    }
-
-    void agendaSheet(String title, List<RowData> rows, List<String> shiftsNow) {
-      workSheet<void>(
-        context,
-        title,
-        PhosphorIconsDuotone.mapPin,
-        (c) => Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: _pageColor(c, _lilac),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            DateFormat('EEEE, d MMM').format(at),
-                            style: _display(19),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '${rows.length} ${rows.length == 1 ? 'entry' : 'entries'} · ${settings['timezone']}',
-                          ),
-                          for (final shift in shiftsNow) Text(shift),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: Image.asset(
-                        'assets/orbi-field-map.webp',
-                        width: 72,
-                        height: 72,
-                        excludeFromSemantics: true,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            for (final (i, r) in rows.indexed) ...[
-              if (i > 0) const Divider(height: 1),
-              stop(r, expanded: true),
-            ],
-          ],
-        ),
       );
     }
 
@@ -2139,22 +2251,12 @@ class _WorkspaceState extends State<Workspace> {
           : working
           ? 'Free · No location set'
           : 'Outside work hours';
-      final tint = statuses.contains('Onsite')
-          ? _butter
-          : statuses.contains('Office')
-          ? _mint
-          : _lilac;
       return ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 16),
         minVerticalPadding: 8,
         horizontalTitleGap: 16,
-        leading: CircleAvatar(
-          radius: 16,
-          backgroundColor: _pageColor(context, tint),
-          foregroundColor: colors.onSurface,
-          child: Text((u['name'] as String).characters.first.toUpperCase()),
-        ),
-        title: Text(u['name'], style: _display(17)),
+        leading: face(id),
+        title: Text(u['name'], style: _homeText(17)),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -2178,324 +2280,138 @@ class _WorkspaceState extends State<Workspace> {
             : const PhosphorIcon(PhosphorIconsBold.caretRight, size: 15),
         onTap: rows.isEmpty
             ? null
-            : () => agendaSheet(u['name'], rows, shiftsNow),
+            : () => agendaSheet(rows, member: id, shiftsNow: shiftsNow),
       );
     }
 
     return [
-      if (visits.isNotEmpty) ...[
-        sectionTitle(
-          '${DateFormat('EEEE').format(at)} · ${visits.length} ${visits.length == 1 ? 'visit' : 'visits'}',
-        ),
-        Material(
-          color: colors.surface,
-          borderRadius: BorderRadius.circular(16),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [
-              for (final (i, r) in visits.indexed) ...[
-                if (i > 0) const Divider(height: 1, indent: 16, endIndent: 16),
-                InkWell(
-                  onTap: () => agendaSheet('Onsite visit', [r], []),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: stop(r),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ],
       Wrap(
         alignment: WrapAlignment.spaceBetween,
         crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
         children: [
-          sectionTitle('Team · $time'),
+          sectionTitle(
+            '${DateFormat('EEE, d MMM').format(at)} · ${visits.length} ${visits.length == 1 ? 'visit' : 'visits'}',
+          ),
           Text(
-            '${members.where((u) => priority(u) == 0).length} onsite · ${members.length} total',
-            style: TextStyle(color: colors.onSurfaceVariant),
+            '$onsiteNow onsite now',
+            style: _homeText(14, color: colors.onSurfaceVariant),
           ),
         ],
       ),
-      if (members.isEmpty)
-        empty('No active team members')
+      if (visits.isEmpty)
+        empty('No onsite visits today')
       else
-        Material(
-          color: colors.surface,
-          borderRadius: BorderRadius.circular(16),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
+        for (final (i, group) in visits.indexed)
+          Stack(
             children: [
-              for (final (i, u) in members.indexed) ...[
-                if (i > 0) const Divider(height: 1, indent: 64),
-                member(u),
-              ],
+              if (i != visits.length - 1)
+                Positioned(
+                  left: 15,
+                  top: 40,
+                  bottom: 0,
+                  child: VerticalDivider(
+                    width: 2,
+                    thickness: 2,
+                    color: colors.outlineVariant,
+                  ),
+                ),
+              if (i != 0)
+                Positioned(
+                  left: 15,
+                  top: 0,
+                  height: 24,
+                  child: VerticalDivider(
+                    width: 2,
+                    thickness: 2,
+                    color: colors.outlineVariant,
+                  ),
+                ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 16, right: 8),
+                    child: CircleAvatar(
+                      radius: 16,
+                      backgroundColor: group.any(current)
+                          ? _sun
+                          : colors.primary,
+                      foregroundColor: group.any(current)
+                          ? _ink
+                          : colors.onPrimary,
+                      child: const PhosphorIcon(
+                        PhosphorIconsFill.mapPin,
+                        size: 18,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Material(
+                        color: colors.surface,
+                        elevation: 2,
+                        shadowColor: const Color(0x3321184d),
+                        borderRadius: BorderRadius.circular(20),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () => agendaSheet(group),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: stop(group),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ],
+          ),
+      if (members.isNotEmpty)
+        SheetOption(
+          'Team availability',
+          PhosphorIconsDuotone.usersThree,
+          () => workSheet<void>(
+            context,
+            'Team · $time',
+            (_) => Column(children: [for (final u in members) member(u)]),
+            icon: PhosphorIconsDuotone.usersThree,
           ),
         ),
       sectionTitle('Standby roster'),
+      if (!roster.any((s) => local(s['end']).isAfter(at)))
+        Text(
+          'No upcoming shifts',
+          style: _homeText(15, color: colors.onSurfaceVariant),
+        ),
       ...roster.where((s) => local(s['end']).isAfter(at)).map(shiftTile),
     ];
   }
 
   void pickAgenda(DateTime d) {
-    HapticFeedback.selectionClick();
     setState(() => agendaDay = DateUtils.isSameDay(d, now()) ? null : d);
-  }
-
-  List<Widget> agenda() {
-    final day = agendaDay ?? DateUtils.dateOnly(now());
-    bool include(RowData r) =>
-        calendarProject == null || r['project'] == calendarProject;
-    final visibleEvents = (teamCalendar ? schedule : myEvents).where(include);
-    final visibleShifts = (teamCalendar ? roster : shifts).where(include);
-    final visibleTasks = (teamCalendar ? projectTasks : tasks).where(include);
-    final entries = visibleEvents.where((e) => onDay(e, day)).toList();
-    final duty = visibleShifts.where((s) => onDay(s, day));
-    final due = visibleTasks.where(
-      (t) => t['end'] == dateKey(day) && t['status'] != 'Done',
-    );
-    return [
-      ColoredBox(
-        color: _pageColor(context, _sky),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: switcher(
-                  'Month',
-                  'Week',
-                  !month,
-                  (week) => setState(() => month = !week),
-                ),
-              ),
-              const SizedBox(width: 16),
-              TextButton.icon(
-                icon: const PhosphorIcon(
-                  PhosphorIconsDuotone.calendarDot,
-                  size: 18,
-                ),
-                onPressed: () => pickAgenda(now()),
-                label: const Text('Today'),
-              ),
-            ],
-          ),
-        ),
-      ),
-      AgendaCalendar(
-        day: day,
-        month: month,
-        events: visibleEvents,
-        shifts: visibleShifts,
-        tasks: visibleTasks,
-        pick: pickAgenda,
-      ),
-      Wrap(
-        spacing: 8,
-        runSpacing: 4,
-        children: [
-          FilterChip(
-            label: Text(
-              'Team',
-              style: TextStyle(
-                color: teamCalendar ? colors.onPrimary : colors.onSurface,
-              ),
-            ),
-            selected: teamCalendar,
-            onSelected: (v) => setState(() => teamCalendar = v),
-          ),
-          FilterChip(
-            label: Text(
-              'Hourly',
-              style: TextStyle(
-                color: hourly ? colors.onPrimary : colors.onSurface,
-              ),
-            ),
-            selected: hourly,
-            onSelected: (v) => setState(() => hourly = v),
-          ),
-          ActionChip(
-            label: Text(
-              calendarProject == null ? 'Project' : project(calendarProject),
-              overflow: TextOverflow.ellipsis,
-            ),
-            onPressed: () async {
-              final p = await workSheet<String>(
-                context,
-                'Filter by project',
-                PhosphorIconsDuotone.folderOpen,
-                (c) => Column(
-                  children: [
-                    SheetOption(
-                      'All projects',
-                      PhosphorIconsDuotone.folderOpen,
-                      () => Navigator.pop(c, ''),
-                    ),
-                    for (final r in projects)
-                      if (!r['archived'])
-                        SheetOption(
-                          r['name'],
-                          PhosphorIconsDuotone.folderOpen,
-                          () => Navigator.pop(c, r['id']),
-                        ),
-                  ],
-                ),
-              );
-              if (mounted && p != null) {
-                setState(() => calendarProject = p.isEmpty ? null : p);
-              }
-            },
-          ),
-        ],
-      ),
-      const SizedBox(height: 8),
-      heading(
-        agendaDay == null
-            ? 'Today, ${DateFormat('d MMM').format(day)}'
-            : DateFormat('EEEE, d MMM').format(day),
-      ),
-      for (final e in entries)
-        if (schedule.any((other) => conflictsWith(e, other)) ||
-            availability.any((r) => conflictsWith(e, r)))
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: PhosphorIcon(
-              PhosphorIconsDuotone.warningCircle,
-              color: colors.error,
-            ),
-            title: Text('Conflict · ${e['title']}'),
-            onTap: () => details(e, event: true),
-          ),
-      if (hourly)
-        ...hours(day, entries, duty)
-      else ...[
-        ...entries.map(eventTile),
-        ...duty.map(shiftTile),
-      ],
-      if (due.isNotEmpty) ...[heading('Tasks due'), ...due.map(taskTile)],
-      if (!hourly && entries.isEmpty && duty.isEmpty && due.isEmpty)
-        empty('Nothing scheduled for this day'),
-      if (agendaDay == null && !hourly) ...[
-        if (visibleEvents.any(
-          (e) => dateKey(local(e['start'])).compareTo(dateKey(day)) > 0,
-        ))
-          heading('Coming up'),
-        ...visibleEvents
-            .where(
-              (e) => dateKey(local(e['start'])).compareTo(dateKey(day)) > 0,
-            )
-            .map(eventTile),
-      ],
-    ];
-  }
-
-  List<Widget> hours(
-    DateTime day,
-    List<RowData> entries,
-    Iterable<RowData> duty,
-  ) {
-    final midnight = tz.TZDateTime(tz.local, day.year, day.month, day.day);
-    final rows = [...entries, ...duty]..sort(by('start'));
-    return [
-      for (final r in rows.where((r) => r['allDay'] == true)) eventTile(r),
-      for (var h = 0; h < 24; h++)
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              width: 68,
-              child: TextButton(
-                onPressed: () =>
-                    editEvent(null, midnight.add(Duration(hours: h))),
-                child: Text(
-                  '${h.toString().padLeft(2, '0')}:00',
-                  semanticsLabel: 'Add event at $h:00',
-                  style: times,
-                ),
-              ),
-            ),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Divider(height: 1),
-                  for (final r in rows)
-                    if (r['allDay'] != true &&
-                        local(r['start'])
-                            .isBefore(midnight.add(Duration(hours: h + 1))) &&
-                        local(r['end'])
-                            .isAfter(midnight.add(Duration(hours: h))))
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(
-                          r['title'] ?? 'Standby · ${name(r['member'])}',
-                        ),
-                        subtitle: Text(
-                          '${clock(r['start'])} – ${clock(r['end'])}',
-                        ),
-                        onTap: () => r['member'] == null
-                            ? details(r, event: true)
-                            : workSheet<void>(
-                                context,
-                                'Coverage',
-                                PhosphorIconsDuotone.clock,
-                                (_) => shiftTile(r),
-                              ),
-                      ),
-                ],
-              ),
-            ),
-          ],
-        ),
-    ];
   }
 
   Iterable<RowData> get upcomingShifts =>
       shifts.where((s) => local(s['end']).isAfter(now()));
 
-  List<Widget> content() => switch (tab) {
-    0 => home(),
+  List<Widget> content(int index) => switch (index) {
+    0 => allEvents(),
     1 => alertList(),
     2 => taskList(),
     3 => [
-      _Scene(
-        _mint,
-        'orbi-service',
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              pagerStatus(device) == 'Connected'
-                  ? 'Pager connected'
-                  : pagerStatus(device),
-              style: _display(22),
-            ),
-            const SizedBox(height: 4),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                minimumSize: const Size(48, 48),
-              ),
-              onPressed: pager,
-              icon: const PhosphorIcon(
-                PhosphorIconsDuotone.bellRinging,
-                size: 18,
-              ),
-              label: const FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text('Manage pager'),
-              ),
-            ),
-          ],
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+        child: orbitHeading(
+          'On duty',
+          pose: teamDuty ? 'orbi-lookout' : 'orbi-salute',
+          planet: _HeaderPlanet(this, 3, 'duty-planet'),
         ),
-        compact: true,
       ),
-      const SizedBox(height: 8),
-      switcher(
-        'Team',
+      _Segment(
+        'Team onsite',
         'My coverage',
         !teamDuty,
         (v) => setState(() => teamDuty = !v),
@@ -2510,7 +2426,7 @@ class _WorkspaceState extends State<Workspace> {
               in roster.where((s) => local(s['end']).isAfter(now())).take(2))
             shiftTile(s),
           SheetOption(
-            'Check team availability',
+            'View team onsite',
             PhosphorIconsDuotone.usersThree,
             () => setState(() => teamDuty = true),
           ),
@@ -2518,17 +2434,83 @@ class _WorkspaceState extends State<Workspace> {
         ...upcomingShifts.map(shiftTile),
       ],
     ],
-    _ => agenda(),
+    _ => const [],
   };
+  Widget workspacePage(int index) {
+    if (index == 0 && !events) return _OrbitHome(this, DateTime.parse(date));
+    if (index == 4) {
+      return _Timeline(this, agendaDay ?? DateUtils.dateOnly(now()), synced);
+    }
+    return RefreshIndicator(
+      onRefresh: () async {
+        await load();
+        if (mounted) await health();
+      },
+      child: ListView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: EdgeInsets.zero,
+        physics: const ClampingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
+        children: [
+          for (final (i, child) in content(index).indexed)
+            if (i == 0)
+              child
+            else
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: child,
+              ),
+          const SafeArea(top: false, child: SizedBox(height: 24)),
+        ],
+      ),
+    );
+  }
+
+  void _stopMorph() {
+    if (_morphFrom == null) return;
+    _morphFrom = null;
+    _pageMorph.value = 1;
+  }
+
+  // Only an explicit navigation request can move the controller.
+  void preparePage(int n) {
+    if (!ready || pages.positions.length != 1) return;
+    final from = pagePosition, to = _dockOrder.indexOf(n);
+    if (to < 0 || (from == to && !pages.position.isScrollingNotifier.value)) {
+      return;
+    }
+    _stopMorph();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      pages.jumpToPage(to);
+    } else if ((to - from).abs() > 1) {
+      _morphFrom = from;
+      pages.jumpToPage(to);
+      _pageMorph.forward(from: 0);
+    } else {
+      pages.animateToPage(
+        to,
+        duration: const Duration(milliseconds: 320),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
   void selectTab(int n) {
+    preparePage(n);
+    _commitTab(n);
+  }
+
+  void _commitTab(int n) {
     if (tab == n) return;
     FocusScope.of(context).unfocus();
-    HapticFeedback.selectionClick();
     setState(() {
+      if (n == 3) teamDuty = true;
       tab = n;
       searchingTasks = false;
       query = '';
     });
+    _rememberTab();
     if (n == 1) {
       recovered = null;
       health();
@@ -2536,39 +2518,191 @@ class _WorkspaceState extends State<Workspace> {
     }
   }
 
-  Color get cover => _pageColor(
-    context,
-    tab == 1 && count == 0 ? _mint : destinations[tab].tint,
-  );
+  bool get homeSky =>
+      !events &&
+      (ready || loading) &&
+      homeLayout == _HomeLayout.focus &&
+      !MediaQuery.highContrastOf(context);
 
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      backgroundColor: cover,
-      animateColor: !MediaQuery.disableAnimationsOf(context),
-      titleSpacing: 12,
-      title: Semantics(
-        button: ready,
-        hint: ready ? 'About Orbitail' : null,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: ready
-              ? () => _aboutOrbitail(context, settings, workspaceLogo)
-              : null,
-          child: _WorkspaceIdentity(settings, workspaceLogo, compact: true),
-        ),
+  double get pagePosition {
+    final p = pages.positions.length == 1 ? pages.page : null;
+    return (p ?? _dockOrder.indexOf(tab).toDouble()).clamp(
+      0.0,
+      _dockOrder.length - 1.0,
+    );
+  }
+
+  double artProgress(double p, int index) =>
+      MediaQuery.disableAnimationsOf(context)
+      ? 1.0
+      : (1 - (p - _dockOrder.indexOf(index)).abs()).clamp(0.0, 1.0);
+
+  // Track fractional pages without rebuilding the lists or committing a tab mid-drag.
+  Widget followPage(Widget Function(double) builder) {
+    if (!ready) return builder(_dockOrder.indexOf(tab).toDouble());
+    return ListenableBuilder(
+      listenable: _pageTicker,
+      builder: (_, _) => builder(pagePosition),
+    );
+  }
+
+  _WorkspaceSky skyAt(double p) {
+    final target = _skyAt(p);
+    final from = _morphFrom;
+    if (from == null || _pageMorph.value >= 1) return target;
+    final start = _skyAt(from);
+    final t = Curves.easeOutCubic.transform(_pageMorph.value);
+    Color mix(Color a, Color b) => Color.lerp(a, b, t)!;
+    return _WorkspaceSky(
+      top: mix(start.top, target.top),
+      horizon: mix(start.horizon, target.horizon),
+      base: mix(start.base, target.base),
+      ink: mix(start.ink, target.ink),
+      twilight: start.twilight + (target.twilight - start.twilight) * t,
+      extent: start.extent + (target.extent - start.extent) * t,
+    );
+  }
+
+  _WorkspaceSky _skyAt(double p) {
+    final base = Theme.of(context).scaffoldBackgroundColor;
+    final dark = colors.brightness == Brightness.dark;
+    final plain = (base, base, Colors.transparent);
+    (Color, Color, Color) palette(int index) {
+      if (MediaQuery.highContrastOf(context)) return plain;
+      if (_dockOrder[index] == 1) {
+        final sky = _WorkspaceSky.alerts(context);
+        return (sky.top, sky.horizon, sky.ink);
+      }
+      return switch (_dockOrder[index]) {
+        0 when !homeSky => plain,
+        0 =>
+          dark
+              ? (
+                  const Color(0xff0d2040),
+                  const Color(0xff091325),
+                  const Color(0xff93caff),
+                )
+              : (_morning, const Color(0xfff3f9ff), const Color(0xff6293ed)),
+        2 =>
+          dark
+              ? (const Color(0xff211c3d), const Color(0xff211629), _lilac)
+              : (
+                  const Color(0xffe7e0ff),
+                  const Color(0xffffedf2),
+                  const Color(0xff8264cc),
+                ),
+        4 =>
+          dark
+              ? (const Color(0xff0b2a31), const Color(0xff04161c), _mint)
+              : (
+                  const Color(0xffd6f4ef),
+                  const Color(0xffeefaf9),
+                  const Color(0xff329e95),
+                ),
+        3 =>
+          dark
+              ? (const Color(0xff301f25), const Color(0xff190f1c), _butter)
+              : (
+                  const Color(0xffffe5d3),
+                  const Color(0xfffff3eb),
+                  const Color(0xffc67954),
+                ),
+        _ => plain,
+      };
+    }
+
+    final from = palette(p.floor()), to = palette(p.ceil());
+    Color blend(Color a, Color b) => Color.lerp(a, b, p % 1)!;
+    return _WorkspaceSky(
+      top: blend(from.$1, to.$1),
+      horizon: blend(from.$2, to.$2),
+      base: base,
+      ink: blend(from.$3, to.$3),
+      twilight: (1 - (p - _dockOrder.indexOf(2)).abs()).clamp(0.0, 1.0),
+    );
+  }
+
+  Widget workspaceHeader(double p) {
+    final dark = colors.brightness == Brightness.dark;
+    final home = kDebugMode && !events && ready ? (1 - p).clamp(0.0, 1.0) : 0.0;
+    final night = dark ? (p - (_dockOrder.length - 2)).clamp(0.0, 1.0) : 0.0;
+    final foreground = Color.lerp(colors.onSurface, Colors.white, night)!;
+    final connected = pagerStatus(device) == 'Connected';
+    return AppBar(
+      backgroundColor: skyAt(p).top,
+      foregroundColor: foreground,
+      animateColor: false,
+      titleSpacing: 16,
+      titleTextStyle: _display(18, color: foreground),
+      title: Stack(
+        alignment: Alignment.centerLeft,
+        children: [
+          if (home > 0)
+            IgnorePointer(
+              ignoring: home < .5,
+              child: Opacity(
+                opacity: (2 * home - 1).clamp(0.0, 1.0),
+                child: PopupMenuButton<_HomeLayout>(
+                  tooltip: 'Compare Home layouts',
+                  initialValue: homeLayout,
+                  onSelected: (value) => setState(() => homeLayout = value),
+                  itemBuilder: (_) => [
+                    for (final layout in _HomeLayout.values)
+                      PopupMenuItem(value: layout, child: Text(layout.label)),
+                  ],
+                  child: SizedBox(
+                    height: 48,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(homeLayout.label, style: _homeText(16)),
+                          ),
+                        ),
+                        const Icon(Icons.expand_more, size: 20),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          if (home < 1)
+            IgnorePointer(
+              ignoring: home >= .5,
+              child: Opacity(
+                opacity: (1 - 2 * home).clamp(0.0, 1.0),
+                child: Semantics(
+                  button: ready,
+                  hint: ready ? 'About Orbitail' : null,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: ready
+                        ? () => _aboutOrbitail(context, settings, workspaceLogo)
+                        : null,
+                    child: _WorkspaceIdentity(
+                      settings,
+                      workspaceLogo,
+                      compact: true,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
       actions: [
         IconButton(
           tooltip: pagerStatus(device),
-          color: pagerStatus(device) == 'Connected'
-              ? _recoveryColor(colors)
-              : colors.primary,
+          color: connected
+              ? Color.lerp(_recoveryColor(colors), _mint, night)
+              : Color.lerp(colors.primary, _sun, night),
           onPressed: device['notifications'] == false
               ? () => native.invokeMethod('settings', 'notifications')
               : pager,
           icon: PhosphorIcon(
-            pagerStatus(device) == 'Connected'
+            connected
                 ? PhosphorIconsDuotone.broadcast
                 : PhosphorIconsDuotone.bellSlash,
             size: 20,
@@ -2590,10 +2724,14 @@ class _WorkspaceState extends State<Workspace> {
         ),
         IconButton(
           tooltip: 'Settings',
-          icon: CircleAvatar(
-            radius: 17,
-            backgroundColor: _ink,
-            foregroundColor: _butter,
+          icon: Container(
+            width: 34,
+            height: 34,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Color.lerp(_ink, _sun, night),
+            ),
             child: Text(
               (me['name'] as String? ?? '')
                   .split(' ')
@@ -2602,7 +2740,11 @@ class _WorkspaceState extends State<Workspace> {
                   .map((s) => s.characters.first)
                   .join()
                   .toUpperCase(),
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+              style: TextStyle(
+                color: night > .55 ? _ink : _butter,
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
           onPressed: () async {
@@ -2625,100 +2767,130 @@ class _WorkspaceState extends State<Workspace> {
           },
         ),
       ],
-    ),
-    body: SafeArea(
-      bottom: false,
-      child: Column(
-        children: [
-          if (loading && !ready)
-            Expanded(
-              child: ListView(
-                padding: EdgeInsets.zero,
-                children: [
-                  if (tab == 0) _JournalWeek(DateUtils.dateOnly(now()), null),
-                  const SizedBox(height: 16),
-                  const Padding(
-                    padding: EdgeInsets.all(16),
-                    child: _LoadingRows(),
-                  ),
-                ],
-              ),
-            ),
-          if (silenced.isNotEmpty)
-            Material(
-              color: colors.primaryContainer,
-              child: ListTile(
-                leading: const PhosphorIcon(PhosphorIconsDuotone.speakerSlash),
-                title: Text(
-                  silenced.startsWith('drill:')
-                      ? 'DRILL · Silenced'
-                      : 'Incident silenced',
-                ),
-                subtitle: Text(
-                  'Tap to acknowledge · ${math.max(0, ((device['silenceUntil'] - DateTime.now().millisecondsSinceEpoch) / 1000).ceil())}s left',
-                ),
-                trailing: const PhosphorIcon(
-                  PhosphorIconsBold.caretRight,
-                  size: 18,
-                ),
-                onTap: () => incident(silenced),
-              ),
-            ),
-          if (error != null)
-            ListTile(
-              title: Text(error!),
-              subtitle: synced != null
-                  ? Text('Workspace synced ${DateFormat.Hm().format(synced!)}')
-                  : null,
-              trailing: TextButton(onPressed: load, child: const Text('Retry')),
-            ),
-          if (ready)
-            Expanded(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  _PageTurn(
-                    tab,
-                    RefreshIndicator(
-                      key: ValueKey(tab),
-                      onRefresh: () async {
-                        await load();
-                        if (mounted) await health();
-                      },
-                      child: ListView(
-                        keyboardDismissBehavior:
-                            ScrollViewKeyboardDismissBehavior.onDrag,
-                        padding: EdgeInsets.only(
-                          bottom: canAdd
-                              ? _FloatingAdd.size + 2 * _FloatingAdd.inset
-                              : 24,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (loading && !ready) {
+      // The authenticated shell already draws the launch above this page.
+      return widget.onLoaded == null
+          ? const _WorkspaceLaunch()
+          : const SizedBox.shrink();
+    }
+    return _PageDepth(
+      enabled: tab != 1 || colors.brightness != Brightness.dark,
+      child: Scaffold(
+        extendBody: true,
+        appBar: PreferredSize(
+          preferredSize: Size.fromHeight(
+            Theme.of(context).appBarTheme.toolbarHeight ?? kToolbarHeight,
+          ),
+          child: followPage(workspaceHeader),
+        ),
+        body: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              if (offline && error == null)
+                Material(
+                  color: colors.surface,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 6,
+                    ),
+                    child: Row(
+                      children: [
+                        PhosphorIcon(
+                          PhosphorIconsDuotone.cloudSlash,
+                          size: 16,
+                          color: colors.onSurfaceVariant,
                         ),
-                        physics: const ClampingScrollPhysics(
-                          parent: AlwaysScrollableScrollPhysics(),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Offline · showing last synced data',
+                            style: _homeText(
+                              12,
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
                         ),
-                        children: [
-                          for (final (i, child) in content().indexed)
-                            if (i == 0 || child is AgendaCalendar)
-                              child
-                            else
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                ),
-                                child: child,
-                              ),
-                        ],
-                      ),
+                      ],
                     ),
                   ),
-                  if (canAdd && MediaQuery.viewInsetsOf(context).bottom == 0)
-                    _FloatingAdd(loading ? null : chooseAdd),
-                ],
-              ),
-            ),
-        ],
+                ),
+              if (silenced.isNotEmpty)
+                Material(
+                  color: colors.primaryContainer,
+                  child: ListTile(
+                    textColor: colors.onPrimaryContainer,
+                    iconColor: colors.onPrimaryContainer,
+                    leading: const PhosphorIcon(
+                      PhosphorIconsDuotone.speakerSlash,
+                    ),
+                    title: Text(
+                      silenced.startsWith('drill:')
+                          ? 'DRILL · Silenced'
+                          : 'Incident silenced',
+                    ),
+                    subtitle: Text(
+                      'Tap to acknowledge · ${math.max(0, ((device['silenceUntil'] - DateTime.now().millisecondsSinceEpoch) / 1000).ceil())}s left',
+                    ),
+                    trailing: const PhosphorIcon(
+                      PhosphorIconsBold.caretRight,
+                      size: 18,
+                    ),
+                    onTap: () => incident(silenced),
+                  ),
+                ),
+              if (error != null)
+                ListTile(
+                  title: Text(error!),
+                  subtitle: synced != null
+                      ? Text(
+                          'Workspace synced ${DateFormat.Hm().format(synced!)}',
+                        )
+                      : null,
+                  trailing: TextButton(
+                    onPressed: load,
+                    child: const Text('Retry'),
+                  ),
+                ),
+              if (ready)
+                Expanded(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        height: 184,
+                        child: followPage(
+                          (p) => CustomPaint(painter: skyAt(p)),
+                        ),
+                      ),
+                      _PageTurn(this),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+        bottomNavigationBar: followPage(
+          (p) => WorkDock(
+            page: p,
+            count: count,
+            select: selectTab,
+            creating: creating,
+            create: ready && !loading ? chooseAdd : null,
+            jumpFrom: _morphFrom,
+            jumpProgress: _pageMorph.value,
+          ),
+        ),
       ),
-    ),
-    bottomNavigationBar: WorkDock(index: tab, count: count, select: selectTab),
-  );
+    );
+  }
 }

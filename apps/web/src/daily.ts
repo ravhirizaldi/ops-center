@@ -18,6 +18,7 @@ export function useDaily(
     member?: string
     project?: string
     task?: string
+    event?: string
     recent?: boolean
     required?: '1'
   },

@@ -84,7 +84,13 @@ export function useSession() {
 }
 const pageSchema = z.object({
   items: z.array(
-    z.looseObject({ ...recordFields, avatar: z.string().nullish(), promotedTo: z.uuid().nullish() }),
+    z.looseObject({
+      ...recordFields,
+      avatar: z.string().nullish(),
+      promotedTo: z.uuid().nullish(),
+      resolvedBy: z.uuid().optional(),
+      resolvedAt: z.iso.datetime().optional(),
+    }),
   ),
   more: z.boolean(),
 })
@@ -101,6 +107,7 @@ export async function records(k: Kind, first?: unknown) {
         id: r.id,
         version: r.version,
         creator: r.creator,
+        ...(r.resolvedBy && { resolvedBy: r.resolvedBy, resolvedAt: r.resolvedAt }),
         avatar: r.avatar ?? undefined,
         promotedTo: r.promotedTo ?? undefined,
       })
@@ -195,6 +202,8 @@ export type DailyDraft = {
   initial?: Partial<Daily>
 }
 export interface Ops {
+  activeAlerts?: number
+  expiringRenewals?: number
   mobile: boolean
   phone: boolean
   endSession: () => void

@@ -111,11 +111,140 @@ it('follows redirects before deciding health, deduplicates failures and recovers
     expect(await count()).toBe(before)
     expect(await list()).toHaveLength(0)
     expect(await list('view=history')).toMatchObject([{ id: incident.id, closedAt: null }])
+    status = 503
+    await tick(5)
+    expect((await list())[0].id).not.toBe(incident.id)
     await request(source, { action: 'disable', version: 3 }, 'PUT')
   } finally {
     spy.mockRestore()
   }
 })
+it('filters isolated P2 failures and keeps ACK, history and SLA within one fixed flap window', async () => {
+  const { path, list } = await monitoring()
+  const endpoint = path + '/sources'
+  const { id } = await (
+    await request(endpoint, {
+      name: 'Portal',
+      provider: 'HTTP',
+      checkUrl: 'https://app.example.org/',
+      checkSeverity: 'P2',
+    })
+  ).json<{ id: string }>()
+  const start = Date.parse('2026-12-29T10:00:00+07:00')
+  const spy = vi.spyOn(globalThis, 'fetch')
+  const tick = async (minute: number, status = 503) => {
+    spy.mockResolvedValueOnce(new Response(null, { status }))
+    await alertTick(env, start + minute * 60000)
+  }
+  try {
+    await tick(0)
+    expect((await (await request(path)).json<{ sources: unknown[] }>()).sources[0]).toMatchObject({
+      result: 'HTTP 503',
+      pendingFailures: 1,
+    })
+    await tick(1, 200)
+    await tick(2, 502)
+    expect(await list()).toEqual([])
+    expect(await list('view=history')).toEqual([])
+    await tick(3)
+    const [first] = await list()
+    expect(first).toMatchObject({
+      openedAt: new Date(start + 2 * 60000).toISOString(),
+      occurrences: 2,
+    })
+    const notices = () =>
+      env.DB.prepare('SELECT count(*) n FROM notifications WHERE entity=?')
+        .bind(first.id)
+        .first<number>('n')
+    const initial = await notices()
+    expect(initial).toBeGreaterThan(0)
+    const url = 'alerts/' + first.id
+    expect((await request(url, { action: 'acknowledge', version: first.version }, 'PUT')).status).toBe(
+      200,
+    )
+    await tick(4, 200)
+    expect(await list()).toEqual([])
+    await tick(14)
+    expect(await list()).toEqual([])
+    await tick(15)
+    expect(await list()).toMatchObject([
+      {
+        id: first.id,
+        responder: admin,
+        deadline: first.deadline,
+        occurrences: 4,
+      },
+    ])
+    expect(await notices()).toBe(initial)
+    const details = await (await request(url)).json<{ events: { action: string; note: string }[] }>()
+    expect(details.events).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ action: 'HTTP check failed', note: 'HTTP 502' }),
+        expect.objectContaining({ action: 'Recovered' }),
+        expect.objectContaining({ action: 'Problem returned' }),
+      ]),
+    )
+    await tick(16, 200)
+    await tick(18)
+    await tick(19)
+    const [second] = await list()
+    expect(second.id).not.toBe(first.id)
+    expect(second.responder).toBeNull()
+    await tick(20, 200)
+    const recovered = (await list('view=history')).find((a) => a.id === second.id)!
+    expect(
+      (await request('alerts/' + second.id, { action: 'close', version: recovered.version }, 'PUT'))
+        .status,
+    ).toBe(200)
+    await tick(21)
+    await tick(22)
+    const [third] = await list()
+    expect(third.id).not.toBe(second.id)
+    await tick(23, 200)
+    await tick(24)
+    await tick(25)
+    expect(await list()).toMatchObject([{ id: third.id, responder: null, stage: 1 }])
+    // With no backup, a recurrence must not page the PIC early or lose the escalation.
+    await tick(39)
+    expect((await list())[0].stage).toBe(1)
+    await tick(51)
+    expect((await list())[0]).toMatchObject({ stage: 3, routedTo: admin })
+  } finally {
+    spy.mockRestore()
+    await request(endpoint + '/' + id, { action: 'disable', version: 1 }, 'PUT')
+  }
+})
+it.each(['P3', 'P4'])(
+  'requires three consecutive %s failures after resuming a check',
+  async (checkSeverity) => {
+    const { path, list } = await monitoring()
+    const { id } = await (
+      await request(path + '/sources', {
+        name: 'Portal',
+        provider: 'HTTP',
+        checkUrl: 'https://app.example.org/',
+        checkSeverity,
+      })
+    ).json<{ id: string }>()
+    const source = path + '/sources/' + id
+    const start = Date.now()
+    const spy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
+    const tick = (minute: number) => alertTick(env, start + minute * 60000)
+    try {
+      await tick(0)
+      await request(source, { action: 'disable', version: 1 }, 'PUT')
+      await request(source, { action: 'resume', version: 2 }, 'PUT')
+      await tick(1)
+      await tick(2)
+      expect(await list()).toEqual([])
+      await tick(3)
+      expect(await list()).toMatchObject([{ severity: checkSeverity, occurrences: 3 }])
+    } finally {
+      spy.mockRestore()
+      await request(source, { action: 'disable', version: 3 }, 'PUT')
+    }
+  },
+)
 it('stops HTTP checks on loops, unsafe redirects, excessive hops and network errors', async () => {
   const site = 'https://app.example.org/'
   let hops = 0

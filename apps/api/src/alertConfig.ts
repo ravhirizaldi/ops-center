@@ -34,7 +34,10 @@ export async function alertSettings(c: Ctx) {
     old = await policyFor(db, project.id)
   if (c.req.method === 'GET') {
     const sources = await db
-      .prepare(`SELECT ${sourceColumns} FROM alert_sources WHERE project=? ORDER BY name`)
+      .prepare(
+        `SELECT ${sourceColumns},coalesce(json_array_length(pendingChecks),0) pendingFailures
+        FROM alert_sources WHERE project=? ORDER BY name`,
+      )
       .bind(project.id)
       .all<AlertSource>()
     return c.json({ policy: old, sources: sources.results, emailTransport: emailTransport(c.env) })
@@ -162,7 +165,7 @@ export async function changeSource(c: Ctx) {
     await db.batch([
       db
         .prepare(
-          'UPDATE alert_sources SET disabled=?,nextCheck=?,version=CASE WHEN version=? THEN version+1 END WHERE id=?',
+          'UPDATE alert_sources SET disabled=?,nextCheck=?,pendingChecks=NULL,version=CASE WHEN version=? THEN version+1 END WHERE id=?',
         )
         .bind(+(action === 'disable'), action === 'disable' ? null : 0, version, id),
       log(

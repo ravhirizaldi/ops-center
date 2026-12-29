@@ -1,0 +1,232 @@
+.main > .page.submissions {
+  grid-template-rows: auto 1fr;
+}
+.main .reportOrbit {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  padding: 22px clamp(20px, 3vw, 50px);
+  border-radius: 22px;
+}
+.reportOrbit::before {
+  inset: 0 20%;
+  background-position: 50% 75%;
+  background-size: auto 115%;
+  mask-image: linear-gradient(90deg, transparent, black 30% 70%, transparent);
+}
+.reportOrbit h1 {
+  font:
+    750 clamp(27px, 3cqw, 40px)/1.15 Bricolage,
+    sans-serif;
+  letter-spacing: -0.035em;
+  color: inherit;
+  margin: 0 0 14px;
+}
+.reportOrbit .dayPicker {
+  width: fit-content;
+}
+.reportOrbit .dayPicker .ant-btn {
+  background: #ffffff17;
+  border-color: #ffffff59;
+  color: white;
+}
+.reportOrbit .dayPicker .ant-btn:disabled {
+  opacity: 0.5;
+}
+.reportOrbit .dayPicker .ant-btn:hover:not(:disabled) {
+  background: #ffffff30;
+}
+.main .reportOrbit img {
+  justify-self: center;
+  width: 100%;
+  height: 124px;
+  margin-block: -12px;
+}
+.reportCompletion {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  color: #eee9ff;
+  font-size: 13px;
+}
+.reportCompletion > div:last-child {
+  display: grid;
+  gap: 4px;
+}
+.reportCompletion strong,
+.reportCompletion b {
+  color: white;
+  font:
+    700 22px/1.2 Bricolage,
+    sans-serif;
+}
+.submissions .workSidebar {
+  position: sticky;
+  top: calc(var(--nav-height) + 10px);
+  align-self: start;
+  max-height: calc(100dvh - var(--nav-height) - 24px);
+}
+.reportRoster {
+  min-width: 0;
+}
+.reportTools {
+  position: sticky;
+  top: var(--nav-height);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-block: 10px;
+  background: var(--bg);
+}
+.reportTools .ant-input-affix-wrapper {
+  max-width: 300px;
+  min-width: 0;
+}
+.reportTools .ant-select {
+  min-width: 174px;
+  margin-left: auto;
+}
+.reportCard[data-status='Missing'] {
+  --tone: var(--red);
+}
+.reportCard[data-status='Draft'] {
+  --tone: light-dark(#a05208, #ffbb73);
+}
+.reportCard[data-status='Reviewed'] {
+  --tone: var(--green);
+}
+.reportCard[data-status='Submitted'] {
+  --tone: var(--blue);
+}
+.reportCards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 308px), 1fr));
+  gap: 10px;
+  margin-top: 6px;
+}
+.reportCard {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 14px 18px 18px;
+  background: color-mix(in srgb, var(--tone, var(--paper)) 5%, var(--paper));
+}
+.reportCard:has(.reportLink:is(:hover, :focus-visible)) {
+  border-color: var(--blue);
+}
+.reportAvatar {
+  position: relative;
+  z-index: 1;
+  border-radius: 50%;
+  outline: 2px solid color-mix(in srgb, var(--tone, var(--line)) 65%, var(--paper));
+  outline-offset: 2px;
+}
+.reportAvatar:hover {
+  outline: 2px solid var(--blue);
+}
+.reportName,
+.reportWork {
+  display: grid;
+  gap: 4px;
+}
+.reportName strong {
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  font-weight: 650;
+}
+.reportName span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--tone, var(--muted));
+  font-size: 12px;
+  font-weight: 550;
+}
+.reportName svg,
+.reportWork svg {
+  width: 14px;
+  height: 14px;
+}
+.reportLink {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+.reportName {
+  flex: 1;
+  min-width: 0;
+}
+.reportLink::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--surface-radius);
+}
+.reportWork {
+  text-align: right;
+  color: var(--muted);
+  font-size: 12px;
+}
+.reportWork strong {
+  color: var(--ink);
+  font-size: 14px;
+}
+.reportLink > svg {
+  color: var(--muted);
+}
+@container (max-width: 820px) {
+  .main .reportOrbit {
+    padding: 16px;
+  }
+  .reportOrbit::before {
+    display: none;
+  }
+  .reportCompletion {
+    gap: 10px;
+  }
+  .reportCompletion strong {
+    font-size: 19px;
+  }
+}
+@container (max-width: 650px) {
+  .main .reportOrbit {
+    grid-template-columns: 1fr;
+    gap: 15px;
+  }
+  .main .reportOrbit img {
+    position: absolute;
+    right: 10px;
+    bottom: 20px;
+    width: clamp(48px, 19cqw, 90px);
+    height: auto;
+    margin: 0;
+  }
+  .reportOrbit .dayPicker {
+    width: 100%;
+  }
+  .reportCompletion {
+    font-size: 12px;
+    padding-right: 19cqw;
+  }
+  .reportCompletion strong {
+    font-size: 17px;
+  }
+  .reportTools {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .reportTools .ant-input-affix-wrapper {
+    order: -1;
+    max-width: none;
+  }
+  .reportTools .phonePicker {
+    width: auto;
+    margin-left: auto;
+  }
+  .reportTools .workFilterToggle {
+    min-height: 44px;
+  }
+}

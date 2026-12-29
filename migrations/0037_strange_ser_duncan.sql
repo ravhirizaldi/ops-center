@@ -1,0 +1,1 @@
+CREATE INDEX `daily_event_member_date` ON `daily_activities` (`event`,`member`,`date`);

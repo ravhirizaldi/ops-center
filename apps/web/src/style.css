@@ -564,6 +564,61 @@ a:focus-visible {
   background: var(--red);
   color: var(--paper);
 }
+.workspaceCounts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.workspaceCounts a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 550;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  padding: 5px 7px 5px 10px;
+  border-radius: 12px;
+}
+.workspaceCounts svg {
+  width: 16px;
+  height: 16px;
+}
+.workspaceCounts b {
+  text-align: center;
+  min-width: 22px;
+  padding: 0 5px;
+  line-height: 21px;
+  border-radius: 7px;
+  font-variant-numeric: tabular-nums;
+  background: var(--soft);
+  color: var(--blue);
+}
+.workspaceCounts [data-active='true'] b {
+  color: #541329;
+  background: #ffb9c6;
+}
+.workspaceCounts a:last-child[data-active='true'] b {
+  color: #502709;
+  background: #ffd397;
+}
+.flightDeck .workspaceCounts {
+  margin-top: 12px;
+}
+.flightDeck .workspaceCounts a {
+  background: #25154370;
+  border-color: #ffffff45;
+  color: white;
+}
+.workspaceCounts a:hover {
+  border-color: currentColor;
+}
+.phoneRoot .workspaceCounts a {
+  flex: 1;
+  min-height: 44px;
+  justify-content: center;
+}
 .alertMenuLabel {
   display: flex;
   align-items: center;
@@ -873,19 +928,19 @@ kbd {
   background: var(--paper);
   border-radius: 6px;
 }
-:is(html, body, .shell):has(.main > :is(.directoryPage, .labs)) {
+:is(html, body, .shell):has(.main > :is(.directoryPage, .taskDesk, .labs)) {
   height: 100dvh;
   overflow: hidden;
   overscroll-behavior: none;
 }
-.shell:has(.directoryPage, .labs) > .body,
-.main:has(> .directoryPage, > .labs) {
+.shell:has(.directoryPage, .taskDesk, .labs) > .body,
+.main:has(> .directoryPage, > .taskDesk, > .labs) {
   flex: 1 1 0;
   min-height: 0;
   overflow: clip;
 }
-.main > .directoryPage,
-.directoryPage
+.main > :is(.directoryPage, .taskDesk),
+:is(.directoryPage, .taskDesk)
   :is(.recordTable, .gridtable, .ant-spin, .ant-spin-container, .ant-table, .ant-table-container) {
   display: flex;
   flex-direction: column;
@@ -899,13 +954,13 @@ kbd {
   flex-wrap: wrap;
   overflow: visible;
 }
-.directoryPage :is(.ant-table-header, .ant-pagination) {
+:is(.directoryPage, .taskDesk) :is(.ant-table-header, .ant-pagination) {
   flex: none;
 }
-.directoryPage .ant-table-body {
+:is(.directoryPage, .taskDesk) .ant-table-body {
   overflow-y: auto !important;
 }
-.directoryPage :is(.ant-table-body, .phoneList) {
+:is(.directoryPage, .taskDesk) :is(.ant-table-body, .phoneList) {
   flex: 1 1 0;
   min-height: 0;
   overflow: auto;
@@ -2769,19 +2824,6 @@ pre {
   }
   .phoneRoot .dayPicker .ant-picker {
     flex: 1;
-  }
-  .submissions .activityControls {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 6px;
-    font-size: 12px;
-  }
-  .submissions .activityControls .ant-input-affix-wrapper {
-    width: 100%;
-    min-width: 0;
-  }
-  .submissions .activityControls .spacer {
-    display: none;
   }
   .phoneRoot .activityControls > b {
     margin-right: auto;

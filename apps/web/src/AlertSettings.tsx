@@ -14,6 +14,7 @@ import {
   alertRecipients,
   checkUrl,
   emailFields,
+  httpFailureThreshold,
   people,
   severities,
   severityNames,
@@ -275,6 +276,12 @@ function Sources({ path, sources, manage }: { path: string; sources: AlertSource
                 </strong>
                 {' · '}
                 {source.checkSeverity}
+                {source.pendingFailures > 0 && source.checkSeverity && (
+                  <small>
+                    Awaiting confirmation · {source.pendingFailures} of{' '}
+                    {httpFailureThreshold[source.checkSeverity]} consecutive failures
+                  </small>
+                )}
                 {source.checkedAt && <small>Last checked {fmt(source.checkedAt)}</small>}
               </div>
               {manage && admin && (
@@ -369,7 +376,7 @@ function Sources({ path, sources, manage }: { path: string; sources: AlertSource
                   <Select
                     options={severities.map((value) => ({
                       value,
-                      label: `${value} ${severityNames[value]}`,
+                      label: `${value} ${severityNames[value]} · ${httpFailureThreshold[value]} failed ${value === 'P1' ? 'check' : 'checks in a row'}`,
                     }))}
                   />
                 </Form.Item>

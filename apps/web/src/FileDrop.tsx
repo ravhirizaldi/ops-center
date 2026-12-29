@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Button, Progress, Spin, Upload, type UploadFile } from 'antd'
 import { Camera, CloudUpload, File as FileIcon, FolderOpen, Images, Paperclip, X } from 'lucide-react'
 import { acceptedDocuments } from '@ops/shared'
@@ -12,6 +12,53 @@ type Props = { label: string; busy?: boolean } & (
   | { files: UploadFile[]; onFiles: (files: UploadFile[]) => void; single?: boolean; camera?: boolean }
   | { onFile: (file: File) => void; image?: boolean; limit?: number }
 )
+
+export function EmptyDocuments({ hint, children }: { hint: string; children?: ReactNode }) {
+  return (
+    <div className="surface libraryEmpty">
+      <img src="/orbi-archive.svg" alt="" />
+      <h2>No documents yet</h2>
+      <p>{hint}</p>
+      {children}
+    </div>
+  )
+}
+
+export function DropPrompt({
+  label,
+  single,
+  image,
+  limit,
+  busy,
+  onClick,
+}: {
+  label: string
+  single?: boolean
+  image?: boolean
+  limit: number
+  busy?: boolean
+  onClick?: () => void
+}) {
+  const { mobile } = useOps()
+  return (
+    <button type="button" className="dropPrompt" aria-label={label} disabled={busy} onClick={onClick}>
+      {busy ? <Spin /> : <CloudUpload />}
+      <span>
+        {mobile ? (
+          <strong>{label}</strong>
+        ) : (
+          <>
+            Drop {single ? 'a file' : 'files'} here or <strong>click to browse</strong>
+          </>
+        )}
+        <small>
+          {image ? 'PNG or JPEG' : 'PDF, images, Office, text, data, code or ZIP'} · {limit} MB{' '}
+          {single ? 'max' : 'each'}
+        </small>
+      </span>
+    </button>
+  )
+}
 
 function Photo({ file }: { file: File }) {
   const [src, setSrc] = useState<string>()
@@ -142,22 +189,13 @@ export function FileDrop(props: Props) {
         )}
       >
         {!camera && (
-          <button type="button" className="dropPrompt" aria-label={props.label} disabled={props.busy}>
-            {props.busy ? <Spin /> : <CloudUpload />}
-            <span>
-              {mobile ? (
-                <strong>{props.label}</strong>
-              ) : (
-                <>
-                  Drop {single ? 'a file' : 'files'} here or <strong>click to browse</strong>
-                </>
-              )}
-              <small>
-                {image ? 'PNG or JPEG' : 'PDF, images, Office, text, data, code or ZIP'} · {limit} MB{' '}
-                {single ? 'max' : 'each'}
-              </small>
-            </span>
-          </button>
+          <DropPrompt
+            label={props.label}
+            busy={props.busy}
+            single={single}
+            image={image}
+            limit={limit}
+          />
         )}
       </Drop>
     </>

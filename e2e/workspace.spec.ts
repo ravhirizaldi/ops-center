@@ -46,6 +46,20 @@ test('phone sign-in fits with verification and field errors in both orientations
     expect(bounds).toEqual([width, height])
   }
 })
+test('board is scoped to a project and can reveal empty stages', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/tasks?view=Board')
+  await expect(page.locator('.taskDesk .gridtable')).toBeVisible()
+  await expect(page.locator('.taskDesk').getByText('Calendar', { exact: true })).toBeVisible()
+  await expect(page.locator('.taskDesk').getByText('Board', { exact: true })).toHaveCount(0)
+  const { items } = await (await page.request.get('/api/projects')).json()
+  await page.goto(`/projects/${items[0].id}?tab=tasks&view=Board&q=empty-${Date.now()}`)
+  await expect(page.locator('.board .lane')).toHaveCount(4)
+  await expect(page.locator('.projectBoard').getByText('Calendar', { exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Card details' }).click()
+  await page.getByText('Show all columns').click()
+  await expect(page.locator('.board .lane')).toHaveCount(7)
+})
 test('two sessions receive task creates, comments, files and archive changes', async ({
   page,
   browser,
@@ -301,7 +315,7 @@ test('all main routes fit desktop and tablet viewports', async ({ page }) => {
     'team-activities': '.dailyScroll',
     weekly: '.reportBody',
     monthly: '.reportBody',
-    submissions: '.ant-table',
+    submissions: '.reportCards',
     schedules: '.fc',
     timeline: '.gantt',
     renewals: '.renewalTools',
@@ -355,13 +369,16 @@ test('all main routes fit desktop and tablet viewports', async ({ page }) => {
         })
       await expect.poll(overflow, { message: route + ': ' + width }).toEqual([0, 0])
       if (route === 'submissions' && width >= 700) {
-        const nestedScroll = await page.locator('main .ant-table-tbody').evaluate((body) => {
-          for (let el: HTMLElement | null = body; el && el !== document.body; el = el.parentElement) {
-            const y = getComputedStyle(el).overflowY
-            if (y === 'scroll' || (y === 'auto' && el.scrollHeight > el.clientHeight)) return true
-          }
-          return false
-        })
+        const nestedScroll = await page
+          .locator('main .reportCards')
+          .first()
+          .evaluate((body) => {
+            for (let el: HTMLElement | null = body; el && el !== document.body; el = el.parentElement) {
+              const y = getComputedStyle(el).overflowY
+              if (y === 'scroll' || (y === 'auto' && el.scrollHeight > el.clientHeight)) return true
+            }
+            return false
+          })
         expect(nestedScroll).toBe(false)
       }
       if ((route === 'schedules' && width >= 700) || route.startsWith('directory?')) {

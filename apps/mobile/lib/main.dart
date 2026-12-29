@@ -1,27 +1,26 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show File;
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
-import 'package:flutter/cupertino.dart'
-    show
-        CupertinoDatePicker,
-        CupertinoDatePickerMode,
-        CupertinoTheme,
-        CupertinoThemeData,
-        CupertinoTextThemeData;
+import 'package:flutter/cupertino.dart' show CupertinoPicker;
+import 'package:flutter/foundation.dart' show SynchronousFuture, kDebugMode;
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:timezone/data/latest.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:url_launcher/url_launcher.dart';
 
 part 'workspace.dart';
+part 'home.dart';
+part 'recap.dart';
+part 'orbital.dart';
+part 'timeline.dart';
 part 'task.dart';
 part 'collaboration.dart';
 part 'discovery.dart';
@@ -33,6 +32,7 @@ part 'signin.dart';
 part 'visuals.dart';
 part 'branding.dart';
 part 'sheets.dart';
+part 'moment.dart';
 part 'alarm.dart';
 part 'settings.dart';
 
@@ -41,6 +41,33 @@ const native = MethodChannel('ops/device');
 const vault = FlutterSecureStorage();
 const times = TextStyle(fontFeatures: [FontFeature.tabularFigures()]);
 final sessionError = ValueNotifier<String?>(null);
+final refreshSignal = ValueNotifier((revision: 0, alertsOnly: false));
+
+void refreshViews({bool alertsOnly = false}) {
+  refreshSignal.value = (
+    revision: refreshSignal.value.revision + 1,
+    alertsOnly: alertsOnly,
+  );
+}
+
+String draftKey(String scope, String user, [String id = 'new']) =>
+    'draft:$scope:$user:$id';
+Future<String?> readDraft(String key) async {
+  try {
+    return await vault.read(key: key);
+  } catch (_) {
+    return null;
+  }
+}
+
+void writeDraft(String key, String value) {
+  vault.write(key: key, value: value).catchError((Object _) {});
+}
+
+void clearDraft(String key) {
+  vault.delete(key: key).catchError((Object _) {});
+}
+
 String message(Object e) => e is PlatformException
     ? e.message ?? 'Request failed'
     : 'Could not load data. Try refreshing.';
@@ -105,20 +132,30 @@ String clock(String instant) => DateFormat('HH:mm').format(local(instant));
 bool covers(RowData item, DateTime at) =>
     !local(item['start']).isAfter(at) && local(item['end']).isAfter(at);
 
-ThemeData opsTheme(Brightness brightness) {
+ThemeData opsTheme(Brightness brightness, {bool highContrast = false}) {
   final dark = brightness == Brightness.dark;
   final canvas = dark ? Colors.black : _paper;
   final colors =
-      ColorScheme.fromSeed(seedColor: _violet, brightness: brightness).copyWith(
-        primary: dark ? _lilac : _violet,
+      ColorScheme.fromSeed(
+        seedColor: _blue,
+        brightness: brightness,
+        contrastLevel: highContrast ? 1 : 0,
+      ).copyWith(
+        primary: dark ? const Color(0xff9dc0ff) : _blue,
         onPrimary: dark ? Colors.black : Colors.white,
-        surface: dark ? const Color(0xff1b172b) : Colors.white,
+        surface: dark ? const Color(0xff1c1c23) : Colors.white,
         surfaceContainerLowest: dark ? Colors.black : Colors.white,
         onSurface: dark ? _paper : _ink,
-        onSurfaceVariant: dark
+        onSurfaceVariant: highContrast
+            ? (dark ? Colors.white : _ink)
+            : dark
             ? const Color(0xffcbc4df)
-            : const Color(0xff605878),
-        outlineVariant: dark
+            : const Color(0xff4c4560),
+        error: dark ? const Color(0xffffb4ab) : const Color(0xff9e1628),
+        onError: dark ? const Color(0xff4b0010) : Colors.white,
+        outlineVariant: highContrast
+            ? (dark ? _lilac : _ink)
+            : dark
             ? const Color(0xff413958)
             : const Color(0xffe4dff3),
       );
@@ -133,6 +170,51 @@ ThemeData opsTheme(Brightness brightness) {
     progressIndicatorTheme: ProgressIndicatorThemeData(
       color: colors.primary,
       refreshBackgroundColor: colors.surface,
+      borderRadius: BorderRadius.circular(8),
+      linearTrackColor: dark
+          ? const Color(0xff413958)
+          : const Color(0xffe4dff3),
+      linearMinHeight: 6,
+      strokeCap: StrokeCap.round,
+    ),
+    checkboxTheme: CheckboxThemeData(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+      side: BorderSide(width: 1.5, color: colors.onSurfaceVariant),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: colors.surface,
+      surfaceTintColor: Colors.transparent,
+      titleTextStyle: _homeText(22, color: colors.onSurface),
+      contentTextStyle: TextStyle(
+        fontFamily: 'Inter',
+        fontSize: 15,
+        height: 1.45,
+        color: colors.onSurfaceVariant,
+      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: colors.surface,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+    ),
+    datePickerTheme: DatePickerThemeData(
+      backgroundColor: colors.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      headerBackgroundColor: colors.surface,
+      headerForegroundColor: colors.primary,
+      headerHeadlineStyle: _homeText(28, color: colors.primary),
+      dayStyle: times.copyWith(fontSize: 14, fontWeight: FontWeight.w600),
+      todayBorder: BorderSide(color: colors.primary),
+    ),
+    timePickerTheme: TimePickerThemeData(
+      backgroundColor: colors.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      dialBackgroundColor: colors.primary.withValues(alpha: .08),
+      dialHandColor: colors.primary,
+      hourMinuteShape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+      ),
     ),
     colorScheme: colors,
     chipTheme: ChipThemeData(
@@ -171,8 +253,10 @@ ThemeData opsTheme(Brightness brightness) {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
+        elevation: 2,
+        shadowColor: const Color(0x44181828),
         minimumSize: const Size(48, 52),
-        textStyle: _display(18),
+        textStyle: _homeText(17),
         shape: const StadiumBorder(),
       ),
     ),
@@ -192,7 +276,7 @@ ThemeData opsTheme(Brightness brightness) {
       prefixIconColor: colors.onSurfaceVariant,
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: BorderSide(color: colors.outlineVariant),
+        borderSide: BorderSide(color: colors.outline),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
@@ -200,7 +284,7 @@ ThemeData opsTheme(Brightness brightness) {
       ),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: colors.outlineVariant),
+        borderSide: BorderSide(color: colors.outline),
       ),
     ),
     dividerColor: colors.outlineVariant,
@@ -216,32 +300,15 @@ class Panel extends StatelessWidget {
     padding: const EdgeInsets.only(bottom: 16),
     child: Material(
       color: Theme.of(context).colorScheme.surface,
+      shadowColor: const Color(0x3321184d),
+      elevation: tap == null ? 0 : 4,
       clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       child: InkWell(
         onTap: tap,
         child: Padding(padding: const EdgeInsets.all(16), child: child),
       ),
     ),
-  );
-}
-
-class _Ticket extends StatelessWidget {
-  const _Ticket(this.tint, this.child);
-  final Color tint;
-  final Widget child;
-  @override
-  Widget build(BuildContext context) => Container(
-    decoration: BoxDecoration(
-      color: Theme.of(context).brightness == Brightness.light
-          ? tint
-          : tint == _sky
-          ? const Color(0xff233e56)
-          : const Color(0xff49391f),
-      borderRadius: BorderRadius.circular(20),
-    ),
-    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-    child: child,
   );
 }
 
@@ -265,7 +332,33 @@ class _OpsAppState extends State<OpsApp> with WidgetsBindingObserver {
       blocked = false,
       busy = true,
       checking = false,
-      again = false;
+      again = false,
+      workspaceLoaded = false,
+      workspaceLaunch = false;
+  bool _resumeRefresh = false;
+  Timer? _liveTimer;
+  bool _alertsOnly = true;
+
+  void _live(bool alertsOnly) {
+    _alertsOnly = _alertsOnly && alertsOnly;
+    // Bound bursts without postponing refresh indefinitely on a busy workspace.
+    _liveTimer ??= Timer(const Duration(milliseconds: 350), () {
+      _liveTimer = null;
+      final only = _alertsOnly;
+      _alertsOnly = true;
+      if (!mounted ||
+          !connected ||
+          locked ||
+          setup ||
+          !workspaceOpened ||
+          _resumeRefresh ||
+          WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+        return;
+      }
+      refreshViews(alertsOnly: only);
+    });
+  }
+
   String? error, pendingId, pendingShortcut, firstName;
   RowData? pagerAccess;
   bool workspaceOpened = false;
@@ -282,6 +375,7 @@ class _OpsAppState extends State<OpsApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     sessionError.addListener(expired);
     native.setMethodCallHandler((call) async {
+      if (call.method == 'live') _live(call.arguments == true);
       if (call.method == 'open' &&
           WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
         await check();
@@ -293,6 +387,7 @@ class _OpsAppState extends State<OpsApp> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _liveTimer?.cancel();
     username.dispose();
     password.dispose();
     sessionError.removeListener(expired);
@@ -311,6 +406,7 @@ class _OpsAppState extends State<OpsApp> with WidgetsBindingObserver {
         setState(() => locked = true);
       }
       left = null;
+      _resumeRefresh = true;
       check();
     }
   }
@@ -320,10 +416,16 @@ class _OpsAppState extends State<OpsApp> with WidgetsBindingObserver {
   }
 
   void reset(String? text) {
+    _liveTimer?.cancel();
+    _liveTimer = null;
+    _alertsOnly = true;
     setState(() {
       generation++;
       connected = false;
       workspaceOpened = false;
+      workspaceLoaded = false;
+      workspaceLaunch = false;
+      _resumeRefresh = false;
       pagerAccess = null;
       pendingId = null;
       pendingShortcut = null;
@@ -381,9 +483,17 @@ class _OpsAppState extends State<OpsApp> with WidgetsBindingObserver {
         final ready = pagerReady(access);
         setState(() {
           pagerAccess = access;
+          if (ready && !workspaceOpened) {
+            workspaceLoaded = false;
+            workspaceLaunch = false;
+          }
           if (ready) workspaceOpened = true;
         });
         if (!ready) return;
+        if (_resumeRefresh && !locked) {
+          _resumeRefresh = false;
+          refreshViews();
+        }
         WidgetsBinding.instance.ensureVisualUpdate();
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted || !connected || locked || setup) return;
@@ -401,6 +511,7 @@ class _OpsAppState extends State<OpsApp> with WidgetsBindingObserver {
       }
     } catch (e) {
       if (!mounted) return;
+      _resumeRefresh = false;
       blocked = e is PlatformException && e.code == 'blocked';
       reset(message(e));
     } finally {
@@ -485,6 +596,8 @@ class _OpsAppState extends State<OpsApp> with WidgetsBindingObserver {
       ),
       theme: opsTheme(Brightness.light),
       darkTheme: opsTheme(Brightness.dark),
+      highContrastTheme: opsTheme(Brightness.light, highContrast: true),
+      highContrastDarkTheme: opsTheme(Brightness.dark, highContrast: true),
       themeMode: prefs.theme,
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(
@@ -496,21 +609,64 @@ class _OpsAppState extends State<OpsApp> with WidgetsBindingObserver {
           children: [
             Offstage(
               offstage: locked || setup,
-              child: TickerMode(enabled: !locked && !setup, child: child!),
+              child: TickerMode(
+                enabled: !locked && !setup,
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0, end: locked || setup ? 0 : 1),
+                  duration:
+                      locked ||
+                          setup ||
+                          prefs.reduceMotion ||
+                          MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 430),
+                  curve: Curves.easeOutCubic,
+                  builder: (_, t, page) => Transform.scale(
+                    scale: .92 + .08 * t,
+                    child: Opacity(opacity: t, child: page),
+                  ),
+                  child: child!,
+                ),
+              ),
             ),
             if (!locked && setup)
               _PagerSetup(info: pagerAccess!, refresh: check, logout: logout),
-            if (busy || locked || (connected && !workspaceOpened && !setup))
+            if (busy ||
+                locked ||
+                (connected && !setup && (!workspaceOpened || !workspaceLoaded)))
               _Arrival(
                 unlock: locked ? () => check(authenticate: true) : null,
                 name: firstName,
                 prompting: prompting,
+                complete: workspaceLaunch,
+                onLaunched: () {
+                  if (mounted) {
+                    setState(() {
+                      workspaceLoaded = true;
+                      workspaceLaunch = false;
+                    });
+                  }
+                },
               ),
           ],
         ),
       ),
       home: workspaceOpened && connected
-          ? Workspace(key: workspace, logout: logout)
+          ? Workspace(
+              key: workspace,
+              logout: logout,
+              onLoaded: (ok) {
+                if (!mounted || !connected || !workspaceOpened) return;
+                setState(() {
+                  if (ok) {
+                    workspaceLaunch = true;
+                  } else {
+                    workspaceLoaded = true;
+                    workspaceLaunch = false;
+                  }
+                });
+              },
+            )
           : !busy && !connected
           ? _SignIn(state: this)
           : const SizedBox.shrink(),

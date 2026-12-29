@@ -48,7 +48,6 @@ class _PhoneSettingsState extends State<PhoneSettings> {
     final saved = await workSheet<bool>(
       context,
       password ? 'Change password' : 'My profile',
-      PhosphorIconsDuotone.userCircle,
       (c) => StatefulBuilder(
         builder: (context, update) {
           Widget field(
@@ -165,7 +164,6 @@ class _PhoneSettingsState extends State<PhoneSettings> {
       final revoke = await workSheet<bool>(
         context,
         'Signed-in devices',
-        PhosphorIconsDuotone.devices,
         (c) => Column(
           children: [
             for (final r in rows)
@@ -239,31 +237,50 @@ class _PhoneSettingsState extends State<PhoneSettings> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: _pageColor(context, _lilac),
-        title: const Text('Settings'),
-      ),
+      appBar: AppBar(title: const Text('Settings')),
       body: SafeArea(
         child: ValueListenableBuilder(
           valueListenable: appearance,
           builder: (context, prefs, _) => ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
             children: [
-              ListTile(
-                contentPadding: const EdgeInsets.symmetric(vertical: 16),
-                leading: CircleAvatar(
-                  radius: 28,
-                  backgroundColor: _lilac,
-                  foregroundColor: _ink,
-                  child: Text(
-                    widget.name.characters.take(1).toString().toUpperCase(),
-                    style: _display(30),
+              Material(
+                clipBehavior: Clip.antiAlias,
+                borderRadius: BorderRadius.circular(24),
+                color: _space,
+                child: InkWell(
+                  onTap: () => account(false),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      children: [
+                        _art('orbi', width: 72),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                widget.name,
+                                style: _display(24, color: Colors.white),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                widget.timezone,
+                                style: const TextStyle(color: _lilac),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        const PhosphorIcon(
+                          PhosphorIconsDuotone.pencilSimple,
+                          color: _sun,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-                title: Text(widget.name, style: _display(26)),
-                subtitle: Text(widget.timezone),
-                trailing: const PhosphorIcon(PhosphorIconsDuotone.pencilSimple),
-                onTap: () => account(false),
               ),
               section('Account'),
               Panel(
@@ -315,7 +332,7 @@ class _PhoneSettingsState extends State<PhoneSettings> {
                                   ),
                                   decoration: BoxDecoration(
                                     color: prefs.theme == option.$1
-                                        ? _lilac
+                                        ? _sun
                                         : Colors.transparent,
                                     borderRadius: BorderRadius.circular(17),
                                   ),
@@ -377,7 +394,7 @@ class _PhoneSettingsState extends State<PhoneSettings> {
                                 decoration: BoxDecoration(
                                   color: prefs.reduceMotion
                                       ? colors.primary
-                                      : colors.outlineVariant,
+                                      : colors.onSurfaceVariant,
                                   borderRadius: BorderRadius.circular(20),
                                 ),
                                 child: AnimatedAlign(
@@ -391,7 +408,7 @@ class _PhoneSettingsState extends State<PhoneSettings> {
                                       shape: BoxShape.circle,
                                       color: prefs.reduceMotion
                                           ? colors.onPrimary
-                                          : colors.onSurfaceVariant,
+                                          : colors.surface,
                                     ),
                                     child: const SizedBox.square(dimension: 20),
                                   ),

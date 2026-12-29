@@ -1,4 +1,10 @@
-import { renewalCurrencies, renewalInput, renewalSchema, type Renewal } from '@ops/shared'
+import {
+  renewalCurrencies,
+  renewalInput,
+  renewalSchema,
+  renewalWindowDays,
+  type Renewal,
+} from '@ops/shared'
 import { z } from 'zod'
 import { admin, body, fail, log, multipart, page, storeFile, uuid, type Ctx } from './core'
 import { documentMime, validateUpload } from './documents'
@@ -17,6 +23,18 @@ async function current(c: Ctx, id: string, write = false) {
   return record
 }
 export async function listRenewals(c: Ctx) {
+  if (c.req.query('view') === 'count') {
+    const today = new Intl.DateTimeFormat('sv-SE', { timeZone: c.var.config.timezone }).format(
+      Date.now(),
+    )
+    const count = await c.env.DB.prepare(
+      `SELECT count(*) AS n FROM renewals WHERE deleted=0 AND status NOT IN ('Archived','Cancelled')
+       AND end BETWEEN ?1 AND date(?1, ?2)`,
+    )
+      .bind(today, `+${renewalWindowDays} days`)
+      .first<number>('n')
+    return c.json({ count })
+  }
   const { page: n, limit } = page.parse(c.req.query())
   const { results } = await c.env.DB.prepare(
     'SELECT * FROM renewals WHERE deleted=0 ORDER BY end,id LIMIT ? OFFSET ?',

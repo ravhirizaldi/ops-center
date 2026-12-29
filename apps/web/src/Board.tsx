@@ -23,6 +23,7 @@ import {
   CircleDot,
   CirclePause,
   CircleX,
+  Clock,
   Ellipsis,
   Eye,
   GripVertical,
@@ -44,10 +45,10 @@ const stages = {
   Done: [CircleCheck, '#17a47c'],
   Cancelled: [CircleX, '#978693'],
 } as const
-type Options = { hidden: string[]; projectId?: string }
+type Options = { hidden: string[]; projectId: string }
 
-function Card({ row, hidden, projectId, move }: Options & { row: Row; move: (stage: Stage) => void }) {
-  const { data, open, edit, can, admin, project } = useOps()
+function Card({ row, hidden, move }: { hidden: string[]; row: Row; move: (stage: Stage) => void }) {
+  const { data, open, edit, can, admin } = useOps()
   const writable = !row.archived && can('tasks', row)
   const drag = useDraggable({ id: row.id, disabled: !writable })
   const drop = useDroppable({ id: row.id })
@@ -65,9 +66,7 @@ function Card({ row, hidden, projectId, move }: Options & { row: Row; move: (sta
         onClick={() => open('tasks', row.id)}
       >
         <div className="cardHeading">
-          {!projectId && row.project && !hidden.includes('Project') && (
-            <small>{project(row.project)}</small>
-          )}
+          {!hidden.includes('Priority') && <Priority row={row} />}
           {writable && (
             <div
               className="cardMenu"
@@ -117,8 +116,12 @@ function Card({ row, hidden, projectId, move }: Options & { row: Row; move: (sta
           </div>
         )}
         <div className="cardMeta">
-          {!hidden.includes('Due date') && <Due row={row} labeled />}
-          {!hidden.includes('Priority') && <Priority row={row} />}
+          {!hidden.includes('Due date') && (
+            <span aria-label="Due date">
+              <Clock aria-hidden />
+              <Due row={row} />
+            </span>
+          )}
           {!hidden.includes('People') && !!users.length && (
             <Avatar.Group size={26} max={{ count: 3 }}>
               {users.map((u) => (
@@ -180,6 +183,15 @@ function Lane({
         <button className="plain" aria-expanded={!collapsed} onClick={toggle}>
           {stage} <b>{countText(rows.length)}</b>
         </button>
+        {!collapsed && add && (
+          <Button
+            size="small"
+            type="text"
+            icon={<Plus />}
+            onClick={create}
+            aria-label={`Add task to ${stage}`}
+          />
+        )}
         {!collapsed && (
           <Dropdown
             trigger={['click']}
@@ -197,7 +209,7 @@ function Lane({
         )}
       </header>
       {!collapsed && (
-        <>
+        <div className="laneBody">
           {paged && (
             <Pagination
               aria-label="Completed tasks"
@@ -212,28 +224,25 @@ function Lane({
             />
           )}
           {visible.map((row) => (
-            <Card key={row.id} row={row} {...options} move={(s) => move(row, s)} />
+            <Card key={row.id} row={row} hidden={options.hidden} move={(s) => move(row, s)} />
           ))}
-          {add ? (
-            <Button
-              className="addCard"
-              type="text"
-              icon={<Plus />}
-              onClick={create}
-              aria-label={`Add task to ${stage}`}
-            >
-              Add task
-            </Button>
-          ) : (
-            !rows.length && <small className="muted">No tasks</small>
+          {!rows.length && (
+            <div className="laneEmpty">
+              <Icon aria-hidden />
+              {dragging && (admin || stage !== 'Cancelled') ? 'Drop here' : 'No tasks'}
+            </div>
           )}
-        </>
+        </div>
       )}
     </section>
   )
 }
 
-export default function Board({ rows, ...options }: Options & { rows: Row[] }) {
+export default function Board({
+  rows,
+  allColumns,
+  ...options
+}: Options & { rows: Row[]; allColumns: boolean }) {
   const { me, data, save, admin } = useOps()
   const { boards, set } = useUI()
   const layout: NonNullable<typeof boards>[string] = boards?.[me.id] ?? {
@@ -249,6 +258,12 @@ export default function Board({ rows, ...options }: Options & { rows: Row[] }) {
   const ranks = new Map(layout.cards.map((id, i) => [id, i]))
   const rank = (r: Row) => ranks.get(r.id) ?? ranks.size
   const ordered = [...rows].sort((a, b) => rank(a) - rank(b))
+  const visibleColumns = columns.filter(
+    (stage) =>
+      allColumns ||
+      !['Backlog', 'Blocked', 'Cancelled'].includes(stage) ||
+      rows.some((row) => row.status === stage),
+  )
   const done = ordered.filter((row) => row.status === 'Done')
   const { page, go: setDonePage } = usePageURL()
   const donePage = Math.min(page, Math.max(1, Math.ceil(done.length / donePageSize)))
@@ -316,7 +331,7 @@ export default function Board({ rows, ...options }: Options & { rows: Row[] }) {
       }}
     >
       <div className={active ? 'board dragging' : 'board'}>
-        {columns.map((stage) => (
+        {visibleColumns.map((stage) => (
           <Lane
             key={stage}
             stage={stage}
@@ -334,7 +349,10 @@ export default function Board({ rows, ...options }: Options & { rows: Row[] }) {
                   : [...layout.collapsed, stage],
               })
             }
-            shift={(by) => reorder(stage, columns.indexOf(stage) + by)}
+            shift={(by) => {
+              const target = visibleColumns[visibleColumns.indexOf(stage) + by]
+              if (target) reorder(stage, columns.indexOf(target))
+            }}
           />
         ))}
       </div>

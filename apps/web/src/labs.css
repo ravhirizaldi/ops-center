@@ -628,8 +628,10 @@
 .labMeter meter::-webkit-meter-optimum-value {
   background: var(--blue);
 }
-.labCode {
+.labCode,
+.labCode samp {
   font-family: ui-monospace, monospace;
+  tab-size: 4;
 }
 pre.labCode {
   padding: 18px;
@@ -638,7 +640,12 @@ pre.labCode {
   line-height: 1.7;
   border-radius: 10px;
   white-space: pre-wrap;
-  tab-size: 4;
+}
+.labCode.labOutput {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  white-space: pre;
 }
 .labCode span {
   color: #d5c6ff;

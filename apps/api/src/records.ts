@@ -2,6 +2,7 @@ import {
   allowed,
   canDelete,
   contractStates,
+  eventStatus,
   kinds,
   kindSchema,
   meetingProvider,
@@ -77,6 +78,12 @@ function select(k: Kind) {
       fields.push(`(SELECT json_group_array(${value}) FROM ${t} WHERE ${f}=r.id) AS ${key}`)
   if (k === 'tasks')
     fields.push(
+      `CASE WHEN r.status='Done' THEN (
+        SELECT json_object('resolvedBy',actor,'resolvedAt',createdAt) FROM activity_logs
+        WHERE kind='tasks' AND entity=r.id AND actor IS NOT NULL
+          AND json_extract(after,'$.status')='Done' AND json_extract(before,'$.status') IS NOT 'Done'
+        ORDER BY createdAt DESC,rowid DESC LIMIT 1
+      ) END AS resolution`,
       `(SELECT json_group_array(json_object('done',done,'label',label) ORDER BY position) FROM task_checklists WHERE task=r.id) AS checklist`,
     )
   if (k === 'users')
@@ -86,6 +93,8 @@ function select(k: Kind) {
   return `SELECT ${fields.join()} FROM ${table(k)} r`
 }
 function decode(raw: Record<string, unknown>) {
+  if (raw.resolution) Object.assign(raw, JSON.parse(String(raw.resolution)))
+  delete raw.resolution
   if (!raw.creator && raw.recordedCreator) raw.creator = raw.recordedCreator
   delete raw.recordedCreator
   if ('linkedClient' in raw) {
@@ -376,6 +385,15 @@ export async function save(c: Ctx) {
             ? { superior: old?.superior, ...raw }
             : raw,
   )
+  if ('meetingLinks' in data && !data.archived) {
+    if (
+      old?.status === 'Completed' &&
+      data.status === 'Completed' &&
+      (data.start !== old.start || data.end !== old.end)
+    )
+      data.status = 'Scheduled'
+    data.status = eventStatus(data, new Date().toISOString())
+  }
   const id = old?.id ?? uuid()
   const row: Row = { ...data, id, version: (old?.version ?? 0) + 1 }
   const parent = await authorize(c, k, old, old ? undefined : row.project)
@@ -417,7 +435,7 @@ export async function save(c: Ctx) {
       fail(409, 'Choose an active project')
     if (row.task && (row.task !== old?.task || row.project !== old?.project || row.type !== old?.type)) {
       const task = await read(db, 'tasks', row.task)
-      if (task.archived || !row.project || task.project !== row.project)
+      if (task.archived || task.project !== row.project)
         fail(400, 'Choose an active task in the selected project')
     }
   }
@@ -492,7 +510,11 @@ export async function save(c: Ctx) {
       fail(409, 'Choose an active upstream company')
   }
   if (me.role !== 'Administrator') {
-    if (row.status === 'Cancelled' && old?.status !== 'Cancelled')
+    if (
+      row.status === 'Cancelled' &&
+      old?.status !== 'Cancelled' &&
+      !(k === 'schedules' && old?.organizer === me.id)
+    )
       fail(403, 'Only administrators can cancel')
     if (
       (k === 'availability' && row.member !== me.id) ||

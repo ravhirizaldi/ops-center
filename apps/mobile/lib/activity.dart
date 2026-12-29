@@ -23,10 +23,13 @@ class ActivityForm extends StatefulWidget {
   State<ActivityForm> createState() => _ActivityFormState();
 }
 
-class _ActivityFormState extends State<ActivityForm> {
+class _ActivityFormState extends State<ActivityForm>
+    with WidgetsBindingObserver {
   late final row = widget.activity;
   late final key =
       'draft:${widget.member}:${widget.day}:${widget.task?['id'] ?? widget.event?['id'] ?? 'work'}';
+  String get _draftKey =>
+      row == null ? key : draftKey('activity', widget.member, row!['id']);
   final text = {
     for (final k in [
       'title',
@@ -37,7 +40,6 @@ class _ActivityFormState extends State<ActivityForm> {
       'ticket',
       'client',
       'location',
-      'links',
     ])
       k: TextEditingController(),
   };
@@ -62,7 +64,10 @@ class _ActivityFormState extends State<ActivityForm> {
       charge = false,
       missingTitle = false,
       expanded = false;
-  final photos = <Uint8List>[];
+  final pending = <XFile>[];
+  // Daily edits replace all references, including links added on the web.
+  List<String> links = const [];
+  bool picking = false;
   RowData? get service =>
       widget.projects.where((p) => p['id'] == project).firstOrNull;
   RowData? get linked => widget.tasks.where((t) => t['id'] == task).firstOrNull;
@@ -80,7 +85,7 @@ class _ActivityFormState extends State<ActivityForm> {
   RowData get fields => {
     if (row != null) 'version': row!['version'],
     for (final entry in text.entries) entry.key: entry.value.text.trim(),
-    'links': _links(text['links']!.text),
+    'links': links,
     'date': day,
     'startTime': start,
     'endTime': end,
@@ -101,11 +106,24 @@ class _ActivityFormState extends State<ActivityForm> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     restore();
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if ((state == AppLifecycleState.paused ||
+            state == AppLifecycleState.inactive) &&
+        saved == null &&
+        pending.isEmpty &&
+        jsonEncode(fields) != initial) {
+      writeDraft(_draftKey, jsonEncode(fields));
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     titleFocus.dispose();
     for (final c in text.values) {
       c.dispose();
@@ -157,19 +175,23 @@ class _ActivityFormState extends State<ActivityForm> {
         text['title']!.text = widget.task!['title'];
       }
       if (widget.event != null) fillEvent(widget.event!);
-      final raw = row == null ? await vault.read(key: key) : null;
+      final raw = await readDraft(_draftKey);
       if (!mounted) return;
-      final data = row ?? (raw == null ? null : jsonDecode(raw) as RowData);
+      final draft = raw == null ? null : jsonDecode(raw) as RowData;
+      final data = row == null
+          ? draft
+          : draft == null
+          ? row
+          : {...row!, ...draft};
       if (data == null) return;
       day = data['date'] ?? day;
       selectProject(data['project']);
       task = data['task'];
       event = data['event'];
+      links = List<String>.from(data['links'] ?? const []);
       for (final entry in text.entries) {
         final value = data[entry.key];
-        if (value != null) {
-          entry.value.text = value is List ? value.join('\n') : value;
-        }
+        if (value != null) entry.value.text = value;
       }
       start = data['startTime'] ?? '';
       end = data['endTime'] ?? '';
@@ -200,7 +222,7 @@ class _ActivityFormState extends State<ActivityForm> {
   }
 
   Future<void> save(bool draft) async {
-    if (busy) return;
+    if (busy || picking) return;
     if (text['title']!.text.trim().isEmpty) {
       setState(() => missingTitle = true);
       titleFocus.requestFocus();
@@ -221,22 +243,11 @@ class _ActivityFormState extends State<ActivityForm> {
               row?['date'] == day)) {
         return notify(context, 'Choose a date within the service contract.');
       }
-      for (final link in _links(text['links']!.text)) {
-        final url = Uri.tryParse(link);
-        if (url == null ||
-            !['https', 'http'].contains(url.scheme) ||
-            url.host.isEmpty) {
-          return notify(
-            context,
-            'Use a full http:// or https:// reference URL.',
-          );
-        }
-      }
     }
     setState(() => busy = true);
     try {
       if (draft) {
-        await vault.write(key: key, value: jsonEncode(fields));
+        await vault.write(key: _draftKey, value: jsonEncode(fields));
         if (mounted) {
           notify(context, 'Draft saved on this phone.', kind: Notice.success);
         }
@@ -246,11 +257,13 @@ class _ActivityFormState extends State<ActivityForm> {
           method: row == null ? 'POST' : 'PUT',
           body: fields,
         ))['id'];
-        while (photos.isNotEmpty) {
-          await api('daily/$saved/files', method: 'POST', photo: photos.first);
-          photos.removeAt(0);
+        while (pending.isNotEmpty) {
+          final photo = await pending.first.readAsBytes();
+          await api('daily/$saved/files', method: 'POST', photo: photo);
+          pending.removeAt(0);
+          if (mounted) setState(() {});
         }
-        if (row == null) await vault.delete(key: key);
+        await vault.delete(key: _draftKey);
       }
       if (mounted) Navigator.pop(context, draft ? null : day);
     } catch (e) {
@@ -259,7 +272,7 @@ class _ActivityFormState extends State<ActivityForm> {
           context,
           saved == null
               ? message(e)
-              : photos.isEmpty
+              : pending.isEmpty
               ? 'Activity saved. Retry clearing the local draft.'
               : 'Activity saved. Photo upload failed. ${message(e)}',
         );
@@ -270,25 +283,165 @@ class _ActivityFormState extends State<ActivityForm> {
   }
 
   Future<void> capture(ImageSource source) async {
+    if (busy || picking || saved != null) return;
     FocusScope.of(context).unfocus();
+    setState(() => picking = true);
     try {
-      final image = await ImagePicker().pickImage(
-        source: source,
-        imageQuality: 82,
-        maxWidth: 2048,
-        maxHeight: 2048,
-      );
-      if (image == null) return;
-      final bytes = await image.readAsBytes();
-      if (mounted) setState(() => photos.add(bytes));
+      final picker = ImagePicker();
+      if (source == ImageSource.gallery) {
+        pending.addAll(
+          await picker.pickMultiImage(
+            imageQuality: 82,
+            maxWidth: 2048,
+            maxHeight: 2048,
+          ),
+        );
+      } else {
+        final photo = await picker.pickImage(
+          source: source,
+          imageQuality: 82,
+          maxWidth: 2048,
+          maxHeight: 2048,
+        );
+        if (photo != null) pending.add(photo);
+      }
     } catch (_) {
       if (mounted) {
-        notify(
-          context,
-          'Could not add the photo. Check camera or photo access.',
-        );
+        notify(context, 'Could not add photos. Check camera or photo access.');
       }
+    } finally {
+      if (mounted) setState(() => picking = false);
     }
+  }
+
+  Widget photoStrip() => SizedBox(
+    height: 88,
+    child: ListView.builder(
+      scrollDirection: Axis.horizontal,
+      itemExtent: 80,
+      itemCount: pending.length,
+      itemBuilder: (context, i) {
+        final photo = pending[i];
+        return Stack(
+          key: ObjectKey(photo),
+          children: [
+            Positioned(
+              top: 8,
+              left: 0,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: Image.file(
+                  File(photo.path),
+                  width: 72,
+                  height: 72,
+                  cacheWidth: 224,
+                  fit: BoxFit.cover,
+                  semanticLabel: 'Photo ${i + 1} of ${pending.length}',
+                  errorBuilder: (_, _, _) => const SizedBox.square(
+                    dimension: 72,
+                    child: Icon(Icons.broken_image_outlined),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              top: 0,
+              right: 0,
+              child: IconButton(
+                tooltip: 'Remove photo ${i + 1}',
+                onPressed: busy || picking
+                    ? null
+                    : () => setState(() => pending.remove(photo)),
+                icon: const CircleAvatar(
+                  radius: 12,
+                  backgroundColor: _ink,
+                  child: Icon(
+                    Icons.close_rounded,
+                    size: 16,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+
+  Widget activityBar(ColorScheme c) {
+    final action = saved == null
+        ? (row == null ? 'Save activity' : 'Save changes')
+        : pending.isEmpty
+        ? 'Finish'
+        : 'Retry upload';
+    final compact =
+        MediaQuery.sizeOf(context).width < 360 ||
+        MediaQuery.textScalerOf(context).scale(16) > 18;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (pending.isNotEmpty) photoStrip(),
+        Row(
+          children: [
+            if (widget.settings['enableUploads'] != false && saved == null) ...[
+              Material(
+                color: c.primary.withValues(alpha: .10),
+                shape: const StadiumBorder(),
+                child: Row(
+                  children: [
+                    for (final (source, label, icon) in [
+                      (
+                        ImageSource.camera,
+                        'Camera',
+                        PhosphorIconsDuotone.cameraPlus,
+                      ),
+                      (
+                        ImageSource.gallery,
+                        'Gallery',
+                        PhosphorIconsDuotone.imagesSquare,
+                      ),
+                    ])
+                      IconButton(
+                        tooltip: label,
+                        style: IconButton.styleFrom(
+                          minimumSize: const Size.square(56),
+                          foregroundColor: c.primary,
+                        ),
+                        onPressed: busy || picking
+                            ? null
+                            : () => capture(source),
+                        icon: Badge.count(
+                          count: pending.length,
+                          isLabelVisible:
+                              source == ImageSource.gallery &&
+                              pending.isNotEmpty,
+                          backgroundColor: c.primary,
+                          textColor: c.onPrimary,
+                          child: PhosphorIcon(icon, size: 26),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+            ],
+            Expanded(
+              child: _EditorSave(
+                action,
+                _blue,
+                busy || picking ? null : () => save(false),
+                icon: saved != null && pending.isNotEmpty
+                    ? const Icon(Icons.refresh_rounded)
+                    : compact
+                    ? const Icon(Icons.check_rounded, size: 20)
+                    : _art('orbi-salute', width: 48, height: 36),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
   }
 
   Future<void> changeDay() async {
@@ -311,26 +464,24 @@ class _ActivityFormState extends State<ActivityForm> {
 
   Widget picker(bool from) {
     final value = from ? start : end;
+    final c = Theme.of(context).colorScheme;
     return Expanded(
-      child: OutlinedButton.icon(
-        style: OutlinedButton.styleFrom(
-          foregroundColor: Theme.of(context).colorScheme.onSurface,
-          backgroundColor: Theme.of(context).colorScheme.surface,
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-          minimumSize: const Size(48, 56),
-          side: BorderSide.none,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(15),
-          ),
+      child: TextButton(
+        style: TextButton.styleFrom(
+          padding: const EdgeInsets.symmetric(vertical: 12),
         ),
-        icon: const PhosphorIcon(PhosphorIconsDuotone.clock, size: 19),
         onPressed: () async {
           FocusScope.of(context).unfocus();
           final result = await pickMoment(
             context,
             from ? 'Start time' : 'End time',
-            value.isEmpty ? now() : DateTime.parse('${day}T$value'),
+            DateTime.parse(
+              '${day}T${value.isEmpty ? DateFormat.Hm().format(now()) : value}',
+            ),
             time: true,
+            start: from || start.isEmpty
+                ? null
+                : DateTime.parse('${day}T$start'),
           );
           if (!mounted || result == null) return;
           setState(() {
@@ -341,21 +492,36 @@ class _ActivityFormState extends State<ActivityForm> {
             }
           });
         },
-        label: Column(
+        child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              from ? 'Start time' : 'End time',
-              style: const TextStyle(fontSize: 13),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  from ? Icons.schedule_rounded : Icons.timelapse_rounded,
+                  size: 16,
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    from ? 'Start time' : 'End time',
+                    style: _homeText(13, color: c.onSurfaceVariant),
+                  ),
+                ),
+              ],
             ),
-            if (value.isNotEmpty)
-              Text(
-                value,
+            const SizedBox(height: 4),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                value.isEmpty ? '--:--' : value,
                 style: times.copyWith(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w600,
+                  fontSize: 26,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
+            ),
           ],
         ),
       ),
@@ -376,7 +542,6 @@ class _ActivityFormState extends State<ActivityForm> {
       controller: text[key]!,
       lines: lines,
       enabled: enabled,
-      urls: key == 'links',
     ),
   );
   Widget workContext() {
@@ -390,12 +555,13 @@ class _ActivityFormState extends State<ActivityForm> {
               p?['owner'],
               ...t['collaborators'],
             ].contains(widget.member));
-    return Panel(
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          InkWell(
-            onTap: () => setState(() => expanded = !expanded),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        InkWell(
+          onTap: () => setState(() => expanded = !expanded),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
             child: Row(
               children: [
                 PhosphorIcon(
@@ -435,316 +601,240 @@ class _ActivityFormState extends State<ActivityForm> {
               ],
             ),
           ),
-          if (expanded) ...[
-            const SizedBox(height: 8),
-            _ProjectFields(
-              projects: widget.projects,
-              tasks: widget.tasks,
-              project: project,
-              task: task,
-              onProject: (v) => setState(() => selectProject(v)),
-              onTask: (v) => setState(() {
-                task = v;
-                taskStatus = null;
-              }),
-            ),
-            if (canChange)
-              PickField(
-                title: 'Update task status',
-                icon: PhosphorIconsDuotone.radioButton,
-                value: taskStatus,
-                choices: {
-                  null: 'Keep ${t['status']}',
-                  for (final s in [
-                    ..._taskStates,
-                    if (widget.admin) 'Cancelled',
-                  ])
-                    if (s != t['status']) s: s,
-                },
-                onPick: (v) => setState(() => taskStatus = v),
-              ),
+        ),
+        if (expanded) ...[
+          const SizedBox(height: 8),
+          _ProjectFields(
+            projects: widget.projects,
+            tasks: widget.tasks,
+            project: project,
+            task: task,
+            onProject: (v) => setState(() => selectProject(v)),
+            onTask: (v) => setState(() {
+              task = v;
+              taskStatus = null;
+            }),
+          ),
+          if (canChange)
             PickField(
-              title: 'Work mode',
-              icon: PhosphorIconsDuotone.desktop,
-              value: mode,
-              choices: _choices(const [
-                'Onsite',
-                'Remote',
-                'Office',
-                'Unspecified',
-              ]),
-              onPick: (v) => setState(() => mode = v!),
+              title: 'Update task status',
+              icon: PhosphorIconsDuotone.radioButton,
+              value: taskStatus,
+              choices: {
+                null: 'Keep ${t['status']}',
+                for (final s in [..._taskStates, if (widget.admin) 'Cancelled'])
+                  if (s != t['status']) s: s,
+              },
+              onPick: (v) => setState(() => taskStatus = v),
             ),
-            if (inContract || charge)
-              _Toggle(
-                'Chargeable to service',
-                charge,
-                (v) => setState(() => charge = v),
-              )
-            else if ((p?['allocatedHours'] ?? 0) > 0)
-              const Text('Outside the service contract period.'),
-            field('client', 'Client', 'Client name', enabled: project == null),
-            field('ticket', 'Ticket or reference', 'e.g. INC-2048'),
-            field('location', 'Location or site', 'e.g. Jakarta data center'),
-            field(
-              'request',
-              'Request description',
-              'What was requested?',
-              lines: 3,
-            ),
-          ],
+          PickField(
+            title: 'Work mode',
+            icon: PhosphorIconsDuotone.desktop,
+            value: mode,
+            choices: _choices(const [
+              'Onsite',
+              'Remote',
+              'Office',
+              'Unspecified',
+            ]),
+            onPick: (v) => setState(() => mode = v!),
+          ),
+          if (inContract || charge)
+            _Toggle(
+              'Chargeable to service',
+              charge,
+              (v) => setState(() => charge = v),
+            )
+          else if ((p?['allocatedHours'] ?? 0) > 0)
+            const Text('Outside the service contract period.'),
+          field('client', 'Client', 'Client name', enabled: project == null),
+          field('ticket', 'Ticket or reference', 'e.g. INC-2048'),
+          field('location', 'Location or site', 'e.g. Jakarta data center'),
+          field(
+            'request',
+            'Request description',
+            'What was requested?',
+            lines: 3,
+          ),
         ],
-      ),
+      ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final date = DateTime.parse(day);
+    final c = Theme.of(context).colorScheme;
+    final (from, to) = timeRange({'startTime': start, 'endTime': end}, date);
     final matches = widget.events.where(
       (e) => e['id'] == event || onDay(e, date),
     );
     return _Editor(
-      tint: _butter,
       title: row == null ? 'Log activity' : 'Edit activity',
-      busy: busy,
+      onDiscard: () => clearDraft(_draftKey),
+      busy: busy || picking,
       dirty: () =>
-          photos.isNotEmpty || (saved == null && jsonEncode(fields) != initial),
-      draft: row == null && saved == null && photos.isEmpty
+          pending.isNotEmpty ||
+          (saved == null && jsonEncode(fields) != initial),
+      draft: row == null && saved == null && pending.isEmpty
           ? () => save(true)
           : null,
-      action: saved == null
-          ? (row == null ? 'Save activity' : 'Save changes')
-          : photos.isEmpty
-          ? 'Finish'
-          : 'Retry upload',
-      save: () => save(false),
+      footer: activityBar(c),
       children: [
         IgnorePointer(
           ignoring: saved != null,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _Ticket(
-                _butter,
-                Column(
+              _WorkField(
+                label: 'Activity title',
+                headline: true,
+                hint: 'What did you do?',
+                controller: text['title']!,
+                focusNode: titleFocus,
+                error: missingTitle ? 'Enter an activity title.' : null,
+                onChanged: (v) {
+                  if (missingTitle && v.trim().isNotEmpty) {
+                    setState(() => missingTitle = false);
+                  }
+                },
+              ),
+              TextButton(
+                style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                onPressed: changeDay,
+                child: Row(
                   children: [
-                    TextButton(
-                      style: TextButton.styleFrom(
-                        foregroundColor: Theme.of(context)
-                            .colorScheme
-                            .onSurface,
-                        padding: EdgeInsets.zero,
-                      ),
-                      onPressed: changeDay,
-                      child: Row(
-                        children: [
-                          const PhosphorIcon(
-                            PhosphorIconsDuotone.calendarDots,
-                            size: 20,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              DateFormat('EEEE, d MMMM yyyy').format(date),
-                              style: _display(19),
-                            ),
-                          ),
-                          const PhosphorIcon(
-                            PhosphorIconsBold.caretDown,
-                            size: 16,
-                          ),
-                        ],
+                    const PhosphorIcon(
+                      PhosphorIconsDuotone.calendarDots,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        DateFormat('EEEE, d MMMM yyyy').format(date),
+                        style: _homeText(15),
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        picker(true),
-                        const SizedBox(width: 8),
-                        picker(false),
-                      ],
-                    ),
-                    if (start.isNotEmpty || end.isNotEmpty)
-                      TextButton(
-                        onPressed: () => setState(() {
-                          start = '';
-                          end = '';
-                        }),
-                        child: const Text('Clear times'),
-                      ),
+                    const PhosphorIcon(PhosphorIconsBold.caretDown, size: 16),
                   ],
                 ),
               ),
               const SizedBox(height: 8),
-              Panel(
-                Column(
+              Material(
+                color: c.primary.withValues(alpha: .08),
+                borderRadius: BorderRadius.circular(16),
+                child: Row(
                   children: [
-                    if (matches.isNotEmpty || event != null) ...[
-                      PickField(
-                        title: 'Calendar event',
-                        icon: PhosphorIconsDuotone.calendarCheck,
-                        value: event,
-                        choices: {
-                          null: 'No linked event',
-                          for (final e in matches)
-                            e['id']:
-                                '${e['allDay'] ? 'All day' : clock(e['start'])} · ${e['title']}',
-                        },
-                        onPick: (id) => setState(() {
-                          if (id == null) {
-                            event = null;
-                          } else {
-                            fillEvent(matches.firstWhere((e) => e['id'] == id));
-                            missingTitle = false;
-                          }
-                        }),
-                      ),
-                      const SizedBox(height: 16),
-                    ],
-                    _WorkField(
-                      label: 'Activity title',
-                      hint: 'e.g. Backup verification',
-                      controller: text['title']!,
-                      focusNode: titleFocus,
-                      error: missingTitle ? 'Enter an activity title.' : null,
-                      onChanged: (v) {
-                        if (missingTitle && v.trim().isNotEmpty) {
-                          setState(() => missingTitle = false);
-                        }
-                      },
+                    picker(true),
+                    Icon(
+                      Icons.arrow_forward_rounded,
+                      size: 20,
+                      color: c.primary,
                     ),
-                    const SizedBox(height: 8),
-                    PickField(
-                      title: 'Work status',
-                      value: status,
-                      icon: PhosphorIconsDuotone.radioButton,
-                      choices: _choices(const [
-                        'Completed',
-                        'In Progress',
-                        'Pending',
-                        'Blocked',
-                        'Cancelled',
-                      ]),
-                      onPick: (v) => setState(() => status = v!),
-                    ),
-                    PickField(
-                      title: 'Category',
-                      value: category,
-                      icon: PhosphorIconsDuotone.stack,
-                      choices: _choices([...categories, category]),
-                      onPick: (v) => setState(() => category = v!),
-                    ),
-                    PickField(
-                      title: 'Request source',
-                      value: source,
-                      icon: PhosphorIconsDuotone.tag,
-                      choices: _choices([...sources, source]),
-                      onPick: (v) => setState(() => source = v!),
-                    ),
+                    picker(false),
                   ],
                 ),
               ),
-              Panel(
-                Column(
+              if (start.isNotEmpty || end.isNotEmpty)
+                Row(
                   children: [
-                    const SizedBox(height: 4),
-                    _WorkField(
-                      label: 'Work performed',
-                      hint: 'e.g. Restored the latest backup and verified the files.',
-                      controller: text['performed']!,
-                      lines: 3,
-                    ),
-                    const SizedBox(height: 16),
-                    field(
-                      'result',
-                      'Result or remarks',
-                      'e.g. All files restored successfully.',
-                      lines: 2,
-                    ),
-                    _Toggle(
-                      'Follow-up required',
-                      follow,
-                      (v) => setState(() => follow = v),
-                    ),
-                    if (follow || text['followUp']!.text.isNotEmpty)
-                      field(
-                        'followUp',
-                        'Follow-up actions',
-                        'Next steps and who will handle them',
-                        lines: 2,
+                    Expanded(
+                      child: Text(
+                        to > from
+                            ? _duration(to - from)
+                            : end.isNotEmpty
+                            ? 'Check time range'
+                            : '',
+                        style: _homeText(14, color: c.onSurfaceVariant),
                       ),
+                    ),
+                    TextButton(
+                      onPressed: () => setState(() {
+                        start = '';
+                        end = '';
+                      }),
+                      child: const Text('Clear times'),
+                    ),
                   ],
                 ),
+              const SizedBox(height: 8),
+              PickField(
+                title: 'Category',
+                value: category,
+                icon: PhosphorIconsDuotone.stack,
+                choices: _choices([...categories, category]),
+                onPick: (v) => setState(() => category = v!),
               ),
+              PickField(
+                title: 'Work status',
+                value: status,
+                icon: PhosphorIconsDuotone.radioButton,
+                choices: _choices(const [
+                  'Completed',
+                  'In Progress',
+                  'Pending',
+                  'Blocked',
+                  'Cancelled',
+                ]),
+                onPick: (v) => setState(() => status = v!),
+              ),
+              PickField(
+                title: 'Request source',
+                value: source,
+                icon: PhosphorIconsDuotone.tag,
+                choices: _choices([...sources, source]),
+                onPick: (v) => setState(() => source = v!),
+              ),
+              if (matches.isNotEmpty || event != null) ...[
+                PickField(
+                  title: 'Calendar event',
+                  icon: PhosphorIconsDuotone.calendarCheck,
+                  value: event,
+                  choices: {
+                    null: 'No linked event',
+                    for (final e in matches)
+                      e['id']:
+                          '${e['allDay'] ? 'All day' : clock(e['start'])} · ${e['title']}',
+                  },
+                  onPick: (id) => setState(() {
+                    if (id == null) {
+                      event = null;
+                    } else {
+                      fillEvent(matches.firstWhere((e) => e['id'] == id));
+                      missingTitle = false;
+                    }
+                  }),
+                ),
+              ],
+              const Divider(height: 32),
+              _WorkField(
+                label: 'Work performed',
+                hint: 'Steps you took',
+                controller: text['performed']!,
+                lines: 3,
+              ),
+              field('result', 'Result or remarks', 'What changed?', lines: 2),
+              _Toggle(
+                'Follow-up required',
+                follow,
+                (v) => setState(() => follow = v),
+              ),
+              if (follow || text['followUp']!.text.isNotEmpty)
+                field(
+                  'followUp',
+                  'Follow-up actions',
+                  'Next steps and who will handle them',
+                  lines: 2,
+                ),
+              const Divider(height: 24),
               workContext(),
-              Panel(
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _WorkField(
-                      label: 'Reference URLs',
-                      hint: 'Paste one link per line',
-                      controller: text['links']!,
-                      lines: 2,
-                      urls: true,
-                    ),
-                    for (final file in row?['files'] ?? []) _Attachment(file),
-                    if (widget.settings['enableUploads'] != false) ...[
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: FilledButton.tonalIcon(
-                              onPressed: () => capture(ImageSource.camera),
-                              icon: const PhosphorIcon(
-                                PhosphorIconsDuotone.cameraPlus,
-                              ),
-                              label: const Text('Camera'),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: TextButton.icon(
-                              onPressed: () => capture(ImageSource.gallery),
-                              icon: const PhosphorIcon(
-                                PhosphorIconsDuotone.image,
-                              ),
-                              label: const Text('Gallery'),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ],
-                ),
-              ),
+              if ((row?['files'] as List?)?.isNotEmpty == true) ...[
+                const Divider(height: 32),
+                for (final file in row!['files']) _Attachment(file),
+              ],
             ],
           ),
         ),
-        for (final photo in photos)
-          Panel(
-            Row(
-              children: [
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child: Image.memory(
-                      photo,
-                      height: 130,
-                      cacheHeight: 300,
-                      fit: BoxFit.cover,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Remove photo',
-                  onPressed: () => setState(() => photos.remove(photo)),
-                  icon: const PhosphorIcon(PhosphorIconsDuotone.trash),
-                ),
-              ],
-            ),
-          ),
       ],
     );
   }

@@ -78,13 +78,13 @@
   --inset: 24px;
 }
 .activityDetail .ant-drawer-body {
-  padding: 0 var(--inset) 20px;
+  padding: var(--inset) var(--inset) 20px;
   overflow-wrap: anywhere;
 }
 .activityDetail .ant-drawer-footer {
   margin: 0;
   border-top: 1px solid var(--line);
-  padding: 14px 24px;
+  padding: 12px var(--inset);
 }
 .activityByline,
 .activityActions {
@@ -111,6 +111,9 @@
   gap: 12px 24px;
   font-size: 13px;
 }
+.activityFacts:empty {
+  display: none;
+}
 .activityFacts dt {
   display: flex;
   align-items: center;
@@ -136,12 +139,6 @@
 }
 .activityActions {
   justify-content: flex-end;
-}
-.activityActions .ant-btn {
-  border-radius: 24px;
-}
-.activityActions .ant-btn-dangerous {
-  margin-right: auto;
 }
 .evidenceFiles .row {
   padding: 6px 0;
@@ -176,27 +173,24 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--ink);
-  font-weight: 500;
-  font-size: 14px;
+  color: var(--blue);
+  font-weight: 600;
+  font-size: 13px;
 }
 .activitySheet .ant-drawer-section .ant-drawer-body {
-  padding: 0 var(--inset) 12px;
+  padding: 12px var(--inset);
   font-size: 15px;
 }
-.activityStamp {
-  margin-inline: calc(-1 * var(--inset));
-  padding: 2px var(--inset) 22px;
-  background: var(--plum);
-  color: #f7f5ff;
+.projectBrief.activityStamp {
+  gap: 14px;
 }
-.activityStamp h2 {
-  margin: 0;
-  color: inherit;
-  font-size: clamp(24px, 7vw, 30px);
-  line-height: 1.2;
-  letter-spacing: -0.03em;
-  text-wrap: balance;
+.activityStamp header img {
+  max-width: 115px;
+}
+.activityDate svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
 }
 .activityInterval,
 .activityInterval span {
@@ -206,12 +200,12 @@
   font-variant-numeric: tabular-nums;
 }
 .activityInterval {
-  margin-top: 18px;
+  padding-inline: 4px;
   font-weight: 600;
   font-size: 18px;
 }
 .activityInterval span {
-  color: #d5c6ff;
+  color: var(--blue);
   flex: 1;
   font-size: 13px;
   white-space: nowrap;
@@ -223,7 +217,7 @@
   height: 7px;
   background:
     radial-gradient(circle at 4px center, currentColor 3px, transparent 3.5px),
-    linear-gradient(#d5c6ff80 0 0) center / 100% 1px no-repeat;
+    linear-gradient(var(--line) 0 0) center / 100% 1px no-repeat;
 }
 .activityInterval span::after {
   transform: scaleX(-1);
@@ -292,10 +286,8 @@
   padding-inline: 8px;
   gap: 6px;
 }
-.activityActions .ant-btn-default:not(:hover) {
-  background: var(--soft);
-  border-color: transparent;
-  color: var(--blue);
+.activitySheet .activityActions .spacer {
+  display: none;
 }
 .activitySheet .activityActions .ant-btn-dangerous {
   flex: 0 0 44px;
@@ -572,6 +564,97 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.main:has(> .reportDesk) {
+  min-height: 0;
+  flex: 1 1 0;
+  overflow: clip;
+}
+.main > .page.reportDesk {
+  grid-template-rows: auto auto minmax(0, 1fr);
+  flex: 1 1 0;
+  min-height: 0;
+}
+.reportDesk > .activityControls {
+  grid-column: 1/-1;
+  gap: 8px;
+}
+.reportDesk .workFilterToggle {
+  color: var(--blue);
+  background: var(--soft);
+}
+.reportScope {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+  font-size: 13px;
+}
+.reportScope .ant-tag {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.reportPeriod {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.reportPeriod .ant-picker {
+  width: 166px;
+}
+.periodOrbit .ant-btn:disabled {
+  opacity: 0.65;
+}
+.periodOrbit::before {
+  inset-inline: 42% 22%;
+  mask-image: linear-gradient(90deg, transparent, black 30% 65%, transparent);
+}
+.periodOrbit .ant-btn-default {
+  color: white;
+  border-color: #ffffff65;
+  background: #ffffff18;
+}
+.reportDesk .projectFilters .ant-select {
+  width: 100%;
+}
+.reportDesk .dailyScroll {
+  overscroll-behavior: contain;
+  padding-bottom: 14px;
+}
+@container (max-width: 720px) {
+  .periodOrbit .orbitTitle h1 {
+    font-size: 22px;
+  }
+  .reportScope {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .reportScope:has(.muted) {
+    display: none;
+  }
+  .reportPeriod {
+    margin-left: auto;
+  }
+  .reportPeriod input {
+    min-width: 0;
+  }
+}
+@container (max-width: 540px) {
+  .periodOrbit .orbitTitle {
+    flex-basis: 100%;
+  }
+  .periodOrbit .spacer {
+    display: none;
+  }
+  .periodOrbit .ant-btn {
+    flex: 1;
+  }
+  .reportPeriod {
+    min-width: 0;
+    flex: 1;
+  }
+}
 .reportBody {
   container-type: inline-size;
 }
@@ -588,10 +671,8 @@
   gap: 24px;
   padding: 22px;
   border-radius: 18px;
-  color: white;
-  background:
-    url('/cosmos.svg') center/cover,
-    #322055;
+  color: var(--ink);
+  background: linear-gradient(130deg, var(--soft), color-mix(in srgb, var(--green) 10%, var(--paper)));
   overflow-wrap: anywhere;
 }
 .reportIdentity > div {
@@ -614,7 +695,7 @@
 }
 .reportIdentity small {
   display: block;
-  color: #ece3ff;
+  color: var(--muted);
   font-size: 13px;
   margin-top: 4px;
 }
@@ -622,7 +703,7 @@
   flex: none;
 }
 .reportRate .ant-progress .ant-progress-indicator {
-  color: white;
+  color: var(--ink);
   font-weight: 700;
 }
 .reportPlot,
@@ -745,10 +826,6 @@
   .reportIdentity b {
     font-size: 17px;
   }
-  .reportBody .reportSummary {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 2px;
-  }
   .reportSummary > div {
     padding: 8px 10px;
   }
@@ -757,6 +834,11 @@
   }
   .reportBars button {
     font-size: 10px;
+  }
+}
+@container (max-width: 560px) {
+  .reportBody .reportSummary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 .weeklyTrend {
@@ -821,6 +903,9 @@
 .plannedEvent.overlapping {
   border-color: light-dark(#ab5400, #ffb85c);
   background: light-dark(#fff6e5, #392d20);
+}
+.attendanceActions {
+  flex-wrap: wrap;
 }
 .plannedEvent time {
   margin-inline-end: 10px;

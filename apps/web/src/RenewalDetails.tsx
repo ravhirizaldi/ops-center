@@ -1,5 +1,5 @@
 import { countText } from './Count'
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { Fragment, lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { viewIcon } from './viewIcons'
 import { useNavigate } from 'react-router'
 import { PreviewLink as Link } from './PreviewLink'
@@ -7,7 +7,6 @@ import { useQuery } from '@tanstack/react-query'
 import {
   App,
   Button,
-  Descriptions,
   Drawer,
   Form,
   Input,
@@ -20,10 +19,21 @@ import {
 } from 'antd'
 import { PhoneSheet, Popconfirm, Select } from './Pickers'
 import { PhoneDate, DrawerDate, DrawerRange } from './Clock'
-import { ArrowLeft, Download, Ellipsis, RefreshCw, Trash2 } from 'lucide-react'
+import {
+  ArrowLeft,
+  ArrowRight,
+  CalendarClock,
+  Download,
+  Ellipsis,
+  RefreshCw,
+  Trash2,
+  ReceiptText,
+  BriefcaseBusiness,
+} from 'lucide-react'
 import {
   documentSchema,
   renewalCurrencies,
+  renewalDays,
   renewalExpiry,
   renewalSchema,
   renewalStates,
@@ -33,11 +43,12 @@ import { z } from 'zod'
 import { api, dayjs, options, projectGroups, useGuard, useOps } from './store'
 import { discardChanges, Loading, Retry, useFeedback } from './Feedback'
 import { usePageURL } from './navigation'
-import { FileDrop } from './FileDrop'
+import { EmptyDocuments, FileDrop } from './FileDrop'
 import { Feed } from './Feed'
 import { Notes, TextBox } from './Notes'
 import { Person } from './Collection'
 import { LabShortcut } from './LabShortcut'
+import './workOverview.css'
 
 const Preview = lazy(() => import('./Preview'))
 const details = z.object({
@@ -374,6 +385,7 @@ export function RenewalDetails({ id }: { id: string }) {
     open = !archived && r.status !== 'Cancelled',
     can = admin || (!archived && r.pic === me.id)
   const state = renewalExpiry(r, today)
+  const canUpload = can && settings.enableUploads
   const preview = files.find((f) => f.id === url.file)
   const changes = phone
     ? []
@@ -416,23 +428,32 @@ export function RenewalDetails({ id }: { id: string }) {
           )}
         </div>
       ))
-  const values = {
-    Customer: r.customer ? data.clients.find((x) => x.id === r.customer)?.name : 'Internal',
-    Category: r.category,
+  const days = renewalDays(r.end, today)
+  const span = renewalDays(r.end, r.start)
+  const elapsed = span ? Math.max(0, Math.min(100, (100 * (span - days)) / span)) : days > 0 ? 0 : 100
+  const countdown =
+    days === 0
+      ? 'Expires today'
+      : `${countText(Math.abs(days))} ${Math.abs(days) === 1 ? 'day' : 'days'} ${days < 0 ? 'overdue' : 'left'}`
+  const customer = data.clients.find((x) => x.id === r.customer)
+  const service = {
+    Customer: customer ? (
+      <Link to={'/clients/' + customer.id}>{customer.name}</Link>
+    ) : r.customer ? (
+      '—'
+    ) : (
+      'Internal'
+    ),
     'Assigned PIC': <Person id={r.pic} />,
-    'Start date': fmt(r.start),
-    'Expiry date': fmt(r.end),
-    Workflow: r.status,
+    Workflow: (
+      <Tag color={r.status === 'Renewal in Progress' ? 'blue' : open ? 'green' : 'default'}>
+        {r.status}
+      </Tag>
+    ),
     Vendor: r.vendor,
     'Contract number': r.contract,
     Project: r.project && <Link to={'/projects/' + r.project}>{project(r.project)}</Link>,
     'External reference': r.external,
-    'Renewal type': r.renewalType,
-    'Billing cycle': r.billing,
-    'Auto-renewal': r.auto ? 'Yes' : 'No',
-    Cost: money(r),
-    Tax: r.tax,
-    'Payment notes': r.payment,
     Department: r.department,
     Team: data.teams.find((x) => x.id === r.team)?.name,
     Tags: r.tags.join(', '),
@@ -440,6 +461,34 @@ export function RenewalDetails({ id }: { id: string }) {
     'Knowledge Base': r.articles.join(', '),
     'Access Vault': r.vault.join(', '),
   }
+  const billing = {
+    'Billing cycle': r.billing,
+    'Renewal type': r.renewalType,
+    'Auto-renewal': r.auto ? 'Yes' : 'No',
+    Tax: r.tax,
+    'Payment notes': r.payment,
+  }
+  function facts(values: Record<string, ReactNode>) {
+    return (
+      <dl>
+        {Object.entries(values).map(
+          ([label, value]) =>
+            value && (
+              <Fragment key={label}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </Fragment>
+            ),
+        )}
+      </dl>
+    )
+  }
+  const uploader = canUpload && (
+    <FileDrop
+      label="Upload document"
+      onFile={(f) => void run(() => upload(r, f), 'Document uploaded').catch(() => null)}
+    />
+  )
   const adminActions = (close?: () => void) => (
     <>
       <Popconfirm
@@ -471,50 +520,62 @@ export function RenewalDetails({ id }: { id: string }) {
     </>
   )
   return (
-    <section className="page renewals">
+    <section className="page renewals workDetail projectDetail renewalDetail">
       <div className={mobile ? 'phoneDetailHead' : 'toolbar'}>
         {!mobile && (
           <Button aria-label="All renewals" icon={<ArrowLeft />} onClick={() => navigate('/renewals')} />
         )}
-        <h1>{r.name}</h1>
-        <Tag
-          color={
-            state === 'Expired'
-              ? 'red'
-              : state === 'Expiring Soon'
-                ? 'orange'
-                : open
-                  ? 'green'
-                  : 'default'
-          }
-        >
-          {state}
-        </Tag>
-        {!mobile && <div className="spacer" />}
-        <LabShortcut href={`/renewals/${r.id}`} />
-        {can && !archived && <Button onClick={() => edit({ row: r, renew: false })}>Edit</Button>}
-        {can && open && r.status !== 'Renewal in Progress' && (
-          <Button onClick={() => change('Renewal in Progress')}>Start renewal</Button>
+        {!mobile && (
+          <span className="projectEmblem" data-service="true">
+            <CalendarClock />
+          </span>
         )}
-        {can && open && (
-          <Button type="primary" icon={<RefreshCw />} onClick={() => edit({ row: r, renew: true })}>
-            Renew
-          </Button>
-        )}
-        {admin &&
-          (mobile ? (
-            <PhoneSheet
-              title="Renewal actions"
-              trigger={<Button aria-label="More actions" icon={<Ellipsis />} />}
-            >
-              {(close) => <div className="phoneOptions">{adminActions(close)}</div>}
-            </PhoneSheet>
-          ) : (
-            adminActions()
-          ))}
+        <div className="workTitle projectHeading">
+          <div className="projectHeadline">
+            <h1>{r.name}</h1>
+          </div>
+          <small>{r.category}</small>
+          <Tag
+            color={
+              state === 'Expired'
+                ? 'red'
+                : state === 'Expiring Soon'
+                  ? 'orange'
+                  : open
+                    ? 'green'
+                    : 'default'
+            }
+          >
+            {state}
+          </Tag>
+        </div>
+        <div className={mobile ? 'phoneActions' : 'row projectTools'}>
+          <LabShortcut href={`/renewals/${r.id}`} />
+          {can && !archived && <Button onClick={() => edit({ row: r, renew: false })}>Edit</Button>}
+          {can && open && r.status !== 'Renewal in Progress' && (
+            <Button onClick={() => change('Renewal in Progress')}>Start renewal</Button>
+          )}
+          {can && open && (
+            <Button type="primary" icon={<RefreshCw />} onClick={() => edit({ row: r, renew: true })}>
+              Renew
+            </Button>
+          )}
+          {admin &&
+            (mobile ? (
+              <PhoneSheet
+                title="Renewal actions"
+                trigger={<Button aria-label="More actions" icon={<Ellipsis />} />}
+              >
+                {(close) => <div className="phoneOptions">{adminActions(close)}</div>}
+              </PhoneSheet>
+            ) : (
+              adminActions()
+            ))}
+        </div>
       </div>
       <Tabs
-        tabBarGutter={mobile ? 12 : undefined}
+        className="detailTabs"
+        tabBarGutter={4}
         {...url.tab(['Overview', 'History', 'Documents', ...changes.map((tab) => tab.key)])}
         items={[
           {
@@ -522,26 +583,59 @@ export function RenewalDetails({ id }: { id: string }) {
             icon: !mobile && viewIcon('Overview'),
             label: 'Overview',
             children: (
-              <div className="surface">
-                <Descriptions
-                  layout="vertical"
-                  column={{ xs: 1, sm: 2, md: 3 }}
-                  items={Object.entries(values)
-                    .filter(([, v]) => v)
-                    .map(([label, children]) => ({ key: label, label, children }))}
-                />
-                {r.description && (
-                  <>
-                    <h3>Description</h3>
-                    <Notes text={r.description} />
-                  </>
-                )}
-                {r.notes && (
-                  <>
-                    <h3>Notes</h3>
-                    <Notes text={r.notes} />
-                  </>
-                )}
+              <div className="renewalOverview">
+                <header className="workOrbit renewalPeriod" data-state={state}>
+                  <div>
+                    <span>Service period · {countText(r.period)}</span>
+                    <h2>{open ? countdown : state}</h2>
+                  </div>
+                  <div className="periodRange">
+                    <div className="periodTrack" aria-hidden>
+                      <div style={{ width: `${elapsed}%` }} />
+                    </div>
+                    <div className="periodDates">
+                      <time dateTime={r.start}>
+                        <span>Start date</span>
+                        {fmt(r.start)}
+                      </time>
+                      <time dateTime={r.end}>
+                        <span>Expiry date</span>
+                        {fmt(r.end)}
+                      </time>
+                    </div>
+                  </div>
+                  <img src="/orbi-clock.svg" alt="" />
+                </header>
+                <section className="surface">
+                  <h2>
+                    <BriefcaseBusiness />
+                    Service details
+                  </h2>
+                  {facts(service)}
+                  {r.description && (
+                    <>
+                      <h3>Description</h3>
+                      <Notes text={r.description} />
+                    </>
+                  )}
+                  {r.notes && (
+                    <>
+                      <h3>Notes</h3>
+                      <Notes text={r.notes} />
+                    </>
+                  )}
+                </section>
+                <section className="surface">
+                  <h2>
+                    <ReceiptText />
+                    Billing &amp; renewal
+                  </h2>
+                  <div className="renewalCost">
+                    <span>Renewal cost</span>
+                    <strong>{money(r)}</strong>
+                  </div>
+                  {facts(billing)}
+                </section>
               </div>
             ),
           },
@@ -550,32 +644,55 @@ export function RenewalDetails({ id }: { id: string }) {
             icon: !mobile && viewIcon('History'),
             label: 'History',
             children: (
-              <div className="surface">
+              <div className="surface renewalHistory">
                 {periods.length ? (
                   <Timeline
                     items={periods.map((p) => ({
                       content: (
-                        <>
-                          <strong>
-                            {fmt(p.createdAt)} · {name(p.actor)}
-                          </strong>
-                          <p>
-                            {fmt(p.before.start)} – {fmt(p.before.end)} · {money(p.before)} ·{' '}
-                            {p.before.vendor}
-                          </p>
-                          <p>
-                            → {fmt(p.after.start)} – {fmt(p.after.end)} · {money(p.after)} ·{' '}
-                            {p.after.vendor}
-                          </p>
+                        <article>
+                          <header>
+                            <Person id={p.actor} />
+                            <time dateTime={p.createdAt}>{fmt(p.createdAt)}</time>
+                          </header>
+                          <div className="periodChange">
+                            <div>
+                              <small>Before · Period {p.before.period}</small>
+                              <strong>
+                                {fmt(p.before.start)} – {fmt(p.before.end)}
+                              </strong>
+                              <span>
+                                {money(p.before)} · {p.before.vendor}
+                              </span>
+                            </div>
+                            <ArrowRight aria-hidden />
+                            <div>
+                              <small>After · Period {p.after.period}</small>
+                              <strong>
+                                {fmt(p.after.start)} – {fmt(p.after.end)}
+                              </strong>
+                              <span>
+                                {money(p.after)} · {p.after.vendor}
+                              </span>
+                            </div>
+                          </div>
                           {p.reference && <strong>Reference: {p.reference}</strong>}
-                          <Notes text={p.notes} />
+                          {p.notes && (
+                            <div className="renewalNote">
+                              <ReceiptText aria-hidden />
+                              <Notes text={p.notes} />
+                            </div>
+                          )}
                           {docList(p.period)}
-                        </>
+                        </article>
                       ),
                     }))}
                   />
                 ) : (
-                  <p>No previous periods.</p>
+                  <div className="libraryEmpty">
+                    <img src="/orbi-clock.svg" alt="" />
+                    <h2>No previous periods</h2>
+                    <p>Renewals and period corrections will appear here.</p>
+                  </div>
                 )}
                 {docList(1)}
               </div>
@@ -584,18 +701,26 @@ export function RenewalDetails({ id }: { id: string }) {
           {
             key: 'Documents',
             icon: !mobile && viewIcon('Documents'),
-            label: mobile ? 'Files' : `Documents (${countText(files.length)})`,
-            children: (
+            label: mobile
+              ? 'Files'
+              : files.length
+                ? `Documents (${countText(files.length)})`
+                : 'Documents',
+            children: files.length ? (
               <div className="surface">
-                {can && settings.enableUploads && (
-                  <FileDrop
-                    label="Upload document"
-                    onFile={(f) => void run(() => upload(r, f), 'Document uploaded').catch(() => null)}
-                  />
-                )}
+                {uploader}
                 {docList()}
-                {!files.length && <p>No documents yet.</p>}
               </div>
+            ) : (
+              <EmptyDocuments
+                hint={
+                  canUpload
+                    ? 'Add a contract, invoice or proof of renewal.'
+                    : 'Contracts, invoices and renewal records will appear here.'
+                }
+              >
+                {uploader}
+              </EmptyDocuments>
             ),
           },
           ...changes,

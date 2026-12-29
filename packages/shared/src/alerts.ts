@@ -2,6 +2,8 @@ import { z } from 'zod'
 
 export const severities = ['P1', 'P2', 'P3', 'P4'] as const
 export const severityNames = { P1: 'Critical', P2: 'High', P3: 'Medium', P4: 'Low' }
+export const httpFailureThreshold = { P1: 1, P2: 2, P3: 3, P4: 3 } as const
+export const httpFlapMinutes = 15
 export type AlertOverview = {
   asOf: string
   open: {
@@ -129,6 +131,7 @@ export type AlertSource = {
   checkSeverity: (typeof severities)[number] | null
   checkedAt: string | null
   result: string | null
+  pendingFailures: number
   id: string
   project: string
   version: number

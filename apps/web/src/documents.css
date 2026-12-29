@@ -39,8 +39,52 @@
     gap: 6px;
   }
 }
-.documentGrid .ant-empty {
+.main .documentLibrary > .toolbar[hidden] {
+  display: none;
+}
+.libraryEmpty {
   grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  text-align: center;
+  padding: clamp(18px, 3cqi, 36px) 14px;
+  gap: 6px;
+}
+.libraryEmpty img {
+  width: min(224px, 64%);
+  height: 128px;
+  object-fit: contain;
+}
+.libraryEmpty h2 {
+  margin: 4px 0 0;
+  font:
+    700 22px/1.2 Bricolage,
+    sans-serif;
+}
+.libraryEmpty p {
+  margin: 0;
+  color: var(--muted);
+}
+.libraryEmpty > :is(.documentDrop, .dropPrompt) {
+  width: min(100%, 510px);
+  margin-top: 14px;
+}
+.libraryEmpty > .dropPrompt {
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  border: 1px dashed color-mix(in srgb, var(--muted) 40%, var(--line));
+  border-radius: 12px;
+  background: var(--bg);
+}
+.libraryEmpty > .dropPrompt:is(:hover, :focus-visible) {
+  background: var(--soft);
+  border-color: var(--blue);
+}
+.libraryEmpty .dropPrompt small {
+  display: block;
+  color: var(--muted);
 }
 .documentTile {
   --file-tone: var(--blue);

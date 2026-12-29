@@ -1,4 +1,4 @@
-import { countText } from './Count'
+import { countText, WorkspaceCounts } from './Count'
 import { lazy, Suspense, type ReactNode } from 'react'
 import { usePageURL } from './navigation'
 import { plain } from './Notes'
@@ -116,6 +116,7 @@ function PersonalDesk({
             {byDate.Today.length ? `${byDate.Today.length} due today` : 'No tasks due today'} ·{' '}
             {todayEvents} {todayEvents === 1 ? 'event' : 'events'}
           </p>
+          <WorkspaceCounts />
         </div>
         <img src="/orbi-pilot.svg" alt="" />
         <div className="flightReport">

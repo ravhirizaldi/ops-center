@@ -1,0 +1,249 @@
+.main .workOrbit {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: white;
+  background: linear-gradient(110deg, #271b4f, #6042a3 60%, #422778);
+}
+.workOrbit::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 12%;
+  z-index: -1;
+  pointer-events: none;
+  background: url('/orbit.svg') 30% 65% / auto 155% no-repeat;
+  mask-image: linear-gradient(90deg, transparent, black 22%, transparent 56%);
+}
+.workOrbit img {
+  width: 68px;
+  height: 62px;
+  object-fit: contain;
+  flex: none;
+}
+.main .workOrbit .ant-segmented {
+  padding: 4px;
+  color: #f5f1ff;
+  background: #28194e8c;
+  border-radius: 13px;
+}
+.main .workOrbit .ant-segmented-item-selected {
+  background: #faf8ff;
+  color: #493093;
+  font-weight: 650;
+}
+.main .workOrbit .ant-segmented-item:not(.ant-segmented-item-selected):hover,
+.workOrbit .ant-btn-text:not(:disabled):hover {
+  color: white;
+  background: #ffffff24;
+}
+.main .workOrbit .ant-btn-primary,
+.main .phoneOrbit .ant-btn-primary {
+  background: #baf6e5;
+  border-color: transparent;
+  color: #241949;
+  font-weight: 650;
+  border-radius: 20px;
+}
+.main .workOrbit .ant-btn-primary:hover {
+  background: #ddfff5;
+  color: #241949;
+}
+.workOrbit :focus-visible {
+  outline: 2px solid #ffc77e;
+  outline-offset: 2px;
+}
+.main > .page.workDesk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  container-type: inline-size;
+}
+.main > .workDesk:has(> .workSidebar) {
+  --sidebar-width: 210px;
+  grid-template-columns: 0px minmax(0, 1fr);
+  overflow: clip;
+}
+.main > .workDesk:has(> .workSidebar:not([inert])) {
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+}
+.main > .workDesk:not(.calendarDesk) {
+  padding-top: 16px;
+  gap: 12px 0;
+}
+.main > .workDesk:not(.calendarDesk):has(> .workSidebar:not([inert])) {
+  column-gap: 12px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .main > .workDesk:has(> .workSidebar) {
+    transition:
+      grid-template-columns 240ms cubic-bezier(0.2, 0, 0, 1),
+      column-gap 240ms cubic-bezier(0.2, 0, 0, 1);
+  }
+  .workSidebar[inert] {
+    transition: visibility 0s 240ms;
+  }
+}
+.main > .taskDesk > .collectionViews {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  gap: 12px;
+}
+.workOrbit {
+  grid-column: 1/-1;
+}
+.workSidebar {
+  justify-self: end;
+  width: var(--sidebar-width);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.workSidebar[inert] {
+  visibility: hidden;
+}
+.sideContent {
+  flex: 1;
+  padding: 12px;
+  overflow: auto;
+}
+.workSidebar footer {
+  padding: 12px;
+  border-top: 1px solid var(--line);
+}
+.workSidebar footer .ant-btn,
+.workSidebar .calFilters {
+  width: 100%;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.workChoices + .projectFilters,
+.calFilters + .workChoices {
+  padding-top: 16px;
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.taskOrbit {
+  padding: 12px 20px;
+  border-radius: 20px;
+}
+.orbitTitle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.orbitTitle h1 {
+  color: inherit;
+  font:
+    750 30px/1.1 Bricolage,
+    sans-serif;
+  letter-spacing: -0.035em;
+  margin: 0 0 3px;
+}
+.orbitTitle span {
+  color: #f2edff;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.taskDesk .toolbar.filters {
+  gap: 8px;
+  flex: none;
+  overflow: visible;
+}
+.taskDesk .filters .ant-input-affix-wrapper {
+  flex: 1 1 160px;
+  max-width: 260px;
+}
+.workChoices {
+  display: grid;
+  gap: 4px;
+}
+.workChoices button {
+  background: transparent;
+  border: 0;
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font: inherit;
+  font-weight: 550;
+  color: var(--ink);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.workChoices svg {
+  color: var(--tone, var(--muted));
+}
+.workChoices span {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+.workChoices button:hover,
+.workChoices button[aria-pressed='true'] {
+  background: var(--soft);
+  color: var(--blue);
+}
+.workChoices button[aria-pressed='true'] {
+  font-weight: 700;
+}
+.taskDesk .ant-table-wrapper .ant-table-thead > tr > th {
+  background: color-mix(in srgb, var(--soft) 55%, var(--paper));
+  color: var(--ink);
+  font-weight: 600;
+}
+@container (max-width: 880px) {
+  .taskOrbit .orbitTitle img {
+    width: 44px;
+  }
+  .taskDesk .filters .ant-input-affix-wrapper {
+    max-width: none;
+  }
+  .main .taskOrbit {
+    padding: 10px 12px;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .taskOrbit::before {
+    display: none;
+  }
+  .taskOrbit .ant-segmented-item-label {
+    padding-inline: 7px;
+  }
+}
+@container (max-width: 760px) {
+  .taskOrbit .ant-segmented-item-icon {
+    display: none;
+  }
+  .taskOrbit .ant-segmented-item-icon + span {
+    margin-inline-start: 0;
+  }
+}
+@media (max-width: 699px) {
+  .shell .phoneRoot > .phoneWork > .toolbar.phoneOrbit:first-child {
+    background: linear-gradient(110deg, #271b4f, #6042a3);
+    color: white;
+    margin-top: 8px;
+    padding: 6px 10px;
+    border-radius: 18px;
+  }
+  .phoneOrbit img {
+    width: 42px;
+  }
+  .main .phoneOrbit :is(h1, a, .ant-btn-text) {
+    color: inherit;
+  }
+}
+@media (max-width: 359px) {
+  .phoneOrbit img {
+    display: none;
+  }
+}

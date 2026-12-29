@@ -7,6 +7,23 @@ import timezone from 'dayjs/plugin/timezone'
 dayjs.extend(utc)
 dayjs.extend(timezone)
 const notificationId = `lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-8'||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))`
+export async function eventTick(env: Env, now: number) {
+  const instant = new Date(now).toISOString()
+  // Evaluate both statements in one transaction so a manual cancellation always wins.
+  const due = `archived=0 AND ((status IN ('Scheduled','Confirmed') AND start<=?1)
+    OR (status='In Progress' AND end<=?1))`
+  const next = `CASE WHEN end<=?1 THEN 'Completed' ELSE 'In Progress' END`
+  const [, updated] = await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO activity_logs(id,actor,action,kind,entity,before,after,private)
+      SELECT ${notificationId},NULL,'Automatic status change','schedules',id,
+        json_object('status',status,'version',version),json_object('status',${next},'version',version+1),0
+      FROM schedules WHERE ${due}`,
+    ).bind(instant),
+    env.DB.prepare(`UPDATE schedules SET status=${next},version=version+1 WHERE ${due}`).bind(instant),
+  ])
+  if (updated.meta.changes) await env.ROOM.getByName('operations').broadcast(uuid())
+}
 export async function checkRenewals(db: D1Database, config: Settings, now: number) {
   const local = dayjs(now).tz(config.timezone),
     date = local.format('YYYY-MM-DD')

@@ -19,7 +19,7 @@ import { AutoComplete, Select } from './Pickers'
 import { TextBox } from './Notes'
 
 export default function DailyEditor({ draft, close }: { draft: DailyDraft; close: () => void }) {
-  const { settings, me, today, data, admin, can, mobile } = useOps()
+  const { settings, me, today, now, data, admin, can, mobile } = useOps()
   const { modal } = App.useApp()
   const message = useFeedback()
   const { row, copy } = draft
@@ -40,10 +40,13 @@ export default function DailyEditor({ draft, close }: { draft: DailyDraft; close
   const date = Form.useWatch('date', form)?.format(dateKey) ?? today
   const member = row?.member ?? me.id
   const events = assignedEvents(data, member)
+  const eventVersion = useRef(events.find((e) => e.id === draft.initial?.event)?.version)
+  const preserveWork = useRef(!!row || !!copy || !!draft.task || !!draft.project)
   const overlaps = overlappingEvents(events, member)
   const choices = events.filter(onDate(date, settings.timezone))
   const selectedEvent = data.schedules.find((e) => e.id === eventId)
   const dayEntries = useDaily({ member, from: date, to: date })
+  const alreadyLogged = (id: string) => dayEntries.data?.some((a) => a.event === id && a.id !== row?.id)
   const client = Form.useWatch('client', form)
   const clientId = data.clients.find((c) => c.name === client)?.id
   const projects = data.projects.filter((p) => !p.archived || p.id === row?.project)
@@ -71,6 +74,23 @@ export default function DailyEditor({ draft, close }: { draft: DailyDraft; close
   const locations = [...new Set(recent.map((r) => r.location).filter(Boolean))]
   const { requestSources, activityCategories } = settings
   const fallback = (list: string[]) => (list.includes('Other') ? 'Other' : list[0])
+  function linkedFields(id?: string | null, current = row) {
+    const event = events.find((e) => e.id === id)
+    if (!event || !current) return {}
+    const fields = eventFields(event, data, settings, date)
+    if (
+      (current.project && current.project !== fields.project) ||
+      (current.client && current.client !== fields.client) ||
+      (current.task && current.task !== fields.task)
+    )
+      return { event: id }
+    return {
+      event: id,
+      project: current.project || fields.project,
+      client: current.client || fields.client,
+      task: current.task || fields.task,
+    }
+  }
   const initial = {
     status: 'Completed',
     source: fallback(requestSources),
@@ -85,6 +105,7 @@ export default function DailyEditor({ draft, close }: { draft: DailyDraft; close
     ...row,
     client: projectClient(row?.project ?? draft.project) || row?.client || draft.initial?.client,
     date: dayjs(row?.date ?? draft.initial?.date ?? today),
+    ...linkedFields(draft.initial?.event),
   }
   function duplicate(r: Daily) {
     const project = projects.find((p) => p.id === r.project)?.id
@@ -183,6 +204,7 @@ export default function DailyEditor({ draft, close }: { draft: DailyDraft; close
         activity = (await api(row ? 'daily/' + row.id : 'daily', row ? 'PUT' : 'POST', {
           ...input.data,
           version: row?.version,
+          eventVersion: eventVersion.current,
           taskStatus: values.taskStatus,
           taskVersion,
         })) as Daily
@@ -205,11 +227,14 @@ export default function DailyEditor({ draft, close }: { draft: DailyDraft; close
       }
       message.success('Activity saved')
       if (!another) return close()
+      preserveWork.current = !!activity.task || !!activity.project
       remember(undefined)
       if (context.current) context.current.open = false
       form.resetFields()
       form.setFieldsValue({
         title: '',
+        startTime: '',
+        endTime: '',
         chargeable: false,
         event: null,
         date: dayjs(activity.date),
@@ -258,7 +283,15 @@ export default function DailyEditor({ draft, close }: { draft: DailyDraft; close
       push={!mobile}
       size={mobile ? '100%' : 620}
       onClose={cancel}
-      title={row ? 'Edit Activity' : 'Add Activity'}
+      title={
+        eventId && eventId !== row?.event
+          ? row
+            ? 'Link existing activity'
+            : 'Confirm attendance'
+          : row
+            ? 'Edit Activity'
+            : 'Add Activity'
+      }
       footer={
         <>
           <Space wrap>
@@ -270,7 +303,7 @@ export default function DailyEditor({ draft, close }: { draft: DailyDraft; close
             >
               {saved ? 'Finish uploads' : 'Save'}
             </Button>
-            {!row && !saved && (
+            {!row && !eventId && !saved && (
               <Button aria-label="Save and add another" disabled={busy} onClick={() => submit(true)}>
                 {mobile ? 'Save + next' : 'Save and add another'}
               </Button>
@@ -283,7 +316,7 @@ export default function DailyEditor({ draft, close }: { draft: DailyDraft; close
       }
     >
       <div className="row entryHint">
-        {!row && !copy && recent.length > 0 && !saved && (
+        {!eventId && !row && !copy && recent.length > 0 && !saved && (
           <Button
             type="link"
             size="small"
@@ -295,6 +328,7 @@ export default function DailyEditor({ draft, close }: { draft: DailyDraft; close
               )
                 return
               const next = duplicate(recent[0])
+              preserveWork.current = true
               form.setFieldsValue({
                 ...next,
                 date: dayjs(draft.initial?.date ?? today),
@@ -319,13 +353,38 @@ export default function DailyEditor({ draft, close }: { draft: DailyDraft; close
         initialValues={copy ? duplicate(copy) : initial}
         onValuesChange={(changed) => {
           mark(true)
-          if ('event' in changed || 'project' in changed || 'client' in changed || 'date' in changed)
+          if (
+            [
+              'title',
+              'startTime',
+              'endTime',
+              'request',
+              'location',
+              'client',
+              'project',
+              'task',
+              'workMode',
+              'category',
+              'chargeable',
+            ].some((key) => key in changed)
+          )
+            preserveWork.current = true
+          if ('project' in changed || 'client' in changed || 'date' in changed)
             form.setFieldValue('chargeable', false)
           if ('event' in changed) {
             const event = events.find((e) => e.id === changed.event)
+            eventVersion.current = event?.version
             if (event) {
+              if (preserveWork.current) {
+                form.setFieldsValue(linkedFields(event.id, form.getFieldsValue()))
+                return
+              }
               const fields = eventFields(event, data, settings, date)
-              form.setFieldsValue({ ...fields, date: dayjs(fields.date), taskStatus: undefined })
+              form.setFieldsValue({
+                ...fields,
+                date: dayjs(fields.date),
+                taskStatus: undefined,
+              })
               observe(undefined)
             }
           }
@@ -351,13 +410,16 @@ export default function DailyEditor({ draft, close }: { draft: DailyDraft; close
           <Select
             allowClear
             showSearch={{ optionFilterProp: 'label' }}
-            placeholder="Optional · Fill from my calendar"
+            placeholder={
+              row ? 'Optional · Link without replacing work details' : 'Optional · Fill from my calendar'
+            }
             options={[
               ...choices,
               ...(selectedEvent && !choices.includes(selectedEvent) ? [selectedEvent] : []),
             ].map((e) => ({
               value: e.id,
-              label: `${overlaps.has(e.id) ? 'Overlap · ' : ''}${e.allDay ? 'All day' : dayjs(e.start).tz(settings.timezone).format('HH:mm')} · ${e.title}`,
+              disabled: e.start > now || alreadyLogged(e.id),
+              label: `${alreadyLogged(e.id) ? 'Already logged · ' : e.start > now ? 'Upcoming · ' : overlaps.has(e.id) ? 'Overlap · ' : ''}${e.allDay ? 'All day' : dayjs(e.start).tz(settings.timezone).format('HH:mm')} · ${e.title}`,
             }))}
             notFoundContent="No events assigned on this date"
           />
@@ -461,12 +523,11 @@ export default function DailyEditor({ draft, close }: { draft: DailyDraft; close
             <Form.Item name="task" label="Related task">
               <Select
                 allowClear
-                disabled={!projectId || busy || !!saved}
-                placeholder={projectId ? 'Select task' : 'Select a project first'}
+                placeholder={projectId ? 'Select task' : 'Task without a project'}
                 notFoundContent="No matching tasks"
                 showSearch={{ optionFilterProp: 'label' }}
                 options={tasks
-                  .filter((t) => (!!projectId && projectId === t.project) || t.id === taskId)
+                  .filter((t) => (projectId ?? null) === t.project || t.id === taskId)
                   .map((t) => ({ value: t.id, label: t.title }))}
               />
             </Form.Item>

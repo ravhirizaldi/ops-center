@@ -21,7 +21,7 @@ import {
   projectCounts,
   upload,
 } from './collaboration'
-import { renewalTick, runJobs } from './jobs'
+import { eventTick, renewalTick, runJobs } from './jobs'
 import {
   alertDetails,
   alertTick,
@@ -80,7 +80,7 @@ api.onError((e, c) => {
   if (e instanceof ZodError)
     return c.json({ error: e.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ') }, 400)
   const conflict = e.message.match(
-    /Circular dependency|Overlapping availability|Last administrator|UNIQUE constraint failed|FOREIGN KEY constraint failed|NOT NULL constraint failed/,
+    /Event already logged for this day|Circular dependency|Overlapping availability|Last administrator|UNIQUE constraint failed|FOREIGN KEY constraint failed|NOT NULL constraint failed/,
   )
   if (conflict)
     return c.json(
@@ -279,7 +279,14 @@ export default {
     if (pathname === '/manifest.webmanifest' && request.method === 'GET')
       return api.fetch(new Request(new URL('/api/manifest.webmanifest', request.url), request), env, ctx)
     if (pathname === '/api' || pathname.startsWith('/api/')) return api.fetch(request, env, ctx)
-    const asset = await env.ASSETS.fetch(request)
+    let asset = await env.ASSETS.fetch(request)
+    if (asset.status === 404) {
+      // A stale chunk must never cache the SPA HTML under an immutable asset URL.
+      if (pathname.startsWith('/assets/'))
+        return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } })
+      if (request.method !== 'GET' && request.method !== 'HEAD') return asset
+      asset = await env.ASSETS.fetch(new URL('/', request.url), { method: request.method })
+    }
     if (!asset.headers.get('Content-Type')?.startsWith('text/html')) return asset
 
     // Cloudflare copies the response nonce onto its injected JavaScript Detections script.
@@ -307,6 +314,7 @@ export default {
   async scheduled(event, env) {
     await Promise.all([
       alertTick(env, event.scheduledTime),
+      eventTick(env, event.scheduledTime),
       sendFirebase(env).catch(() => console.warn({ event: 'android_push_retry_failed' })),
       event.cron !== '1-59 * * * *' || new Date(event.scheduledTime).getUTCMinutes() % 5 === 0
         ? renewalTick(env, event.scheduledTime)

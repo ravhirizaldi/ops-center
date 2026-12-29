@@ -4,6 +4,7 @@ import { PushPreference, requiresPush, restorePush } from './PushPreference'
 import { Link, Navigate, Route, Routes, useBlocker, useLocation, useNavigate } from 'react-router'
 import { App, Badge, Breadcrumb, Button, Drawer, Input, Layout, Menu, Modal } from 'antd'
 import { countText } from './Count'
+import { Password } from './Password'
 import { Dropdown } from './Pickers'
 import { PoweredBy } from './PoweredBy'
 import {
@@ -46,6 +47,7 @@ import { useQuery } from '@tanstack/react-query'
 import {
   allowed,
   conflicts,
+  eventStatus,
   kinds,
   labels,
   parseRecord,
@@ -77,7 +79,6 @@ import { PhoneNav, phoneSection } from './PhoneNav'
 import DailyEditor from './DailyEditor'
 const PhoneWork = lazy(() => import('./PhoneWork'))
 const EditDrawer = lazy(() => import('./Editor').then((m) => ({ default: m.EditDrawer })))
-const Password = lazy(() => import('./Editor').then((m) => ({ default: m.Password })))
 const Dashboard = lazy(() => import('./Dashboard').then((m) => ({ default: m.Dashboard })))
 const Feed = lazy(() => import('./Feed').then((m) => ({ default: m.Feed })))
 const Notifications = lazy(() => import('./Feed').then((m) => ({ default: m.Notifications })))
@@ -165,7 +166,7 @@ export default function Shell({ me, settings, width }: { me: User; settings: Set
     path = directoryKind ? 'directory' : ['standby', 'availability'].includes(route) ? 'duty' : route
   const { modal } = App.useApp()
   const message = useFeedback()
-  const { data, error, refetch } = useQuery(workspaceQuery(me.id))
+  const { data: snapshot, error, refetch } = useQuery(workspaceQuery(me.id))
   const notices = useQuery<{ unread: number }>({
     queryKey: ['notices', 'count', me.id],
     queryFn: () => api('notifications?view=count'),
@@ -212,10 +213,26 @@ export default function Shell({ me, settings, width }: { me: User; settings: Set
     return () => dialog.destroy()
   }, [blocker, modal])
   const [now, tick] = useState(new Date().toISOString())
+  const data = useMemo(
+    () =>
+      snapshot && {
+        ...snapshot,
+        schedules: snapshot.schedules.map((event) => {
+          const status = eventStatus(event, now)
+          return status === event.status ? event : { ...event, status }
+        }),
+      },
+    [snapshot, now],
+  )
   const [savingOffice, setSavingOffice] = useState(false)
   const small = width < 1100,
     mobile = width < 700,
     phone = mobile || phoneDevice
+  const today = dayjs(now).tz(settings.timezone).format('YYYY-MM-DD')
+  const { data: renewalTotal } = useQuery<{ count: number }>({
+    queryKey: ['renewals', me.id, 'count', today, settings.timezone],
+    queryFn: () => api('renewals?view=count'),
+  })
   const palette = !phone && searchOpen
   useEffect(() => {
     if (phone) {
@@ -275,16 +292,20 @@ export default function Shell({ me, settings, width }: { me: User; settings: Set
   if (!data) return error ? <Retry error={error} retry={refetch} /> : <PageLoader />
   const collapsed = !mobile && (small || ui.collapsed)
   const count = alertTotal?.count ?? 0
-  const alertLabel = count ? (
-    <span className="alertMenuLabel">
-      Alert Center
-      <span className="navCount" title={`${count.toLocaleString('en')} active alerts`}>
-        {countText(count)}
+  const expiring = renewalTotal?.count ?? 0
+  function countedLabel(label: string, total: number, description: string) {
+    return total ? (
+      <span className="alertMenuLabel">
+        {label}
+        <span className="navCount" title={`${total.toLocaleString('en')} ${description}`}>
+          {countText(total)}
+        </span>
       </span>
-    </span>
-  ) : (
-    'Alert Center'
-  )
+    ) : (
+      label
+    )
+  }
+  const alertLabel = countedLabel('Alert Center', count, 'active alerts')
   const groups = nav
     .map(([label, links]) => ({
       label,
@@ -324,6 +345,8 @@ export default function Shell({ me, settings, width }: { me: User; settings: Set
   const ops: Ops = {
     mobile,
     phone,
+    activeAlerts: alertTotal?.count,
+    expiringRenewals: renewalTotal?.count,
     endSession: () => {
       clearSession()
       navigate('/', { replace: true })
@@ -336,7 +359,7 @@ export default function Shell({ me, settings, width }: { me: User; settings: Set
     admin,
     fmt,
     run,
-    today: dayjs(now).tz(settings.timezone).format('YYYY-MM-DD'),
+    today,
     edit: (kind, row, initial, followUpOf) => edit({ kind, row, initial, followUpOf }),
     open: previewRecord,
     can: (k, r) =>
@@ -523,8 +546,18 @@ export default function Shell({ me, settings, width }: { me: User; settings: Set
                 selectedKeys={[path]}
                 items={g.links.map(([key, label, icon]) => ({
                   key,
-                  label: key === 'alerts' ? alertLabel : label,
-                  icon: key === 'alerts' && collapsed && count ? <Badge dot>{icon}</Badge> : icon,
+                  label:
+                    key === 'alerts'
+                      ? alertLabel
+                      : key === 'renewals'
+                        ? countedLabel(label, expiring, 'expiring within 30 days')
+                        : label,
+                  icon:
+                    collapsed && ((key === 'alerts' && count) || (key === 'renewals' && expiring)) ? (
+                      <Badge dot>{icon}</Badge>
+                    ) : (
+                      icon
+                    ),
                   title: label,
                 }))}
                 onClick={({ key }) => navigate(key === 'directory' ? directoryPath() : '/' + key)}
@@ -932,8 +965,8 @@ export default function Shell({ me, settings, width }: { me: User; settings: Set
           ) : (
             editor && <EditDrawer {...editor} close={() => edit(undefined)} />
           )}
-          {password && <Password user={me.id} close={() => change(false)} />}
         </Suspense>
+        {password && <Password user={me.id} close={() => change(false)} />}
         {!requiresPush(mobile) && !editor && !draft && !password && !palette && (
           <PushPreference prompt />
         )}

@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { body, fail, log, page, uuid, type Ctx } from './core'
 import { authorize, read } from './records'
 import { mentioned, notify } from './notifications'
-import { reopen } from './reports'
+import { dayBounds, reopen } from './reports'
 
 const query = `SELECT a.*,a.rowid cursor,
  (SELECT json_group_array(url) FROM daily_references WHERE activity=a.id) links,
@@ -19,7 +19,7 @@ function unpack(r: Record<string, unknown>) {
   })
 }
 export async function dailyList(c: Ctx) {
-  const { id, from, to, member, project, task, before, limit, required } = page
+  const { id, from, to, member, project, task, event, before, limit, required } = page
     .extend({
       id: z.uuid().optional(),
       from: z.iso.date().optional(),
@@ -27,6 +27,7 @@ export async function dailyList(c: Ctx) {
       member: z.uuid().optional(),
       project: z.uuid().optional(),
       task: z.uuid().optional(),
+      event: z.uuid().optional(),
       required: z.literal('1').optional(),
       before: z.coerce.number().int().positive().optional(),
     })
@@ -41,6 +42,7 @@ export async function dailyList(c: Ctx) {
     ['member=?', member],
     ['project=?', project],
     ['task=?', task],
+    ['event=?', event],
     ['required=?', required],
     ['a.rowid<?', before],
   ] as const) {
@@ -117,10 +119,17 @@ export async function saveDaily(c: Ctx) {
   }
   const id = old?.id ?? uuid(),
     member = old?.member ?? me.id
-  if (data.event && data.event !== old?.event) {
+  if (data.event && (data.event !== old?.event || data.date !== old?.date)) {
     const event = await read(db, 'schedules', data.event)
-    if (!people(event).includes(member)) fail(403, 'Choose an event assigned to this engineer')
+    if (!people(event).includes(member)) fail(403, 'Choose an event assigned to this member')
     if (event.archived || event.status === 'Cancelled') fail(409, 'This event is no longer scheduled')
+    const { start, end } = dayBounds(data.date, config.timezone)
+    if (event.start! >= end || event.end! <= start)
+      fail(400, 'Choose a reporting date during this event.')
+    if (Date.parse(start) > Date.now() || Date.parse(event.start!) > Date.now())
+      fail(400, 'Wait until the event starts before confirming attendance.')
+    if (raw.eventVersion !== undefined && raw.eventVersion !== event.version)
+      fail(409, 'Event changed. Reopen it to check the schedule.')
   }
   const row: Daily = { ...data, id, member, version: (old?.version ?? 0) + 1, files: old?.files ?? [] }
   const content = (v?: Daily) => [v?.request, v?.performed, v?.result, v?.followUp].join('\n')

@@ -251,7 +251,12 @@ export default function LabEditor({
               />
             </Form.Item>
             <Form.Item name={['content', 'expected']} label="Expected output">
-              <Input.TextArea autoSize={{ minRows: 2, maxRows: 8 }} maxLength={3000} />
+              <Input.TextArea
+                className="labCode labOutput"
+                wrap="off"
+                autoSize={{ minRows: 2, maxRows: 8 }}
+                maxLength={3000}
+              />
             </Form.Item>
           </>
         )}

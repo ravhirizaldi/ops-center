@@ -184,7 +184,8 @@ export default function PhoneWork({
   const title = tasks ? 'Tasks' : schedule ? 'Schedule' : 'Events'
   return (
     <section key={view} className="page phoneWork">
-      <div className="toolbar">
+      <div className={tasks || schedule ? 'toolbar phoneOrbit' : 'toolbar'}>
+        {(tasks || schedule) && <img src={tasks ? '/orbi-logbook.svg' : '/orbi-clock.svg'} alt="" />}
         <h1>{home ? 'Home' : title}</h1>
         {schedule && (
           <Link className="phoneEventsLink" to="/daily?home=events">

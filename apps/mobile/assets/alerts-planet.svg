@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 52 44" fill="none">
+  <defs>
+    <radialGradient id="berry" cx=".27" cy=".18" r=".87">
+      <stop stop-color="#ffdbeb"/><stop offset=".54" stop-color="#ff78ac"/><stop offset="1" stop-color="#b63482"/>
+    </radialGradient>
+  </defs>
+  <g transform="rotate(-29 26 22)">
+    <ellipse cx="26" cy="22" rx="25" ry="9" stroke="#c74491" stroke-width="2"/>
+    <circle cx="26" cy="22" r="17" fill="url(#berry)"/>
+    <path d="M12 13q5-7 13-6" stroke="#ecffff" stroke-width="2.5" stroke-linecap="round"/>
+    <circle cx="31" cy="17" r="4.5" fill="#d64588"/>
+    <circle cx="22" cy="23" r="2.5" fill="#e14b92"/>
+    <circle cx="35" cy="24" r="1.5" fill="#ffc5dc"/>
+    <path d="M1 22c0 12 50 12 50 0" stroke="#ffb0dc" stroke-width="2.5" stroke-linecap="round"/>
+    <circle cx="43" cy="28.5" r="3.5" fill="#ffb550"/>
+  </g>
+</svg>

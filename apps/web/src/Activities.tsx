@@ -1,5 +1,6 @@
 import { countText } from './Count'
 import { TeamStrip } from './TeamStrip'
+import { useWorkSidebar } from './WorkSidebar'
 import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { viewIcon } from './viewIcons'
 import { LabShortcut } from './LabShortcut'
@@ -10,6 +11,7 @@ import {
   Button,
   DatePicker,
   Drawer,
+  Dropdown,
   Pagination,
   Input,
   Progress,
@@ -24,6 +26,7 @@ import {
   BriefcaseBusiness,
   Building2,
   CalendarDays,
+  ChevronLeft,
   ChevronRight,
   ClipboardCheck,
   Clock,
@@ -128,12 +131,7 @@ export function Detail({ r, close }: { r: Entry; close: () => void }) {
           }
         : { placement: 'right' as const, size: 640, onClose: close })}
       className="activityDetail"
-      title={
-        <time className="activityDate" dateTime={r.date}>
-          <CalendarDays aria-hidden />
-          {dayjs(r.date).format('dddd')}, {fmt(r.date)}
-        </time>
-      }
+      title="Daily activity"
       footer={
         <div className="activityActions">
           <LabShortcut href={`/team-activities?date=${r.date}&activity=${r.id}`} />
@@ -156,6 +154,7 @@ export function Detail({ r, close }: { r: Entry; close: () => void }) {
               <Button danger type="text" aria-label="Remove" title="Remove activity" icon={<Trash2 />} />
             </Popconfirm>
           )}
+          <div className="spacer" />
           <Button
             icon={finished ? <Copy /> : <CornerUpRight />}
             onClick={() => {
@@ -180,8 +179,15 @@ export function Detail({ r, close }: { r: Entry; close: () => void }) {
         </div>
       }
     >
-      <div className="activityStamp">
-        <h2>{r.title}</h2>
+      <div className="projectBrief activityStamp">
+        <header>
+          <img src="/orbi-logbook.svg" alt="" />
+          <time className="activityDate" dateTime={r.date}>
+            <CalendarDays aria-hidden />
+            {dayjs(r.date).format('dddd')}, {fmt(r.date)}
+          </time>
+          <h2>{r.title}</h2>
+        </header>
         {r.startTime && (
           <div className="activityInterval">
             {!r.endTime && <Clock aria-hidden />}
@@ -209,13 +215,13 @@ export function Detail({ r, close }: { r: Entry; close: () => void }) {
               '/schedules/' + r.event,
               data.schedules.find((e) => e.id === r.event)?.title ?? 'View event',
             ),
-          Project: r.project ? related('/projects/' + r.project, r.projectName) : r.projectName,
+          Project: r.project && related('/projects/' + r.project, r.projectName),
           Task: r.task && related('/tasks/' + r.task, r.taskName),
           Client: r.clientName,
           Location: r.location,
-          'Work mode': r.workMode,
-          Category: r.category,
-          Source: r.source,
+          'Work mode': r.workMode !== 'Unspecified' && r.workMode,
+          Category: r.category !== 'Other' && r.category,
+          Source: r.source !== 'Other' && r.source,
           Reference: r.ticket,
         }).map(([label, value]) => {
           const Icon = factIcons[label as keyof typeof factIcons]
@@ -246,7 +252,7 @@ export function Detail({ r, close }: { r: Entry; close: () => void }) {
             </section>
           ),
       )}
-      {writable && !r.task && (r.required || !finished) && (
+      {writable && !r.task && r.status !== 'Cancelled' && (
         <Button
           type="link"
           className="activityFollowUp"
@@ -366,8 +372,8 @@ function Report({
               type="circle"
               size={78}
               percent={totals.rate}
-              strokeColor="#86efd0"
-              railColor="#ffffff30"
+              strokeColor="var(--green)"
+              railColor="var(--line)"
               format={() => `${totals.rate}%`}
             />
             <div>
@@ -520,6 +526,7 @@ function Report({
 
 function Records({
   overlaps,
+  inProject,
   prefix,
   rows,
   show,
@@ -529,6 +536,7 @@ function Records({
   mobile,
 }: {
   overlaps: Set<string>
+  inProject: boolean
   prefix: string
   rows: Entry[]
   show: Show
@@ -592,7 +600,9 @@ function Records({
                 <Status value={r.status} />
               </span>
               <small>
-                {r.reporter} · {r.category} · {r.projectName}
+                {[r.reporter, r.category, inProject ? r.taskName : r.projectName]
+                  .filter(Boolean)
+                  .join(' · ')}
               </small>
               <span>
                 {fmt(r.date)} {r.startTime} {r.endTime && `– ${r.endTime}`}
@@ -645,7 +655,8 @@ function Records({
       </button>
       {r.event && overlaps.has(r.event) && <Tag color="orange">Overlap</Tag>}
       <small>
-        {r.category}{' '}
+        {inProject && r.taskName ? r.taskName : r.category}{' '}
+        {inProject && r.required && <span className="actionNote"> · Follow-up required</span>}
         {r.evidence > 0 && (
           <>
             <Paperclip /> {r.evidence}
@@ -663,18 +674,20 @@ function Records({
   if (report) add('Member', 'reporter', 160)
   add('Status', 'status', 136, (r) => <Status value={r.status} />)
   add('Duration', 'endTime', 116, (r) => (r.endTime ? duration(minutes(r)) : '—'))
-  add('Project', 'projectName', 206, (r) => (
-    <>
-      {r.projectName}
-      <small>{r.taskName}</small>
-    </>
-  ))
-  add('Result / follow-up', 'result', 220, (r) => (
-    <>
-      {plain(r.result) || '—'}
-      {r.required && <small className="actionNote">{plain(r.followUp) || 'Follow-up required'}</small>}
-    </>
-  ))
+  if (!inProject)
+    add('Project', 'projectName', 206, (r) => (
+      <>
+        {r.projectName}
+        <small>{r.taskName}</small>
+      </>
+    ))
+  if (!inProject)
+    add('Result / follow-up', 'result', 220, (r) => (
+      <>
+        {plain(r.result) || '—'}
+        {r.required && <small className="actionNote">{plain(r.followUp) || 'Follow-up required'}</small>}
+      </>
+    ))
   if (report) {
     add('Source', 'source', 165)
     add('Ticket', 'ticket', 140)
@@ -710,12 +723,14 @@ export default function Activities({
   view,
   project,
   task,
+  event,
 }: {
   view: keyof typeof titles
   project?: string
   task?: string
+  event?: string
 }) {
-  const { me, data, settings, today, fmt, logWork, mobile: phone } = useOps()
+  const { me, data, settings, today, now, fmt, logWork, mobile: phone } = useOps()
   const message = useFeedback()
   const url = usePageURL()
   const requested = url.date('date', today)
@@ -740,8 +755,11 @@ export default function Activities({
   const range = [url.date('from', today), url.date('to', today)]
   const [layout, changeLayout] = url.field('layout', 'Journal', ['Journal', 'Table'])
   const journal = mine && (phone || layout === 'Journal')
+  const groupOptions = project
+    ? ['Ungrouped', 'Member', 'Date']
+    : ['Ungrouped', 'Member', 'Project', 'Date']
   const [search, find] = url.field('q'),
-    [group, groupBy] = url.field('group', 'Ungrouped', ['Ungrouped', 'Project', 'Date', 'Member']),
+    [group, groupBy] = url.field('group', 'Ungrouped', groupOptions),
     [selected, open] = url.field('activity'),
     [working, work] = useState<'pdf' | 'xlsx'>()
   const date = report ? requested : today
@@ -770,9 +788,12 @@ export default function Activities({
     member: mine ? me.id : undefined,
     project,
     task,
+    event,
     required: period === 'Follow-ups' ? '1' : undefined,
   })
   const all = enrich(query.data ?? [], data)
+  const available =
+    daily && planned.length ? all.filter((a) => !a.event && a.status !== 'Cancelled') : []
   const record = all.find((r) => r.id === selected)
   const labels = {
     member: 'Member',
@@ -866,6 +887,10 @@ export default function Activities({
   )
   const active = keys.filter((k) => filters[k])
   const filterCount = active.length
+  const side = useWorkSidebar()
+  const unit = view === 'monthly' ? 'month' : 'week'
+  const shift = (offset: number) =>
+    url.update({ date: dayjs(date).add(offset, unit).format(dateKey), page: '' })
   const show = (r: Entry) => open(r.id)
   const select = (k: Filter) => (
     <Select<string>
@@ -930,33 +955,33 @@ export default function Activities({
     }
   }
   return (
-    <section className={phoneLog ? 'page activityPage phoneLog' : 'page activityPage'}>
+    <section
+      className={
+        report
+          ? 'page activityPage workDesk reportDesk'
+          : phoneLog
+            ? 'page activityPage phoneLog'
+            : 'page activityPage'
+      }
+    >
       {!related && (
-        <div className="toolbar">
-          <h1>{phoneLog ? 'Home' : titles[view]}</h1>
+        <div className={report ? 'workOrbit taskOrbit periodOrbit' : 'toolbar'}>
+          {report ? (
+            <div className="orbitTitle">
+              <img src={view === 'weekly' ? '/orbi-logbook.svg' : '/orbi-survey.svg'} alt="" />
+              <div>
+                <h1>{titles[view]}</h1>
+                <span>
+                  {fmt(from)} – {fmt(to)}
+                </span>
+              </div>
+            </div>
+          ) : (
+            <h1>{phoneLog ? 'Home' : titles[view]}</h1>
+          )}
           <div className="spacer" />
           {report ? (
             <>
-              {phone ? (
-                <Input
-                  type={view === 'monthly' ? 'month' : 'date'}
-                  aria-label="Report period"
-                  value={view === 'monthly' ? date.slice(0, 7) : date}
-                  onChange={(e) => {
-                    if (e.target.value)
-                      url.update({ date: e.target.value + (view === 'monthly' ? '-01' : ''), page: '' })
-                  }}
-                />
-              ) : (
-                <DatePicker
-                  allowClear={false}
-                  aria-label="Report period"
-                  picker={view === 'monthly' ? 'month' : 'date'}
-                  value={dayjs(date)}
-                  onChange={(d) => d && url.update({ date: d.format(dateKey), page: '' })}
-                  format={view === 'monthly' ? 'MMMM YYYY' : settings.dateFormat}
-                />
-              )}
               {(['xlsx', 'pdf'] as const).map((format) => (
                 <Button
                   key={format}
@@ -1012,11 +1037,43 @@ export default function Activities({
         >
           {report ? (
             <>
-              <b>
-                {fmt(from)} – {fmt(to)}
-              </b>
-              {phone ? filterButton : keys.map(select)}
-              {!phone && active.length > 0 && <Button onClick={clear}>Clear</Button>}
+              {side.trigger('Report filters', filterCount)}
+              <div className="reportScope">
+                {!active.length && <span className="muted">All members</span>}
+                {active.map((k) => (
+                  <Tag key={k} closable onClose={() => url.update({ [k]: '', page: '' })}>
+                    {labels[k]}: {opts(k).find((o) => o.value === filters[k])?.label}
+                  </Tag>
+                ))}
+              </div>
+              <div className="reportPeriod">
+                <Button
+                  aria-label={'Previous ' + unit}
+                  icon={<ChevronLeft />}
+                  onClick={() => shift(-1)}
+                />
+                {phone ? (
+                  <Input
+                    type={unit === 'month' ? 'month' : 'date'}
+                    aria-label="Report period"
+                    value={unit === 'month' ? date.slice(0, 7) : date}
+                    onChange={(e) => {
+                      if (e.target.value)
+                        url.update({ date: e.target.value + (unit === 'month' ? '-01' : ''), page: '' })
+                    }}
+                  />
+                ) : (
+                  <DatePicker
+                    allowClear={false}
+                    aria-label="Report period"
+                    picker={unit === 'month' ? 'month' : 'date'}
+                    value={dayjs(date)}
+                    onChange={(d) => d && url.update({ date: d.format(dateKey), page: '' })}
+                    format={unit === 'month' ? 'MMMM YYYY' : settings.dateFormat}
+                  />
+                )}
+                <Button aria-label={'Next ' + unit} icon={<ChevronRight />} onClick={() => shift(1)} />
+              </div>
             </>
           ) : (
             <>
@@ -1095,7 +1152,7 @@ export default function Activities({
                   aria-label="Group by"
                   value={group}
                   onChange={groupBy}
-                  options={['Ungrouped', 'Member', 'Project', 'Date'].map((value) => ({
+                  options={groupOptions.map((value) => ({
                     value,
                     label: value === 'Ungrouped' ? value : 'By ' + value.toLowerCase(),
                   }))}
@@ -1105,6 +1162,15 @@ export default function Activities({
           )}
         </div>
       )}
+      {report &&
+        side.sidebar(
+          'Report filters',
+          <div className="projectFilters">
+            <h3>Report filters</h3>
+            {keys.map(select)}
+          </div>,
+          <Button onClick={clear}>Clear filters</Button>,
+        )}
       {daily && reports.error && <Retry error={reports.error} retry={reports.refetch} />}
       {query.isPending ? (
         <Loading />
@@ -1184,7 +1250,7 @@ export default function Activities({
               <section className="surface plannedEvents">
                 <h3>Scheduled events · {countText(planned.length)}</h3>
                 {planned.map((e) => {
-                  const logged = all.find((a) => a.event === e.id && a.status !== 'Cancelled')
+                  const logged = all.find((a) => a.event === e.id)
                   const collision = overlaps.has(e.id)
                   return (
                     <div className={collision ? 'plannedEvent overlapping' : 'plannedEvent'} key={e.id}>
@@ -1198,15 +1264,38 @@ export default function Activities({
                       </div>
                       {logged ? (
                         <Button size="small" onClick={() => open(logged.id)}>
-                          View activity
+                          {logged.status === 'Cancelled' ? 'View cancelled log' : 'View activity'}
                         </Button>
+                      ) : e.start > now ? (
+                        <Tag>Upcoming</Tag>
                       ) : (
-                        <Button
-                          size="small"
-                          onClick={() => logWork({ initial: eventFields(e, data, settings, day) })}
-                        >
-                          Record results
-                        </Button>
+                        query.isSuccess && (
+                          <div className="row attendanceActions">
+                            <Tag>Unconfirmed</Tag>
+                            {!!available.length && (
+                              <Dropdown
+                                trigger={['click']}
+                                menu={{
+                                  items: available.map((a) => ({
+                                    key: a.id,
+                                    label: [a.startTime, a.title].filter(Boolean).join(' · '),
+                                    onClick: () => logWork({ row: a, initial: { event: e.id } }),
+                                  })),
+                                }}
+                              >
+                                <Button size="small" type="link">
+                                  Link existing
+                                </Button>
+                              </Dropdown>
+                            )}
+                            <Button
+                              size="small"
+                              onClick={() => logWork({ initial: eventFields(e, data, settings, day) })}
+                            >
+                              Confirm attendance
+                            </Button>
+                          </div>
+                        )
                       )}
                     </div>
                   )
@@ -1257,6 +1346,7 @@ export default function Activities({
                   </h3>
                 )}
                 <Records
+                  inProject={!!project}
                   overlaps={overlaps}
                   prefix={label ? `${i}-` : ''}
                   rows={entries}

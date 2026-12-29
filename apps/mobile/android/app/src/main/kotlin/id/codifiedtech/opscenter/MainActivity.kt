@@ -2,12 +2,15 @@ package id.codifiedtech.opscenter
 
 import android.app.NotificationManager
 import android.content.Intent
+import android.database.ContentObserver
 import android.net.Uri
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
+import android.os.Handler
+import android.os.Looper
 import android.hardware.biometrics.BiometricPrompt
 import android.hardware.biometrics.BiometricManager.Authenticators
 import android.provider.Settings
@@ -58,12 +61,28 @@ class MainActivity : FlutterActivity() {
         preview?.release()
         preview=null
     }
+    private val screenshotKey = "orbitail_allow_screenshots"
+    private val screenshotObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) = updateCapture()
+    }
+    private fun updateCapture() {
+        val allowed = Pager.foreground && runCatching {
+            Settings.Secure.getString(contentResolver, screenshotKey) == "1"
+        }.getOrDefault(false)
+        if (allowed) window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        else window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
     override fun onResume() {
         super.onResume()
         Pager.foreground = true
+        Pager.onChange = { alertsOnly -> channel.invokeMethod("live",alertsOnly) }
+        contentResolver.registerContentObserver(Settings.Secure.getUriFor(screenshotKey), false, screenshotObserver)
+        updateCapture()
     }
     override fun onPause() {
         Pager.foreground = false
+        Pager.onChange = null
+        contentResolver.unregisterContentObserver(screenshotObserver)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         stopPreview()
         super.onPause()
@@ -75,6 +94,7 @@ class MainActivity : FlutterActivity() {
         window.setHideOverlayWindows(true)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         super.onCreate(savedInstanceState)
+        setRecentsScreenshotEnabled(false)
     }
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

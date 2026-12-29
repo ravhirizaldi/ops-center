@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opscenter/main.dart';
 import 'package:timezone/data/latest.dart' as tz;
@@ -10,6 +11,126 @@ import 'package:timezone/timezone.dart' as zone;
 
 void main() {
   setUpAll(tz.initializeTimeZones);
+  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+  test('only unsigned days with activity or standby can be submitted', () {
+    expect(canSubmitDay({'count': 0, 'coverage': 0}), isFalse);
+    expect(canSubmitDay({'count': 0, 'coverage': 90}), isTrue);
+    expect(canSubmitDay({'count': 1, 'duration': 0}), isTrue);
+    expect(
+      canSubmitDay({'count': 1, 'submittedAt': '2026-12-28T09:00:00Z'}),
+      isFalse,
+    );
+    expect(
+      canSubmitDay({'coverage': 90, 'reviewedAt': '2026-12-28T10:00:00Z'}),
+      isFalse,
+    );
+  });
+  test(
+    'independent and linked logs share a category without merging records',
+    () {
+      final rows = <RowData>[
+        {'category': 'Troubleshooting', 'member': 'me'},
+        {'category': 'Deployment', 'member': 'me', 'event': 'visit'},
+        {
+          'category': 'Troubleshooting',
+          'member': 'me',
+          'project': 'support',
+          'ticket': 'INC-2048',
+        },
+      ];
+      expect(activityGroups(rows), [
+        [rows[0], rows[2]],
+        [rows[1]],
+      ]);
+    },
+  );
+  test('timeline shares lanes only across connected overlaps', () {
+    expect(timelineLanes([(90, 120), (30, 90), (0, 100), (130, 150)]), [
+      (lane: 1, count: 2),
+      (lane: 1, count: 2),
+      (lane: 0, count: 2),
+      (lane: 0, count: 1),
+    ]);
+  });
+  test('timeline clips overnight duty in the workspace zone and leaves untimed work off the clock', () {
+    final previous = zone.local;
+    addTearDown(() => zone.setLocalLocation(previous));
+    zone.setLocalLocation(zone.getLocation('Asia/Jakarta'));
+    final day = DateTime(2026, 12, 28);
+    final night = {
+      'start': '2026-12-27T16:30:00Z',
+      'end': '2026-12-28T01:00:00Z',
+    };
+    expect(timeRange(night, day), (0, 480));
+    expect(timeRange(night, DateTime(2026, 12, 27)), (1410, 1440));
+    expect(timeRange({'startTime': '08:15', 'endTime': '09:30'}, day), (
+      495,
+      570,
+    ));
+    expect(timeRange({'startTime': '08:15'}, day), (0, 0));
+  });
+  test(
+    'day log compares workspace times and keeps unlogged events separate',
+    () {
+      final previous = zone.local;
+      addTearDown(() => zone.setLocalLocation(previous));
+      zone.setLocalLocation(zone.getLocation('Asia/Jakarta'));
+      final event = <String, dynamic>{
+        'start': '2026-12-28T02:00:00Z',
+        'end': '2026-12-28T03:00:00Z',
+      };
+      final entries = dayLog(
+        DateTime(2026, 12, 28),
+        [
+          {'title': 'Notes'},
+          {'startTime': '09:00'},
+          {'startTime': '08:30'},
+        ],
+        [
+          event,
+          {
+            ...event,
+            'start': '2026-12-27T15:00:00Z',
+            'end': '2026-12-27T17:00:00Z',
+          },
+        ],
+      );
+      expect(entries.map((entry) => (entry.time, entry.event)), [
+        ('08:30', false),
+        ('09:00', true),
+        ('09:00', false),
+        ('', false),
+      ]);
+      expect(entries[1].row, same(event));
+    },
+  );
+  test(
+    'only visits with a shared destination and time window form one stop',
+    () {
+      final first = <String, dynamic>{
+        'location': 'Jakarta',
+        'start': '2026-12-28T02:00:00Z',
+        'end': '2026-12-28T03:00:00Z',
+        'participants': ['a', 'b'],
+      };
+      final second = {
+        ...first,
+        'location': ' jakarta ',
+        'start': '2026-12-28T09:00:00+07:00',
+        'participants': ['b', 'c'],
+      };
+      final later = {...first, 'end': '2026-12-28T04:00:00Z'};
+      final other = {...first, 'location': 'Depok'};
+      final unknown = {...first, 'location': ''};
+      expect(groupVisits([first, other, second, later, unknown, unknown]), [
+        [first, second],
+        [other],
+        [later],
+        [unknown],
+        [unknown],
+      ]);
+    },
+  );
   test(
     'duty lists visits in local order for participants, not the dispatcher',
     () {
@@ -82,6 +203,58 @@ void main() {
       );
     },
   );
+  testWidgets('chained flings never replay a distant dock tap', (tester) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(native, (
+      call,
+    ) async {
+      if (call.method != 'request') return null;
+      final path = call.arguments['path'] as String;
+      return jsonEncode(switch (path.split('?').first) {
+        'me' => {
+          'me': {'id': 'me', 'name': 'Ada'},
+          'settings': {'timezone': 'Asia/Jakarta'},
+        },
+        'day-reports' => [
+          {'member': 'me', 'duration': 0, 'coverage': 0, 'status': 'Draft'},
+        ],
+        _ => {'count': 0, 'items': [], 'more': false},
+      });
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: opsTheme(Brightness.dark),
+        home: Workspace(logout: () {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+    WorkDock dock() => tester.widget<WorkDock>(find.byType(WorkDock));
+    Future<void> swipe() async {
+      await tester.flingFrom(
+        const Offset(320, 105),
+        const Offset(-255, 0),
+        5000,
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 48));
+    }
+
+    await swipe();
+    expect(dock().page, inExclusiveRange(0, 1));
+    await swipe();
+    var previous = dock().page;
+    expect(previous, inExclusiveRange(1, 2));
+    for (var frame = 0; frame < 40; frame++) {
+      await tester.pump(const Duration(milliseconds: 32));
+      expect(dock().page, inInclusiveRange(previous, 2.0));
+      expect(dock().jumpFrom, isNull);
+      previous = dock().page;
+    }
+    expect(dock().page, 2);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
   testWidgets(
     'search starts with work, combines live incidents and clears late results',
     (tester) async {
@@ -107,6 +280,8 @@ void main() {
               {
                 'archived': false,
                 'assignee': 'me',
+                'collaborators': [],
+                'priority': 'Medium',
                 'title': 'Inspect router',
                 'id': 'ref',
                 'status': 'To Do',
@@ -306,7 +481,10 @@ void main() {
     await tester.ensureVisible(find.text('Add item'));
     await tester.tap(find.text('Add item'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).last, 'Check retention');
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Item 1'),
+      'Check retention',
+    );
     await tester.tap(find.text('Create task'));
     await tester.pumpAndSettle();
     expect(writes.single['assignee'], 'me');
@@ -319,10 +497,26 @@ void main() {
     await tester.tap(find.byTooltip('Dismiss'));
     await tester.pumpAndSettle();
     expect(find.text('Task created'), findsNothing);
-    await tester.tap(find.text('On duty'));
+    await tester.tap(find.byTooltip('On duty'));
     await tester.pumpAndSettle();
-    expect(find.text('2 onsite · 3 total'), findsOneWidget);
+    expect(find.text('2 onsite now'), findsOneWidget);
+    expect(find.text('Ada'), findsNothing);
+    expect(find.text('Office'), findsNothing);
     expect(find.text('Jakarta'), findsOneWidget);
+    final visit = find
+        .ancestor(of: find.text('Jakarta'), matching: find.byType(InkWell))
+        .first;
+    for (final person in ['Ben', 'Cleo']) {
+      expect(
+        find.descendant(of: visit, matching: find.text(person)),
+        findsOneWidget,
+      );
+    }
+    await tester.tap(find.text('My coverage'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Team onsite'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 onsite now'), findsOneWidget);
     await tester.tap(find.text('Jakarta'));
     await tester.pumpAndSettle();
     final sheet = find.byType(BottomSheet);
@@ -337,6 +531,8 @@ void main() {
       findsNothing,
     );
     await tester.tap(find.byTooltip('Close').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Team availability'));
     await tester.pumpAndSettle();
     final ben = find.widgetWithText(ListTile, 'Ben');
     await tester.ensureVisible(ben);
@@ -353,6 +549,8 @@ void main() {
       find.descendant(of: sheet, matching: find.text('Now')),
       findsOneWidget,
     );
+    await tester.tap(find.byTooltip('Close').last);
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Close').last);
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Inbox'));
@@ -401,10 +599,6 @@ void main() {
                     'end': '2028-02-28T23:00:00Z',
                   },
                 ],
-                tasks: const [
-                  {'end': '2028-02-28', 'status': 'Done'},
-                  {'end': '2028-02-29', 'status': 'Open'},
-                ],
               ),
             ),
           ),
@@ -418,15 +612,60 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.bySemanticsLabel(
-          RegExp('February 29, 2028, On duty, Tasks due\$'),
-        ),
+        find.bySemanticsLabel(RegExp('February 29, 2028, On duty\$')),
         findsOneWidget,
       );
       await tester.tap(find.text('28'));
       expect(day, DateTime(2028, 2, 28));
     },
   );
+  testWidgets('week strip swipes one day across Monday, arrows move a week', (
+    tester,
+  ) async {
+    var day = DateTime(2026, 12, 28);
+    var month = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (_, update) => AgendaCalendar(
+              day: day,
+              month: month,
+              toggle: () => update(() => month = !month),
+              events: const [],
+              shifts: const [],
+              pick: (date) => update(() => day = date),
+            ),
+          ),
+        ),
+      ),
+    );
+    double height() => tester.getSize(find.byType(AgendaCalendar)).height;
+    final collapsed = height();
+    await tester.tap(find.byTooltip('Show month'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    final opening = height();
+    await tester.pumpAndSettle();
+    final expanded = height();
+    expect(opening, inExclusiveRange(collapsed, expanded));
+    await tester.tap(find.byTooltip('Show week'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(height(), inExclusiveRange(collapsed, expanded));
+    await tester.pumpAndSettle();
+    expect(height(), collapsed);
+    expect(day, DateTime(2026, 12, 28));
+    await tester.fling(find.text('28'), const Offset(160, 0), 800);
+    await tester.pumpAndSettle();
+    expect(day, DateTime(2026, 12, 27));
+    await tester.fling(find.text('27'), const Offset(-160, 0), 800);
+    await tester.pumpAndSettle();
+    expect(day, DateTime(2026, 12, 28));
+    await tester.tap(find.byTooltip('Previous week'));
+    await tester.pumpAndSettle();
+    expect(day, DateTime(2026, 12, 21));
+  });
   test('deadline and stale pager status never imply a successful response', () {
     final deadline = DateTime.utc(2026, 12, 27);
     expect(
@@ -526,6 +765,55 @@ void main() {
     },
   );
 
+  testWidgets('remote ACK during a live read removes the open claim action', (
+    tester,
+  ) async {
+    const id = '12345678-1234-1234-1234-123456789012';
+    final pending = Completer<String>();
+    var reads = 0;
+    String details(bool claimed) => jsonEncode({
+      'alert': {
+        'id': id,
+        'title': 'Router offline',
+        'message': 'Timeout',
+        'severity': 'P3',
+        'version': claimed ? 2 : 1,
+        'openedAt': '2026-12-27T06:00:00Z',
+        'deadline': '2026-12-27T09:00:00Z',
+        'occurrences': 1,
+        if (claimed) 'responder': 'other',
+      },
+      'source': 'Monitoring',
+      'events': [],
+      'canClaim': true,
+      'assigned': true,
+    });
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(native, (
+      call,
+    ) async {
+      if (call.method != 'request') return null;
+      expect(call.arguments['method'], 'GET');
+      reads++;
+      if (reads == 2) return pending.future;
+      return details(reads > 2);
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: opsTheme(Brightness.light),
+        home: Incident(id: id, project: (_) => 'Project', name: (_) => 'Ada'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Acknowledge'), findsOneWidget);
+    refreshViews(alertsOnly: true);
+    await tester.pump();
+    refreshViews();
+    pending.complete(details(false));
+    await tester.pumpAndSettle();
+    expect(find.text('Acknowledge'), findsNothing);
+    expect(find.text('Add note'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
   testWidgets(
     'a silenced drill can still be acknowledged and returns to work',
     (tester) async {
@@ -786,36 +1074,35 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.text('1h 30m logged'), findsOneWidget);
+        expect(find.textContaining('1h 30m logged'), findsOneWidget);
+        expect(find.text('Daily activity'), findsOneWidget);
+        expect(find.text('Tasks due'), findsNothing);
         expect(find.text('Home'), findsOneWidget);
-        final add = find.byTooltip('Add activity or event');
-        final initial = tester.getRect(add);
-        expect(
-          initial.bottom,
-          lessThan(tester.getTopLeft(find.byType(WorkDock)).dy),
-        );
-        await tester.drag(add, const Offset(-230, -110));
+        await tester.tap(find.byTooltip('Compare Home layouts'));
         await tester.pumpAndSettle();
-        expect(tester.getRect(add).right, lessThan(initial.left));
-        expect(tester.getRect(add).top, lessThan(initial.top));
-        expect(find.text('Activity'), findsNothing);
-        await tester.tap(add);
+        await tester.tap(find.text('Agenda First'));
+        await tester.pumpAndSettle();
+        expect(find.text('Agenda'), findsOneWidget);
+        expect(find.text('Work log'), findsNothing);
+        expect(find.textContaining('1h 30m logged'), findsOneWidget);
+        await tester.tap(find.byTooltip('Create'));
         await tester.pumpAndSettle();
         expect(find.text('Activity'), findsOneWidget);
+        expect(find.text('Task'), findsOneWidget);
         expect(find.text('Event'), findsOneWidget);
         await tester.tapAt(const Offset(20, 100));
         await tester.pumpAndSettle();
-        for (final tab in ['Tasks', 'Schedule', 'On duty', 'Schedule']) {
+        for (final tab in ['Tasks', 'Timeline', 'On duty', 'Timeline']) {
           await tester.tap(
             find.descendant(
               of: find.byType(WorkDock),
-              matching: find.text(tab),
+              matching: find.byTooltip(tab),
             ),
           );
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 70));
         }
-        await tester.tap(find.text('Alerts'));
+        await tester.tap(find.byTooltip('Alerts'));
         await tester.pumpAndSettle();
         expect(find.byType(FloatingActionButton), findsNothing);
         await tester.tap(find.text('DPR Live'));

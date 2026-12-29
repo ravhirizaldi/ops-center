@@ -5,6 +5,8 @@ import { z } from 'zod'
 import {
   monitorEvent,
   alertRecipients,
+  httpFailureThreshold,
+  httpFlapMinutes,
   people,
   responseTimes,
   severities,
@@ -287,6 +289,10 @@ export async function changeAlert(c: Ctx) {
   return c.json({ ok: true })
 }
 
+function pageMinute(at: string) {
+  return new Date(Math.floor(Date.parse(at) / 60000) * 60000).toISOString()
+}
+
 // Stages: 0 muted, 1 first page, 2 backup, 3 PM/PIC. A repeat never changes either clock.
 async function route(
   env: AlertEnv,
@@ -340,6 +346,16 @@ async function route(
         .bind(a.project, iso, iso, policy.category, policy.category, JSON.stringify(members))
         .first<{ member: string; backup: string | null }>()
   const { backup, pic, officeRecipients } = alertRecipients(policy, members, project.owner, shift)
+  // A returning incident rechecks coverage at backup time, even if no backup was assigned.
+  if (a.stage === 1 && !backup && iso < pageMinute(a.deadline)) {
+    return [
+      db
+        .prepare(
+          'UPDATE alerts SET nextAt=? WHERE id=? AND version=? AND stage=1 AND responder IS NULL AND recoveredAt IS NULL',
+        )
+        .bind(pageMinute(a.deadline), a.id, a.version),
+    ]
+  }
   let stage = a.stage + 1
   if (stage === 1 && !office && !shift) stage = backup ? 2 : 3
   if (stage === 2 && !backup) stage = 3
@@ -348,12 +364,7 @@ async function route(
   const recipients = target ? [target] : stage === 1 && office ? officeRecipients : []
   const chat = office ? policy.officeGroup : policy.nightGroup
   const label = stage === 3 ? 'PM/PIC' : stage === 2 ? 'Backup' : office ? 'Project team' : 'L1'
-  const next =
-    stage === 3
-      ? null
-      : new Date(
-          Math.floor(Date.parse(stage === 1 && backup ? a.backupAt : a.deadline) / 60000) * 60000,
-        ).toISOString()
+  const next = stage === 3 ? null : pageMinute(stage === 1 && backup ? a.backupAt : a.deadline)
   const writes = [
     db
       .prepare(
@@ -435,13 +446,15 @@ export async function receiveAlert(c: Ctx) {
   return c.json({ ok: true })
 }
 
+type FailedCheck = { at: string; result: string }
+
 async function recordEvent(
   env: Env,
   settings: Settings,
   source: AlertSource,
   event: z.infer<typeof monitorEvent>,
   now: number,
-  check?: D1PreparedStatement,
+  check?: { failures: FailedCheck[]; save: (pending?: FailedCheck[]) => D1PreparedStatement },
 ) {
   const db = env.DB,
     up = event.status === 'up' || event.status === 'recovery'
@@ -453,19 +466,86 @@ async function recordEvent(
       .bind(source.id, event.sensorId)
       .first<MonitoringAlert>()
     if (up && !old) {
-      await check?.run()
+      await check?.save().run()
       return
     }
-    const iso = new Date(now).toISOString(),
-      id = old?.id ?? uuid()
-    const writes: D1PreparedStatement[] = check ? [check] : []
-    if (!old) {
-      const times = responseTimes(now, event.severity, await policyFor(db, source.project))
+    const iso = new Date(now).toISOString()
+    const failures = check?.failures ?? []
+    const openedAt = failures[0]?.at ?? iso
+    let returning: MonitoringAlert | null = null
+    if (check && !old) {
+      if (failures.length < httpFailureThreshold[event.severity]) {
+        await db.batch([
+          check.save(failures),
+          log(
+            db,
+            null,
+            'HTTP check awaiting confirmation',
+            'alert_sources',
+            source.id,
+            undefined,
+            failures.at(-1),
+            true,
+          ),
+        ])
+        return
+      }
+      if (event.severity !== 'P1') {
+        // Anchor the window to the original opening: repeated flaps cannot extend an ACK forever.
+        const since = new Date(Date.parse(openedAt) - httpFlapMinutes * 60000).toISOString()
+        const last = await db
+          .prepare(
+            `SELECT ${columns} FROM alerts a WHERE integration=? AND sensorId=?
+            AND recoveredAt>=? ORDER BY recoveredAt DESC LIMIT 1`,
+          )
+          .bind(source.id, event.sensorId, since)
+          .first<MonitoringAlert>()
+        if (last && !last.closedAt && last.openedAt >= since && last.severity === event.severity) {
+          returning = last
+        }
+      }
+    }
+    const writes: D1PreparedStatement[] = check ? [check.save()] : []
+    const id = old?.id ?? returning?.id ?? uuid()
+    const attempts = Math.max(1, failures.length)
+    const samples = failures.slice(0, -1).map((sample) =>
+      db
+        .prepare(
+          `INSERT INTO alert_events(id,alert,action,note,createdAt)
+          VALUES(?,?,'HTTP check failed',?,?)`,
+        )
+        .bind(uuid(), id, sample.result, sample.at),
+    )
+    if (returning) {
+      // Reuse the original routing and inbox rows. Resume escalation only for an unclaimed page.
+      const next =
+        returning.responder || returning.stage === 3
+          ? null
+          : returning.stage === 0
+            ? iso
+            : pageMinute(returning.stage === 1 ? returning.backupAt : returning.deadline)
       writes.push(
         db
           .prepare(
-            `INSERT INTO alerts(id,project,integration,sensorId,severity,title,message,openedAt,lastAt,deadline,backupAt)
-        VALUES(?,?,(SELECT id FROM alert_sources WHERE id=? AND version=? AND disabled=0),?,?,?,?,?,?,?,?)`,
+            `UPDATE alerts SET recoveredAt=NULL,lastAt=?,message=?,occurrences=occurrences+?,
+          nextAt=?,telegramDue=CASE WHEN chat IS NOT NULL THEN 0 END,
+          version=CASE WHEN version=? AND recoveredAt IS NOT NULL AND closedAt IS NULL THEN version+1 END WHERE id=?`,
+          )
+          .bind(iso, event.message, attempts, next, returning.version, id),
+        ...samples,
+        ...timeline(db, id, 'Problem returned', null, event.message),
+      )
+    } else if (!old) {
+      const times = responseTimes(
+        Date.parse(openedAt),
+        event.severity,
+        await policyFor(db, source.project),
+      )
+      writes.push(
+        db
+          .prepare(
+            `INSERT INTO alerts(id,project,integration,sensorId,severity,title,message,openedAt,lastAt,deadline,backupAt,occurrences)
+        VALUES(?,?,(SELECT id FROM alert_sources WHERE id=? AND version=? AND disabled=0),?,?,?,?,?,?,?,?,?)`,
           )
           .bind(
             id,
@@ -476,11 +556,13 @@ async function recordEvent(
             event.severity,
             event.title || event.sensorId,
             event.message,
-            iso,
+            openedAt,
             iso,
             times.deadline,
             times.backupAt,
+            attempts,
           ),
+        ...samples,
         ...timeline(db, id, 'Problem detected', null, event.message),
         ...(await route(
           env,
@@ -597,10 +679,10 @@ async function checkSites(env: Env, now: number) {
       `UPDATE alert_sources SET nextCheck=? WHERE id IN (
     SELECT s.id FROM alert_sources s JOIN projects p ON p.id=s.project
     WHERE s.nextCheck<=? AND s.provider='HTTP' AND s.disabled=0 AND p.archived=0
-    ORDER BY s.nextCheck,s.id LIMIT 20) RETURNING ${sourceColumns}`,
+    ORDER BY s.nextCheck,s.id LIMIT 20) RETURNING ${sourceColumns},pendingChecks`,
     )
     .bind(next, now)
-    .all<AlertSource>()
+    .all<AlertSource & { pendingChecks: string | null }>()
   if (!checks.results.length) return
   const settings = await configuration(db)
   let changed = false
@@ -608,16 +690,21 @@ async function checkSites(env: Env, now: number) {
     await Promise.all(
       checks.results.slice(i, i + 5).map(async (source) => {
         const result = await httpStatus(source.checkUrl!)
-        const checked = db
-          .prepare(
-            `UPDATE alert_sources SET checkedAt=?,result=?,
+        const at = new Date(now).toISOString()
+        const save = (pending?: FailedCheck[]) =>
+          db
+            .prepare(
+              `UPDATE alert_sources SET checkedAt=?,result=?,pendingChecks=?,
         version=CASE WHEN version=? AND disabled=0 AND nextCheck=? AND
         EXISTS(SELECT 1 FROM projects WHERE id=alert_sources.project AND archived=0) THEN version END WHERE id=?`,
-          )
-          .bind(new Date(now).toISOString(), result, source.version, next, source.id)
+            )
+            .bind(at, result, pending ? JSON.stringify(pending) : null, source.version, next, source.id)
         const healthy = result === 'HTTP 200'
+        const failures: FailedCheck[] = source.pendingChecks ? JSON.parse(source.pendingChecks) : []
+        if (!healthy) failures.push({ at, result })
         try {
-          if (healthy && (!source.result || source.result === result)) await checked.run()
+          if (healthy && (!source.result || source.result === result || source.pendingChecks))
+            await save().run()
           else
             await recordEvent(
               env,
@@ -631,7 +718,7 @@ async function checkSites(env: Env, now: number) {
                 message: `${source.checkUrl} · ${result}`,
               },
               now,
-              checked,
+              { failures, save },
             )
           if (!healthy || result !== source.result) changed = true
         } catch (error) {

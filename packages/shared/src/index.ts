@@ -20,7 +20,7 @@ export const states = {
   tasks: ['Backlog', 'To Do', 'In Progress', 'In Review', 'Blocked', 'Done', 'Cancelled'],
   availability: ['Office', 'Onsite', 'Remote', 'Leave', 'Sick', 'Off Duty'],
   milestones: ['Upcoming', 'In Progress', 'Achieved', 'Delayed', 'Cancelled'],
-  schedules: ['Scheduled', 'Confirmed', 'Completed', 'Cancelled'],
+  schedules: ['Scheduled', 'Confirmed', 'In Progress', 'Completed', 'Cancelled'],
 } as const
 export const eventTypes = [
   'Meeting',
@@ -243,20 +243,31 @@ export const kinds = Object.keys(schemas) as Kind[]
 export type Kind = keyof typeof schemas
 export const kindSchema = z.enum(kinds)
 export const recordFields = { id, version: z.int().positive(), creator: id.optional() }
-export type Entity<K extends Kind> = z.output<(typeof schemas)[K]> & {
-  promotedTo?: string
-  usedMinutes?: number
-  id: string
-  version: number
-  creator?: string
-  avatar?: string
-}
+type Resolution = { resolvedBy?: string; resolvedAt?: string }
+export type Entity<K extends Kind> = z.output<(typeof schemas)[K]> &
+  Resolution & {
+    promotedTo?: string
+    usedMinutes?: number
+    id: string
+    version: number
+    creator?: string
+    avatar?: string
+  }
 export type User = Entity<'users'>
+export function eventStatus(
+  event: Pick<Entity<'schedules'>, 'status' | 'start' | 'end' | 'archived'>,
+  now: string,
+) {
+  if (event.archived || event.status === 'Cancelled' || event.status === 'Completed') return event.status
+  if (now >= event.end) return 'Completed'
+  if (now >= event.start) return 'In Progress'
+  return event.status === 'In Progress' ? 'Scheduled' : event.status
+}
 export type Data = { [K in Kind]: Entity<K>[] }
 type UnionFields<T> = T extends unknown ? keyof T : never
 type FieldOf<T, K> = T extends unknown ? (K extends keyof T ? T[K] : never) : never
 type Fields = z.output<(typeof schemas)[Kind]>
-export type Row = {
+export type Row = Resolution & {
   promotedTo?: string
   id: string
   version: number
@@ -352,10 +363,11 @@ export type Renewal = z.output<typeof renewalSchema>
 export function renewalDays(end: string, today: string) {
   return (Date.parse(end) - Date.parse(today)) / 86400000
 }
+export const renewalWindowDays = 30
 export function renewalExpiry(r: Pick<Renewal, 'end' | 'status'>, today: string) {
   if (r.status === 'Cancelled' || r.status === 'Archived') return r.status
   const days = renewalDays(r.end, today)
-  return days < 0 ? 'Expired' : days <= 30 ? 'Expiring Soon' : 'Active'
+  return days < 0 ? 'Expired' : days <= renewalWindowDays ? 'Expiring Soon' : 'Active'
 }
 export const visibility = z.enum(['Workspace', 'Project members', 'Restricted', 'Administrators only'])
 export const sharing = z.object({

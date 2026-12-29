@@ -344,6 +344,7 @@ export const dailyActivities = table(
     index('daily_member').on(t.member, t.date),
     index('daily_project').on(t.project, t.date),
     index('daily_task').on(t.task, t.date),
+    index('daily_event_member_date').on(t.event, t.member, t.date),
   ],
 )
 const daily = () => text().references(() => dailyActivities.id)
@@ -574,6 +575,7 @@ export const alertSources = table(
     nextCheck: integer(),
     checkedAt: text(),
     result: text(),
+    pendingChecks: text(),
   },
   (t) => [index('sources_project').on(t.project), index('sources_due').on(t.nextCheck)],
 )

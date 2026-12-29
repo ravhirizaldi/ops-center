@@ -1,10 +1,11 @@
 import { countText } from './Count'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useLocation } from 'react-router'
 import { PreviewLink as Link } from './PreviewLink'
 import { discardChanges } from './Feedback'
 import { App, Button, Tag } from 'antd'
 import { Clock, MapPin, NotebookPen, Pencil, Plus, Users } from 'lucide-react'
-import { conflicts, people, type Entity } from '@ops/shared'
+import { conflicts, people, type Entity, type Row } from '@ops/shared'
 import { api, dayjs, useGuard, useOps } from './store'
 import { Person, Status } from './Collection'
 import { Notes, TextBox } from './Notes'
@@ -13,10 +14,55 @@ import './event.css'
 
 type Event = Entity<'schedules'>
 
+export function EventWhen({ event: e }: { event: Row }) {
+  const { settings, fmt } = useOps()
+  const start = dayjs(e.start).tz(settings.timezone)
+  const end = dayjs(e.end)
+    .subtract(e.allDay ? 1 : 0, 'ms')
+    .tz(settings.timezone)
+  return (
+    <div className="eventWhen">
+      <time dateTime={e.start}>
+        <span>{start.format('MMM')}</span>
+        <strong>{start.format('DD')}</strong>
+      </time>
+      <div>
+        <div className="eventLine">
+          <h3>
+            {start.format('dddd')}, {fmt(e.start, 'date')}
+            {!start.isSame(end, 'day') && ` – ${fmt(end.toISOString(), 'date')}`}
+          </h3>
+          <Status value={e.archived ? 'Archived' : e.status} />
+        </div>
+        <div className="eventLine muted">
+          <Clock />
+          {e.allDay ? 'All day' : `${fmt(e.start, 'time')} – ${fmt(e.end, 'time')}`}
+        </div>
+        {e.location && (
+          <div className="eventLine">
+            <MapPin />
+            {e.location}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
 export function EventOverview({ event: e }: { event: Event }) {
-  const { data, settings, fmt, can, run } = useOps()
+  const { data, can, run } = useOps()
   const { modal } = App.useApp()
-  const [draft, setDraft] = useState<{ original: Event; text: string }>()
+  const editable = !e.archived && can('schedules', e)
+  const minutes = useRef<HTMLElement>(null)
+  const direct = useLocation().hash === '#minutes'
+  const [draft, setDraft] = useState(() =>
+    direct && editable ? { original: e, text: e.minutes } : undefined,
+  )
+  useEffect(() => {
+    if (!direct) return
+    const frame = requestAnimationFrame(() => minutes.current?.scrollIntoView({ block: 'center' }))
+    return () => cancelAnimationFrame(frame)
+  }, [direct])
   const [busy, setBusy] = useState(false)
   const dirty = !!draft && draft.text !== draft.original.minutes
   useGuard(dirty)
@@ -24,18 +70,16 @@ export function EventOverview({ event: e }: { event: Event }) {
   const task = data.tasks.find((t) => t.id === e.task)
   const attendees = people(e)
   const others = data.schedules.filter((other) => conflicts(e, other))
-  const start = dayjs(e.start).tz(settings.timezone)
-  const end = dayjs(e.end)
-    .subtract(e.allDay ? 1 : 0, 'ms')
-    .tz(settings.timezone)
-  const sameDay = start.format('YYYY-MM-DD') === end.format('YYYY-MM-DD')
-  const editable = !e.archived && can('schedules', e)
   async function save() {
-    if (!draft || busy) return
+    if (!draft || busy || !editable) return
     setBusy(true)
     try {
       const result = await run(
-        () => api('schedules/' + e.id, 'PUT', { ...draft.original, minutes: draft.text }),
+        () =>
+          api('schedules/' + e.id, 'PUT', {
+            ...(e.minutes === draft.original.minutes ? e : draft.original),
+            minutes: draft.text,
+          }),
         'Meeting minutes saved',
       ).catch(() => null)
       if (result) setDraft(undefined)
@@ -49,31 +93,7 @@ export function EventOverview({ event: e }: { event: Event }) {
   return (
     <div className="eventLayout">
       <section className="surface eventMain">
-        <div className="eventWhen">
-          <time dateTime={e.start}>
-            <span>{start.format('MMM')}</span>
-            <strong>{start.format('DD')}</strong>
-          </time>
-          <div>
-            <div className="eventLine">
-              <h2>
-                {start.format('dddd')}, {fmt(e.start, 'date')}
-                {!sameDay && ` – ${fmt(end.toISOString(), 'date')}`}
-              </h2>
-              <Status value={e.archived ? 'Archived' : e.status} />
-            </div>
-            <div className="eventLine muted">
-              <Clock />
-              {e.allDay ? 'All day' : `${fmt(e.start, 'time')} – ${fmt(e.end, 'time')}`}
-            </div>
-            {e.location && (
-              <div className="eventLine">
-                <MapPin />
-                {e.location}
-              </div>
-            )}
-          </div>
-        </div>
+        <EventWhen event={e} />
         {!!others.length && (
           <div className="eventConflicts">
             <Tag color="orange">Overlap</Tag> Shared participants with{' '}
@@ -91,7 +111,7 @@ export function EventOverview({ event: e }: { event: Event }) {
             <Notes text={e.description} />
           </div>
         )}
-        <section className="eventMinutes">
+        <section className="eventMinutes" id="minutes" ref={minutes}>
           <div className="eventLine">
             <NotebookPen />
             <h2>Minutes of meeting</h2>
@@ -110,6 +130,7 @@ export function EventOverview({ event: e }: { event: Event }) {
             <>
               <TextBox
                 label="Minutes of meeting"
+                autoFocus
                 showCount={false}
                 disabled={busy}
                 value={draft.text}
@@ -120,7 +141,7 @@ export function EventOverview({ event: e }: { event: Event }) {
                 <Button disabled={busy} onClick={cancel}>
                   Cancel
                 </Button>
-                <Button type="primary" loading={busy} disabled={!dirty} onClick={save}>
+                <Button type="primary" loading={busy} disabled={!dirty || !editable} onClick={save}>
                   Save minutes
                 </Button>
               </div>
