@@ -2,6 +2,7 @@ import {
   allowed,
   canDelete,
   contractStates,
+  eventStatus,
   kinds,
   kindSchema,
   meetingProvider,
@@ -20,6 +21,7 @@ import { admin, body, fail, log, logoAttachment, multipart, page, uuid, type Ctx
 import { ownedDaily } from './daily'
 import { mentioned, notify } from './notifications'
 import { reopen, reopenCoverage } from './reports'
+import { syncDuty } from './teamWork'
 
 const table = (k: Kind) => (k === 'standby' ? 'standby_assignments' : k)
 const links = [
@@ -77,6 +79,12 @@ function select(k: Kind) {
       fields.push(`(SELECT json_group_array(${value}) FROM ${t} WHERE ${f}=r.id) AS ${key}`)
   if (k === 'tasks')
     fields.push(
+      `CASE WHEN r.status='Done' THEN (
+        SELECT json_object('resolvedBy',actor,'resolvedAt',createdAt) FROM activity_logs
+        WHERE kind='tasks' AND entity=r.id AND actor IS NOT NULL
+          AND json_extract(after,'$.status')='Done' AND json_extract(before,'$.status') IS NOT 'Done'
+        ORDER BY createdAt DESC,rowid DESC LIMIT 1
+      ) END AS resolution`,
       `(SELECT json_group_array(json_object('done',done,'label',label) ORDER BY position) FROM task_checklists WHERE task=r.id) AS checklist`,
     )
   if (k === 'users')
@@ -86,6 +94,8 @@ function select(k: Kind) {
   return `SELECT ${fields.join()} FROM ${table(k)} r`
 }
 function decode(raw: Record<string, unknown>) {
+  if (raw.resolution) Object.assign(raw, JSON.parse(String(raw.resolution)))
+  delete raw.resolution
   if (!raw.creator && raw.recordedCreator) raw.creator = raw.recordedCreator
   delete raw.recordedCreator
   if ('linkedClient' in raw) {
@@ -323,7 +333,7 @@ export async function promoteClient(c: Ctx) {
   ])
   return c.json({ id }, 201)
 }
-export async function save(c: Ctx) {
+export async function save(c: Ctx, moveOnly = false) {
   const k = kind(c),
     db = c.env.DB,
     me = c.var.me
@@ -332,12 +342,31 @@ export async function save(c: Ctx) {
     company && c.req.header('Content-Type')?.startsWith('multipart/form-data')
       ? await multipart(c)
       : null
-  const raw = form
+  let raw = form
     ? z
         .record(z.string(), z.unknown())
         .parse(await new Response(z.string().parse(form.data)).json().catch(() => null))
     : await body(c)
   const old = c.req.param('id') ? await read(db, k, c.req.param('id')!) : undefined
+  if (moveOnly) {
+    if (!old || old.archived) fail(409, 'Record is no longer active')
+    const version = z.int().positive()
+    const patch =
+      k === 'tasks' && 'checklist' in raw
+        ? z.object({ version, checklist: schemas.tasks.shape.checklist }).strict().parse(raw)
+        : k === 'tasks' && 'status' in raw
+          ? z.object({ version, status: schemas.tasks.shape.status }).strict().parse(raw)
+          : z
+              .object({
+                version,
+                start: z.string(),
+                end: z.string(),
+                ...(k === 'schedules' ? { allDay: z.boolean() } : {}),
+              })
+              .strict()
+              .parse(raw)
+    raw = { ...old, ...patch }
+  }
   if (company && !('logo' in raw)) raw.logo = old?.logo
   const removing = old && !old.archived && raw.archived === true
   const restoringUser = k === 'users' && old?.archived && raw.archived === false
@@ -376,6 +405,23 @@ export async function save(c: Ctx) {
             ? { superior: old?.superior, ...raw }
             : raw,
   )
+  if ('meetingLinks' in data && c.var.androidKey && data.minutes !== (old?.minutes ?? ''))
+    fail(403, 'Edit meeting minutes on the web.')
+  if ('meetingLinks' in data && !data.archived) {
+    if (
+      old &&
+      data.minutes !== old.minutes &&
+      (await db.prepare('SELECT 1 FROM meeting_minutes WHERE event=? LIMIT 1').bind(old.id).first())
+    )
+      fail(409, 'Edit the shared document in Minutes of Meeting.')
+    if (
+      old?.status === 'Completed' &&
+      data.status === 'Completed' &&
+      (data.start !== old.start || data.end !== old.end)
+    )
+      data.status = 'Scheduled'
+    data.status = eventStatus(data, new Date().toISOString())
+  }
   const id = old?.id ?? uuid()
   const row: Row = { ...data, id, version: (old?.version ?? 0) + 1 }
   const parent = await authorize(c, k, old, old ? undefined : row.project)
@@ -387,6 +433,13 @@ export async function save(c: Ctx) {
   )
     fail(400, 'Choose a configured project type')
   if (old && raw.version !== old.version) fail(409, 'This record has changed. Reopen it and try again.')
+  if (
+    moveOnly &&
+    k === 'tasks' &&
+    (row.checklist?.length !== old?.checklist?.length ||
+      row.checklist?.some((item, i) => item.label !== old?.checklist?.[i]?.label))
+  )
+    fail(400, 'Edit checklist text in the task form.')
   if (!old && row.archived) fail(400, 'Cannot create a deleted record.')
   if (removing && (k === 'users' || me.role !== 'Administrator') && !canDelete(me, k, old, parent))
     fail(403, 'Only the original creator with edit access can delete this record.')
@@ -417,7 +470,7 @@ export async function save(c: Ctx) {
       fail(409, 'Choose an active project')
     if (row.task && (row.task !== old?.task || row.project !== old?.project || row.type !== old?.type)) {
       const task = await read(db, 'tasks', row.task)
-      if (task.archived || !row.project || task.project !== row.project)
+      if (task.archived || task.project !== row.project)
         fail(400, 'Choose an active task in the selected project')
     }
   }
@@ -492,7 +545,11 @@ export async function save(c: Ctx) {
       fail(409, 'Choose an active upstream company')
   }
   if (me.role !== 'Administrator') {
-    if (row.status === 'Cancelled' && old?.status !== 'Cancelled')
+    if (
+      row.status === 'Cancelled' &&
+      old?.status !== 'Cancelled' &&
+      !(k === 'schedules' && old?.organizer === me.id)
+    )
       fail(403, 'Only administrators can cancel')
     if (
       (k === 'availability' && row.member !== me.id) ||
@@ -572,10 +629,12 @@ export async function save(c: Ctx) {
       meetingLinks: rooms.meetingLinks.map(meetingProvider),
     }
   }
+  const duties = await syncDuty(c, k, row, old)
   const writes = [
     write,
     ...(removing ? [] : relations(db, k, row)),
     log(db, me.id, action, k, id, audit(old), audit(row)),
+    ...duties,
   ]
   if (logo) {
     await logo.store()
@@ -705,5 +764,14 @@ export async function save(c: Ctx) {
     )
   }
   await db.batch(writes)
+  if (moveOnly) {
+    if (duties.length) c.header('X-Duty-Changed', '1')
+    const { version, status, start, end, checklist, allDay } = row
+    const delta = { kind: k, id, version, end }
+    if (k === 'tasks')
+      return c.json({ ...delta, start, status, done: checklist?.map((item) => item.done) })
+    if (k === 'schedules') return c.json({ ...delta, start, status, allDay })
+    return c.json(k === 'milestones' ? delta : { ...delta, start })
+  }
   return c.json(row, old ? 200 : 201)
 }

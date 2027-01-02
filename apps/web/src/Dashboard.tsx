@@ -1,12 +1,13 @@
-import { countText } from './Count'
-import { lazy, Suspense, type ReactNode } from 'react'
+import { countText, WorkspaceCounts } from './Count'
+import { type ReactNode } from 'react'
 import { usePageURL } from './navigation'
 import { plain } from './Notes'
 import { Button, Drawer, Pagination } from 'antd'
-import { TeamStrip } from './TeamStrip'
 import {
   ArrowUpRight,
   CalendarDays,
+  ChevronLeft,
+  ChevronRight,
   Plus,
   Clock3,
   NotebookPen,
@@ -23,11 +24,12 @@ import { currentStatus, dayjs, includes, live, pending, useOps } from './store'
 import { Due, Person, Priority, Status, TaskStatus } from './Collection'
 import { useDaily, duration, enrich, chronological, monday, dateKey, type Entry } from './daily'
 import { summarize, minutes } from '@ops/shared'
-import { EmptyWork, Loading, Retry } from './Feedback'
+import { DrawerLoader, drawerSize, EmptyWork, Loading, Retry } from './Feedback'
 import { AgendaItem } from './AgendaItem'
 import { useDay, SignDay } from './DayReports'
+import './workOrbit.css'
 import './personal.css'
-const Detail = lazy(() => import('./Activities').then((m) => ({ default: m.Detail })))
+import { ActivityDetail } from './ActivityDetail'
 import Workload from './Workload'
 function PersonalDesk({
   submission,
@@ -76,6 +78,10 @@ function PersonalDesk({
   const count = next ? followUps.length : work.length
   const log = summarize(todayEntries)
   const start = dayjs(monday(day))
+  function shiftWeek(offset: number) {
+    const date = dayjs(day).add(offset, 'week').format(dateKey)
+    update({ date: date === today ? '' : date })
+  }
   const timeline = [
     ...agenda.map((row) => ({
       id: row.id,
@@ -104,7 +110,8 @@ function PersonalDesk({
   ].sort((a, b) => a.time.localeCompare(b.time))
   return (
     <div className="dashGrid personalDesk">
-      <section className="flightDeck">
+      <section className="workOrbit flightDeck">
+        <img src="/orbi-pilot.svg" alt="" />
         <div>
           <span className="flightLocation">
             <MapPin />
@@ -117,7 +124,7 @@ function PersonalDesk({
             {todayEvents} {todayEvents === 1 ? 'event' : 'events'}
           </p>
         </div>
-        <img src="/orbi-pilot.svg" alt="" />
+        <WorkspaceCounts />
         <div className="flightReport">
           <Link to="/daily" className="flightLog">
             <span>
@@ -137,16 +144,28 @@ function PersonalDesk({
       <section className="dayTicket">
         <header>
           <h2>My day</h2>
-          <span className="muted">{dayjs(day).format('ddd, D MMM')}</span>
+          <span className="muted">{dayjs(day).format('ddd, D MMM YYYY')}</span>
           <div className="spacer" />
           {day !== today && (
             <button className="plain link" onClick={() => update({ date: '' })}>
               Today
             </button>
           )}
+          <Button
+            type="text"
+            aria-label="Previous week"
+            icon={<ChevronLeft />}
+            onClick={() => shiftWeek(-1)}
+          />
           <Link to={'/schedules?date=' + day} aria-label="Open calendar" title="Open calendar">
             <CalendarDays />
           </Link>
+          <Button
+            type="text"
+            aria-label="Next week"
+            icon={<ChevronRight />}
+            onClick={() => shiftWeek(1)}
+          />
         </header>
         <div className="ticketDates">
           {Array.from({ length: 7 }, (_, i) => {
@@ -185,7 +204,7 @@ function PersonalDesk({
         )}
         <div className="ticketTrack" aria-live="polite">
           {loading ? (
-            <Loading rows={2} />
+            <Loading compact />
           ) : timeline.length ? (
             timeline.map((item) => <div key={item.id}>{item.content}</div>)
           ) : (
@@ -244,7 +263,7 @@ function PersonalDesk({
           </div>
         )}
         {next && following ? (
-          <Loading rows={3} />
+          <Loading compact />
         ) : !count ? (
           <div className="clearOrbit">
             <img src="/quiet-orbit.svg" alt="" />
@@ -471,12 +490,17 @@ export function Dashboard({ team = false }: { team?: boolean }) {
   return (
     <div className={team ? 'page dashboard teamDesk' : 'page dashboard'}>
       {team && (
-        <div className="toolbar">
-          <h1>Team Overview</h1>
-          <span className="muted">
-            <CalendarDays /> {dayjs(today).format('dddd')}, {fmt(today)}
-          </span>
-          <div className="spacer" />
+        <div className="workOrbit deskBanner">
+          <div className="orbitTitle">
+            <img src="/orbi-lookout.svg" alt="" />
+            <div>
+              <h1>Team Overview</h1>
+              <span>
+                {dayjs(today).format('dddd')}, {fmt(today)} · {countText(standby.length)} on standby ·{' '}
+                {countText(late.length)} overdue tasks
+              </span>
+            </div>
+          </div>
           <Link className="teamReview" to="/submissions">
             <ClipboardCheck />
             Daily submissions
@@ -485,10 +509,7 @@ export function Dashboard({ team = false }: { team?: boolean }) {
       )}
       {team && (
         <>
-          <TeamStrip
-            title={`${countText(standby.length)} on standby`}
-            caption={`${countText(late.length)} overdue tasks`}
-          >
+          <div className="crewStats">
             {stats.map(({ label, value, icon, to }) => {
               const content = (
                 <>
@@ -507,10 +528,15 @@ export function Dashboard({ team = false }: { team?: boolean }) {
                 </Link>
               )
             })}
-          </TeamStrip>
-          <Drawer open={!!review && !current} title={review} onClose={() => setReview('')} size={520}>
+          </div>
+          <Drawer
+            open={!!review && !current}
+            title={review}
+            onClose={() => setReview('')}
+            size={drawerSize.preview}
+          >
             {(review === 'Follow-ups' ? follow : todayWork).isPending ? (
-              <Loading rows={3} />
+              <DrawerLoader />
             ) : reviewing.length === 0 ? (
               <EmptyWork icon={NotebookPen} title="No activities to show" />
             ) : (
@@ -545,7 +571,7 @@ export function Dashboard({ team = false }: { team?: boolean }) {
               {todayWork.error ? (
                 <Retry error={todayWork.error} retry={todayWork.refetch} />
               ) : todayWork.isPending ? (
-                <Loading rows={3} />
+                <Loading compact />
               ) : entries.length ? (
                 entries.map((r) => (
                   <button className="listitem workEntry" key={r.id} onClick={() => select(r.id)}>
@@ -649,11 +675,7 @@ export function Dashboard({ team = false }: { team?: boolean }) {
       {!team && day !== today && dayWork.error && (
         <Retry error={dayWork.error} retry={dayWork.refetch} />
       )}
-      {selected && (
-        <Suspense fallback={<Loading />}>
-          <Detail r={selected} close={() => select('')} />
-        </Suspense>
-      )}
+      {selected && <ActivityDetail r={selected} close={() => select('')} />}
     </div>
   )
 }

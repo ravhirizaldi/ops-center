@@ -61,6 +61,15 @@
   width: min(27%, 122px);
   margin-block: -10px;
 }
+.ant-drawer .dutyBrief header {
+  padding: 0 0 12px;
+  background: none;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+}
+.ant-drawer .dutyBrief header > img {
+  display: none;
+}
 .dutyInterval {
   padding: 0 6px;
   font-size: 13px;

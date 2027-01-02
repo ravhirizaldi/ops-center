@@ -61,6 +61,7 @@ function suggestions() {
 }
 
 export type BoxProps = {
+  autoFocus?: boolean
   id?: string
   value?: string
   onChange?: (v: string) => void
@@ -89,6 +90,7 @@ function serialize(editor: Editor) {
   return rich ? marker + editor.getMarkdown() : editor.getText({ blockSeparator: '\n' })
 }
 export default function TextBox({
+  autoFocus,
   id,
   value = '',
   label,
@@ -108,6 +110,7 @@ export default function TextBox({
   const last = useRef(value)
   const [link, setLink] = useState<{ url: string; title: string; editing: boolean; insert: boolean }>()
   const editor = useEditor({
+    autofocus: autoFocus ? 'end' : false,
     shouldRerenderOnTransaction: true,
     editable: !locked,
     content: content(value),
@@ -176,11 +179,13 @@ export default function TextBox({
   // Extracting a pasted URL can leave the field at its previous value (often empty).
   useEffect(() => {
     if (editor && value !== last.current) {
+      const selection = editor.isFocused ? editor.state.selection : null
       last.current = value
       editor.commands.setContent(content(value), {
         emitUpdate: false,
         contentType: value.startsWith(marker) ? 'markdown' : 'json',
       })
+      if (selection) editor.commands.setTextSelection({ from: selection.from, to: selection.to })
     }
   })
   useEffect(() => {

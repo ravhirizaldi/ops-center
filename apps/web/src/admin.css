@@ -1,10 +1,168 @@
+.phoneFleet {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  background: var(--paper);
+}
+.fleetTools,
+.fleetTotals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.fleetTools .ant-input-affix-wrapper {
+  flex: 1 1 180px;
+  max-width: 260px;
+  margin-inline-start: auto;
+}
+.fleetTools .ant-segmented {
+  max-width: 100%;
+  overflow: auto;
+}
+.fleetTotals div {
+  flex: 1 0 100px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.fleetTotals strong {
+  display: block;
+  color: var(--ink);
+  font-size: 22px;
+}
+.fleetScroll {
+  overflow: auto;
+  min-height: 0;
+}
+.fleetScroll table {
+  width: 100%;
+  border-spacing: 0;
+  text-align: left;
+  font-size: 13px;
+}
+.fleetScroll :is(td, th) {
+  padding: 9px 16px;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line);
+}
+.fleetScroll th {
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  color: var(--muted);
+  z-index: 1;
+}
+.fleetScroll tr {
+  cursor: pointer;
+}
+.fleetScroll tr:hover td {
+  background: var(--soft);
+}
+.fleetScroll small {
+  display: block;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.fleetScroll button {
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--blue);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.fleetScroll svg {
+  width: 16px;
+  height: 16px;
+  vertical-align: middle;
+}
+.fleetActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.deviceProfile {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.deviceProfile header,
+.deviceProfile h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.deviceProfile header {
+  gap: 12px;
+  padding: 6px 0;
+}
+.deviceProfile h2 {
+  font-size: 17px;
+  line-height: 1.35;
+  margin: 0 0 5px;
+}
+.deviceProfile h3 {
+  border-top: 1px solid var(--line);
+  margin: 14px 0 6px;
+  padding-top: 14px;
+  font-size: 14px;
+}
+.deviceProfile h3 svg {
+  color: var(--blue);
+  width: 17px;
+  height: 17px;
+}
+.deviceFacts {
+  margin: 0;
+}
+.deviceFacts > div,
+.deviceEvent {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+  gap: 10px;
+  align-items: baseline;
+  padding: 5px 0;
+  font-variant-numeric: tabular-nums;
+}
+.deviceFacts dt,
+.deviceEvent,
+.deviceHint {
+  color: var(--muted);
+}
+.deviceFacts dd,
+.deviceEvent strong {
+  margin: 0;
+  color: var(--ink);
+  font-weight: 500;
+}
+.deviceFacts dd,
+.deviceEvent time {
+  text-align: right;
+}
+.deviceEvent {
+  grid-template-columns: 1fr auto;
+  font-size: 12px;
+}
+.deviceEvent + .deviceEvent {
+  border-top: 1px solid var(--line);
+}
+.deviceHint {
+  margin: 8px 0 0;
+  background: var(--soft);
+  padding: 10px 12px;
+  border-radius: 8px;
+  line-height: 1.5;
+}
 .adminPage {
   --plot-blue: #6142b5;
   --plot-teal: #13a38b;
   --plot-red: #e6535b;
   --plot-gold: #e6a23a;
   --plot-slate: #8293ad;
-  gap: 12px;
+  gap: 0;
+  container: administration / inline-size;
 }
 .dark .adminPage {
   --plot-blue: #b29aff;
@@ -26,9 +184,17 @@
 .adminPage .plotSlate {
   background: var(--plot-slate);
 }
-.adminPage > .toolbar a,
+.adminBanner .orbitTitle {
+  margin-inline-end: auto;
+}
+.adminBanner .ant-segmented-group,
+.activityChart .ant-segmented-group {
+  gap: 4px;
+}
+.adminSettingsLink,
 .systemGrid .row a,
 .systemRuntime span,
+.systemRefresh span,
 .systemRefresh,
 .chartKey span,
 .accountKey div,
@@ -38,25 +204,88 @@
   align-items: center;
   gap: 8px;
 }
-.adminPage > .toolbar a,
+.adminSettingsLink,
 .systemGrid .row a {
   font-weight: 500;
   font-size: 13px;
   gap: 5px;
 }
+.adminBanner .adminSettingsLink {
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 10px;
+  color: var(--orbit-ink);
+  background: var(--orbit-control);
+  border-radius: 7px;
+}
+.adminBanner .adminSettingsLink:hover {
+  background: var(--orbit-hover);
+}
+.adminBanner .adminSettingsLink:focus-visible {
+  outline-color: var(--orbit-focus);
+}
+:is(html, body, .shell):has(.main > .adminDesk) {
+  height: 100dvh;
+  overflow: hidden;
+}
+.shell:has(.main > .adminDesk) > .body,
+.main:has(> .adminDesk),
+.main > .adminDesk,
+.adminDesk .adminContent,
+.adminDesk .auditPage,
+.adminDesk .auditPage > .scroll {
+  flex: 1 1 0;
+  min-height: 0;
+}
+.adminDesk .adminContent {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.adminDesk .adminContent[data-tab='info'],
+.adminDesk .auditPage > .surface.scroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
 .systemGrid {
+  flex: none;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
   font-size: 13px;
   color: var(--ink);
+  background: var(--paper);
 }
 .systemGrid .surface {
   min-width: 0;
-  padding: 16px 18px;
+  padding: 12px 16px;
+  border: 0;
+  border-inline-end: 1px solid var(--line);
+  border-block-end: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: none;
 }
 .systemGrid h2 {
-  font-size: 15px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font:
+    700 17px/1.3 Bricolage,
+    'Inter Variable',
+    sans-serif;
+}
+.systemGrid h2 > svg {
+  box-sizing: content-box;
+  width: 16px;
+  height: 16px;
+  padding: 5px;
+  border-radius: 6px;
+  color: var(--blue);
+  background: var(--soft);
+}
+.systemPanelHeader {
+  justify-content: space-between;
+  flex-wrap: wrap;
 }
 .systemGrid .loadingRows,
 .systemGrid .retry,
@@ -67,7 +296,8 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  padding-block: 12px;
+  padding-block: 9px;
+  background: var(--bg);
   overflow-wrap: anywhere;
 }
 .systemIdentity img {
@@ -78,6 +308,12 @@
 .systemIdentity .grow {
   min-width: 0;
 }
+.systemWorkspaceMeta {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 10px;
+  color: var(--muted);
+}
 .systemRuntime {
   display: flex;
   flex-wrap: wrap;
@@ -86,6 +322,7 @@
   color: var(--muted);
 }
 .systemRuntime .lucide,
+.systemRefresh .lucide,
 .systemPolicy .lucide {
   color: var(--blue);
   width: 16px;
@@ -97,22 +334,37 @@
   gap: 14px;
   text-align: right;
 }
+.systemRefresh small {
+  display: block;
+  color: var(--muted);
+}
 .activityChart {
   grid-column: span 2;
 }
 .chartKey {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 16px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   color: var(--muted);
   font-size: 12px;
-  margin: 10px 0 18px;
+  margin: 10px 0 20px;
+  background: var(--bg);
 }
-.chartKey strong {
-  font-size: 18px;
+.chartKey > div {
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  padding: 8px 10px;
+}
+.chartKey > div + div {
+  border-inline-start: 1px solid var(--line);
+}
+.chartKey b {
+  margin: 0;
+  font:
+    720 22px/1.1 Bricolage,
+    'Inter Variable',
+    sans-serif;
   color: var(--ink);
-  margin-right: auto;
   letter-spacing: -0.025em;
 }
 .chartKey i,
@@ -126,8 +378,8 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 10px;
-  height: 145px;
-  margin: 0 5px 24px 0;
+  height: clamp(140px, 22dvh, 240px);
+  margin: 0 4px 22px 0;
   font-size: 11px;
   color: var(--muted);
 }
@@ -148,12 +400,13 @@
   position: relative;
   display: flex;
   flex: 1;
+  min-width: 0;
   justify-content: center;
   align-items: flex-end;
   color: inherit;
 }
 .plotDays a:is(:hover, :focus-visible) {
-  background: color-mix(in srgb, var(--plot-blue) 9%, transparent);
+  background: color-mix(in srgb, var(--plot-blue) 12%, transparent);
   color: var(--blue);
 }
 .plotDays span {
@@ -173,6 +426,9 @@
   width: min(68%, 36px);
   overflow: hidden;
   border-radius: 4px 4px 0 0;
+}
+.plotBar i {
+  flex-basis: 0;
 }
 .accountChart {
   display: flex;
@@ -213,7 +469,7 @@
   letter-spacing: -0.035em;
 }
 .accountKey div {
-  min-height: 30px;
+  min-height: 27px;
 }
 .accountKey i:not([class]) {
   background: var(--line);
@@ -260,6 +516,10 @@
 .fileKey {
   min-height: 27px;
 }
+.fileKey + .fileKey,
+.recordChart a + a {
+  border-block-start: 1px solid var(--line);
+}
 .recordChart,
 .systemPolicy {
   display: flex;
@@ -279,8 +539,8 @@
   color: var(--ink);
 }
 .recordChart a:hover {
+  background: var(--soft);
   color: var(--blue);
-  text-decoration: underline;
 }
 .recordChart span,
 .recordChart i {
@@ -318,6 +578,32 @@
 }
 .auditPage .toolbar {
   flex-wrap: wrap;
+}
+.adminPage .auditPage {
+  gap: 0;
+}
+.adminPage .auditPage > .toolbar {
+  flex: none;
+  padding: 8px 16px;
+  border-block-end: 1px solid var(--line);
+}
+.adminPage .auditPage > .surface {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.adminPage .auditPage > .row {
+  flex: none;
+  padding: 8px 16px;
+  border-block-start: 1px solid var(--line);
+}
+.adminDesk .auditList .auditLabels {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.adminDesk .auditPage > .scroll {
+  scroll-padding-top: 36px;
 }
 .auditPage .toolbar .ant-input-affix-wrapper {
   flex: 1 1 210px;
@@ -362,7 +648,7 @@
 .auditList .ant-btn {
   padding-inline: 0;
 }
-@media (max-width: 1130px) {
+@container administration (max-width: 980px) {
   .systemGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -377,20 +663,41 @@
     border-top: 1px solid var(--line);
   }
 }
-@media (max-width: 699px) {
-  .adminPage > .toolbar h1 {
-    flex: 1;
-  }
-  .adminPage > .toolbar .ant-segmented {
-    width: 100%;
+@container administration (max-width: 930px) {
+  .adminDesk .adminBanner .ant-segmented {
+    flex-basis: 100%;
     order: 1;
+    overflow-x: auto;
   }
-  .adminPage > .toolbar .ant-segmented-item {
+  .adminDesk .adminBanner .ant-segmented-item {
     flex: 1;
+  }
+  .auditList > div {
+    grid-template-columns: minmax(84px, 1fr) minmax(70px, 1fr) minmax(90px, 1fr) minmax(90px, 1.3fr) 65px;
+    gap: 8px;
+  }
+}
+@media (max-width: 699px) {
+  .main .adminBanner {
+    padding: 8px 12px;
+    gap: 6px;
+  }
+  .adminBanner .orbitTitle img {
+    width: 44px;
+    height: 36px;
+  }
+  .adminBanner .orbitTitle h1 {
+    font-size: 20px;
+  }
+  .adminBanner .adminSettingsLink {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .adminSettingsLink > span {
+    display: none;
   }
   .systemGrid {
     grid-template-columns: minmax(0, 1fr);
-    gap: 10px;
   }
   .systemGrid .surface {
     padding: 14px;
@@ -422,10 +729,7 @@
     gap: 5px 12px;
   }
   .chartKey {
-    gap: 3px 10px;
-  }
-  .chartKey strong {
-    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .chartKey span {
     gap: 5px;
@@ -468,13 +772,6 @@
   }
 }
 @media (max-width: 440px) {
-  .adminPage > .toolbar .ant-segmented-item-label {
-    padding-inline: 4px;
-    font-size: 13px;
-  }
-  .adminPage > .toolbar .ant-segmented-item-icon + span {
-    margin-inline-start: 0;
-  }
   .systemGrid .systemIdentity {
     grid-template-columns: 32px minmax(0, 1fr);
   }

@@ -7,7 +7,15 @@ import { z } from 'zod'
 
 export type Bind = {
   Bindings: Env
-  Variables: { me: User; hash: string; config: Settings; androidKey?: string }
+  Variables: {
+    me: User
+    hash: string
+    config: Settings
+    androidKey?: string
+    phone?: string
+    pagerOnly?: boolean
+    phoneCommand?: string
+  }
 }
 export type Ctx = Context<Bind>
 export function fail(status: 400 | 401 | 403 | 404 | 409 | 413 | 429 | 503, message: string): never {
@@ -119,7 +127,14 @@ export async function updateConfig(c: Ctx) {
     writes.push(logo.insert)
   }
   if (old.logo && old.logo !== next.logo)
-    writes.push(db.prepare('UPDATE attachments SET deleted=1 WHERE id=? AND branding=1').bind(old.logo))
+    writes.push(
+      db
+        .prepare(
+          `UPDATE attachments SET deleted=1 WHERE id=?1 AND branding=1
+      AND NOT EXISTS(SELECT 1 FROM meeting_minutes WHERE json_extract(document,'$.logo')=?1)`,
+        )
+        .bind(old.logo),
+    )
   for (const key of Object.keys(next) as (keyof Settings)[]) {
     const val = JSON.stringify(next[key]),
       prior = JSON.stringify(old[key])

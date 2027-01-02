@@ -6,7 +6,6 @@ extension _Discovery on _WorkspaceState {
     final apply = await workSheet<bool>(
       context,
       'Search & filter',
-      PhosphorIconsDuotone.funnel,
       (c) => StatefulBuilder(
         builder: (context, update) {
           Widget field(String key, String title, Map<String, String> values) =>
@@ -51,27 +50,32 @@ extension _Discovery on _WorkspaceState {
               field('responder', 'Responder', {
                 for (final r in users) r['id']: r['name'],
               }),
-              FilledButton(
-                onPressed: () => Navigator.pop(c, true),
-                child: const Text('Apply filters'),
-              ),
-              TextButton(
-                onPressed: () {
-                  draft.clear();
-                  Navigator.pop(c, true);
-                },
-                child: const Text('Clear filters'),
-              ),
             ],
           );
         },
       ),
+      icon: PhosphorIconsDuotone.funnel,
+      footer: (c) => Row(
+        children: [
+          TextButton(
+            onPressed: () {
+              draft.clear();
+              Navigator.pop(c, true);
+            },
+            child: const Text('Clear filters'),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: FilledButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('Apply filters'),
+            ),
+          ),
+        ],
+      ),
     );
     if (!mounted || apply != true) return;
-    alertFilters = draft;
-    page = 1;
-    alerts = [];
-    await load(onlyAlerts: true);
+    await showAlerts(draft);
   }
 
   Future<void> discover(String title) async {
@@ -86,7 +90,6 @@ extension _Discovery on _WorkspaceState {
         quickAction(id);
         return;
       }
-      if (kind == 'history') return await discover('Activity history');
       if (kind == 'alerts') return await incident(id);
       if (kind == 'daily' && DateTime.tryParse(id) != null && id.length == 10) {
         if (item['review'] != null) {
@@ -136,56 +139,46 @@ extension _Discovery on _WorkspaceState {
       }
       if (kind == 'tasks') return await previewTask(r);
       if (kind == 'schedules') return await details(r, event: true);
+      if (kind == 'standby') return await shiftSheet(r);
+      if (kind == 'availability') return await agendaSheet([r]);
       await workSheet<void>(
         context,
         r['name'] ?? r['title'] ?? r['category'] ?? r['status'],
-        PhosphorIconsDuotone.info,
-        (c) => kind == 'standby'
-            ? shiftTile(r)
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (final key in [
-                    'username',
-                    'position',
-                    'contact',
-                    'client',
-                    'status',
-                    'location',
-                    'description',
-                    'notes',
-                  ])
-                    if ((r[key] ?? '').isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: SelectableText(r[key]),
-                      ),
-                  if (r['member'] != null) Text(name(r['member'])),
-                  if (r['owner'] != null) Text('Owner · ${name(r['owner'])}'),
-                  if (r['end'] != null)
-                    Text(
-                      kind == 'availability'
-                          ? '${stamp(r['start'])} – ${stamp(r['end'])}'
-                          : 'Due ${r['end']}',
-                    ),
-                  if (kind == 'projects')
-                    SheetOption(
-                      'Discussion',
-                      PhosphorIconsDuotone.chatCircle,
-                      () {
-                        Navigator.pop(c);
-                        discussion(kind, r, false);
-                      },
-                    ),
-                  if (kind == 'projects' || kind == 'users')
-                    for (final task in projectTasks.where(
-                      (t) => kind == 'projects'
-                          ? t['project'] == id
-                          : t['assignee'] == id,
-                    ))
-                      taskTile(task),
-                ],
-              ),
+        (c) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final key in [
+              'username',
+              'position',
+              'contact',
+              'client',
+              'status',
+              'location',
+              'description',
+              'notes',
+            ])
+              if ((r[key] ?? '').isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: SelectableText(r[key]),
+                ),
+            if (r['member'] != null) Text(name(r['member'])),
+            if (r['owner'] != null) Text('Owner · ${name(r['owner'])}'),
+            if (r['end'] != null) Text('Due ${r['end']}'),
+            if (kind == 'projects')
+              SheetOption('Discussion', PhosphorIconsDuotone.chatCircle, () {
+                Navigator.pop(c);
+                discussion(kind, r, false);
+              }),
+            if (kind == 'projects' || kind == 'users')
+              for (final task in projectTasks.where(
+                (t) => kind == 'projects'
+                    ? t['project'] == id
+                    : t['assignee'] == id,
+              ))
+                taskTile(task),
+          ],
+        ),
       );
     } catch (e) {
       if (mounted) notify(context, message(e), kind: Notice.error);
@@ -198,7 +191,6 @@ extension _Discovery on _WorkspaceState {
     await workSheet<void>(
       context,
       '${name(member)} · $day',
-      PhosphorIconsDuotone.notebook,
       (c) => Column(
         children: [
           if (data['items'].isEmpty) const Text('No activities logged.'),
@@ -228,7 +220,6 @@ class _DiscoveryPageState extends State<_DiscoveryPage> {
   String filter = 'All', query = '';
   int page = 0, generation = 0;
   bool busy = false, more = false;
-  int? cursor;
   String? error;
   List<RowData> items = [];
   final input = TextEditingController();
@@ -241,14 +232,29 @@ class _DiscoveryPageState extends State<_DiscoveryPage> {
     'alerts': 'Incidents',
   };
   Timer? delay;
+  bool _refreshing = false, _refreshPending = false;
+
+  void _onRefresh() {
+    if (!mounted) return;
+    if (busy || _refreshing) {
+      _refreshPending = true;
+      return;
+    }
+    load(silent: true);
+  }
+
   @override
   void initState() {
     super.initState();
+    refreshSignal.addListener(_onRefresh);
+    if (inbox || search) inboxSignal.addListener(_onRefresh);
     if (!search) load();
   }
 
   @override
   void dispose() {
+    refreshSignal.removeListener(_onRefresh);
+    inboxSignal.removeListener(_onRefresh);
     delay?.cancel();
     input.dispose();
     super.dispose();
@@ -316,7 +322,7 @@ class _DiscoveryPageState extends State<_DiscoveryPage> {
   }
 
   Future<List<RowData>> find() async {
-    final result = localMatches();
+    final result = <RowData>[];
     final q = Uri.encodeQueryComponent(query);
     final all = await Future.wait([
       api('search?q=$q'),
@@ -360,7 +366,10 @@ class _DiscoveryPageState extends State<_DiscoveryPage> {
   Widget browse(BuildContext context) {
     final work = widget.work;
     final browsing = query.isEmpty;
-    final matches = browsing || busy || error != null ? localMatches() : items;
+    final matches = [
+      ...localMatches(),
+      if (!browsing && !busy && error == null) ...items,
+    ];
     final groups = <String, List<RowData>>{};
     for (final r in matches) {
       (groups[r['kind']] ??= []).add(r);
@@ -386,19 +395,10 @@ class _DiscoveryPageState extends State<_DiscoveryPage> {
                   PhosphorIconsDuotone.calendarPlus,
                   _sky,
                 ),
-                (
-                  'history',
-                  'History',
-                  PhosphorIconsDuotone.clockCounterClockwise,
-                  _mint,
-                ),
               ])
                 Expanded(
                   child: InkWell(
-                    onTap: () => open({
-                      'kind': action == 'history' ? 'history' : 'shortcut',
-                      'id': action,
-                    }),
+                    onTap: () => open({'kind': 'shortcut', 'id': action}),
                     child: Column(
                       children: [
                         Container(
@@ -417,7 +417,7 @@ class _DiscoveryPageState extends State<_DiscoveryPage> {
                           child: Text(
                             label,
                             style: const TextStyle(
-                              fontSize: 12,
+                              fontSize: 13,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -466,7 +466,7 @@ class _DiscoveryPageState extends State<_DiscoveryPage> {
               Text(
                 browsing ? 'Nothing to show yet' : 'No matches for “$query”',
                 textAlign: TextAlign.center,
-                style: _display(18),
+                style: _display(21),
               ),
               if (filter != 'All')
                 TextButton(
@@ -507,109 +507,146 @@ class _DiscoveryPageState extends State<_DiscoveryPage> {
 
   Widget resultTile(RowData item) {
     final unread = item['seen'] == 0;
-    final (icon, tint) = switch (item['kind']) {
-      'tasks' => (PhosphorIconsDuotone.listChecks, _lilac),
-      'schedules' => (PhosphorIconsDuotone.calendarDots, _sky),
-      'users' => (PhosphorIconsDuotone.userCircle, _mint),
-      'projects' => (PhosphorIconsDuotone.folderOpen, _butter),
-      'alerts' => (PhosphorIconsDuotone.siren, _rose),
-      _ => (PhosphorIconsDuotone.notebook, _butter),
+    final c = Theme.of(context).colorScheme;
+    final dark = c.brightness == Brightness.dark;
+    final (icon, accent) = switch (item['kind']) {
+      'tasks' => (PhosphorIconsDuotone.listChecks, dark ? _lilac : _violet),
+      'schedules' => (
+        PhosphorIconsDuotone.calendarDots,
+        dark ? _mint : const Color(0xff00665e),
+      ),
+      'users' => (PhosphorIconsDuotone.userCircle, c.primary),
+      'projects' => (
+        PhosphorIconsDuotone.folderOpen,
+        dark ? _butter : const Color(0xff963709),
+      ),
+      'alerts' => (PhosphorIconsDuotone.siren, c.error),
+      'standby' => (PhosphorIconsDuotone.shieldCheck, c.primary),
+      'availability' => (PhosphorIconsDuotone.mapPin, c.primary),
+      _ => (PhosphorIconsDuotone.notebook, c.primary),
     };
     final detail = item['detail'] as String?;
     return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+      contentPadding: EdgeInsets.symmetric(
+        horizontal: inbox ? 14 : 4,
+        vertical: 6,
+      ),
+      horizontalTitleGap: 12,
       leading: Badge(
         isLabelVisible: unread,
+        backgroundColor: c.primary,
+        smallSize: 9,
         child: CircleAvatar(
-          backgroundColor: tint,
-          foregroundColor: _ink,
+          backgroundColor: accent.withValues(alpha: dark ? .17 : .1),
+          foregroundColor: accent,
           child: item['kind'] == 'users' && search
               ? Text(
                   (item['label'] as String).characters.first.toUpperCase(),
-                  style: _display(18),
+                  style: _homeText(18),
                 )
               : PhosphorIcon(icon, size: 21),
         ),
       ),
       title: Text(
         item['label'],
+        semanticsLabel: unread ? 'Unread: ${item['label']}' : null,
         style: TextStyle(
-          fontSize: 14,
-          fontWeight: unread ? FontWeight.w700 : FontWeight.w500,
+          fontSize: inbox ? 16 : 15,
+          height: 1.35,
+          fontWeight: unread ? FontWeight.w600 : FontWeight.w500,
         ),
       ),
       subtitle: detail == null || detail.isEmpty
           ? null
-          : Text(detail, maxLines: 2, overflow: TextOverflow.ellipsis),
-      trailing: const PhosphorIcon(PhosphorIconsBold.arrowUpRight, size: 16),
+          : Text(
+              detail,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: _homeText(
+                13,
+                color: unread ? c.primary : c.onSurfaceVariant,
+              ),
+            ),
+      trailing: PhosphorIcon(
+        inbox ? PhosphorIconsBold.caretRight : PhosphorIconsBold.arrowUpRight,
+        size: 15,
+        color: c.onSurfaceVariant,
+      ),
       onTap: () => open(item),
     );
   }
 
-  Future<void> load({bool next = false}) async {
+  Future<void> load({bool next = false, bool silent = false}) async {
     final token = ++generation;
     final n = next ? page + 1 : 1;
-    setState(() {
-      busy = true;
-      error = null;
-      if (!next) {
-        items = [];
-        more = false;
-      }
-    });
+    _refreshPending = false;
+    if (silent) {
+      _refreshing = true;
+    } else {
+      setState(() {
+        busy = true;
+        error = null;
+        if (!next) {
+          items = [];
+          more = false;
+        }
+      });
+    }
     try {
       if (search) {
         final found = query.isEmpty ? <RowData>[] : await find();
         if (token == generation) items = found;
       } else {
-        final data = await api(
-          inbox
-              ? 'notifications?filter=$filter&page=$n&limit=30'
-              : 'daily?member=${widget.work.me['id']}&limit=30${next ? '&before=$cursor' : ''}',
-        );
-        if (token != generation || !mounted) return;
-        page = n;
-        cursor = data['before'];
-        more = inbox ? data['more'] : cursor != null;
-        if (inbox) widget.work.updateUnread(data['unread']);
-        for (final r in data['items']) {
-          items.add(
-            inbox
-                ? {
-                    'kind': r['kind'],
-                    'id': r['activity'] ?? r['entity'],
-                    'label': r['text'],
-                    'seen': r['seen'],
-                    'notice': r['id'],
-                    'detail': stamp(r['createdAt']),
-                    'review': r['review'],
-                    'comment': r['comment'],
-                  }
-                : {
-                    'kind': 'daily',
-                    'row': r,
-                    'id': r['id'],
-                    'label': r['title'],
-                    'detail': r['date'],
-                  },
+        final rows = <RowData>[];
+        // Replace the loaded range together so new arrivals don't duplicate page boundaries.
+        var last = n;
+        final limit = silent ? page.clamp(1, 8) * 30 : 30;
+        RowData data;
+        do {
+          data = await api(
+            'notifications?filter=$filter&page=$last&limit=$limit',
           );
+          if (token != generation || !mounted) return;
+          rows.addAll((data['items'] as List).cast<RowData>());
+          last++;
+        } while (silent && data['more'] && rows.length < page * 30);
+        page = silent ? math.max(1, (rows.length / 30).ceil()) : n;
+        more = data['more'];
+        widget.work.updateUnread(data['unread']);
+        if (!next) items = [];
+        for (final r in rows) {
+          items.add({
+            'kind': r['kind'],
+            'id': r['activity'] ?? r['entity'],
+            'label': r['text'],
+            'seen': r['seen'],
+            'notice': r['id'],
+            'detail': stamp(r['createdAt']),
+            'review': r['review'],
+            'comment': r['comment'],
+          });
         }
       }
+      if (token == generation) error = null;
     } catch (e) {
-      if (token == generation) error = message(e);
+      if (token == generation && !silent) error = message(e);
     } finally {
+      if (silent) _refreshing = false;
       if (mounted && token == generation) setState(() => busy = false);
+      if (mounted && _refreshPending && !busy && !_refreshing) _onRefresh();
     }
   }
 
   Future<void> open([RowData? item]) async {
     if (busy && !search) return;
     if (inbox && (item == null || item['seen'] == 0)) {
+      generation++;
       setState(() => busy = true);
       try {
         await api(
           'notifications/${item?['notice'] ?? 'all'}',
           method: 'PUT',
+          live: true,
           body: {},
         );
         if (!mounted) return;
@@ -629,49 +666,72 @@ class _DiscoveryPageState extends State<_DiscoveryPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      flexibleSpace: _LightField(
-        search
-            ? _lilac
-            : inbox
-            ? _mint
-            : _butter,
-      ),
-      titleSpacing: 0,
-      title: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Text(
-          inbox && widget.work.unread > 0
-              ? 'Inbox · ${widget.work.unread}'
-              : widget.title,
-        ),
-      ),
-      actions: [
-        if (inbox)
-          TextButton(
-            onPressed: busy ? null : () => open(),
-            child: const Text('Read all'),
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final sky = _WorkspaceSky.alerts(context);
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: inbox ? sky.top : null,
+        titleTextStyle: _homeText(24, color: colors.onSurface),
+        titleSpacing: 0,
+        title: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            inbox && widget.work.unread > 0
+                ? 'Inbox · ${widget.work.unread}'
+                : widget.title,
           ),
-      ],
-    ),
-    body: SafeArea(
-      child: Column(
-        children: [
-          if (search)
-            _LightField(
-              _lilac,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                child: _Glass(
-                  radius: BorderRadius.circular(16),
+        ),
+        actions: [
+          if (inbox)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: TextButton.icon(
+                onPressed: busy || widget.work.unread == 0
+                    ? null
+                    : () => open(),
+                icon: const PhosphorIcon(PhosphorIconsDuotone.checks, size: 20),
+                label: const Text('Read all'),
+              ),
+            ),
+        ],
+      ),
+      bottomNavigationBar: inbox
+          ? Material(
+              color: colors.surface,
+              elevation: 8,
+              shadowColor: const Color(0x33143161),
+              child: SafeArea(
+                top: false,
+                minimum: const EdgeInsets.symmetric(horizontal: 16),
+                child: _Segment.tabs(
+                  const ['All', 'Unread', 'Mentions'],
+                  filter,
+                  busy
+                      ? null
+                      : (value) {
+                          filter = value;
+                          load();
+                        },
+                ),
+              ),
+            )
+          : null,
+      body: SafeArea(
+        bottom: !inbox,
+        child: CustomPaint(
+          painter: inbox ? sky : null,
+          child: Column(
+            children: [
+              if (search)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                   child: TextField(
                     controller: input,
                     textInputAction: TextInputAction.search,
                     maxLength: 150,
                     decoration: InputDecoration(
                       hintText: 'Tasks, people, incidents…',
-                      filled: false,
                       counterText: '',
                       prefixIcon: const PhosphorIcon(
                         PhosphorIconsBold.magnifyingGlass,
@@ -690,81 +750,84 @@ class _DiscoveryPageState extends State<_DiscoveryPage> {
                     onChanged: changeQuery,
                   ),
                 ),
-              ),
-            ),
-          if (inbox)
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final f in ['All', 'Unread', 'Mentions'])
-                  ChoiceChip(
-                    label: Text(f),
-                    selected: filter == f,
-                    onSelected: busy
-                        ? null
-                        : (_) {
-                            filter = f;
-                            load();
-                          },
+              if (busy) const LinearProgressIndicator(minHeight: 2),
+              if (error != null)
+                ListTile(
+                  title: Text(error!),
+                  trailing: TextButton(
+                    onPressed: load,
+                    child: const Text('Retry'),
                   ),
-              ],
-            ),
-          if (busy) const LinearProgressIndicator(),
-          if (error != null)
-            ListTile(
-              title: Text(error!),
-              trailing: TextButton(onPressed: load, child: const Text('Retry')),
-            ),
-          if (search)
-            Expanded(child: browse(context))
-          else
-            Expanded(
-              child: RefreshIndicator(
-                onRefresh: load,
-                child: ListView.builder(
-                  padding: const EdgeInsets.all(16),
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
-                  itemCount: items.length + 1,
-                  itemBuilder: (c, i) {
-                    if (i == items.length) {
-                      if (more) {
-                        return TextButton(
-                          onPressed: busy ? null : () => load(next: true),
-                          child: const Text('Load more'),
-                        );
-                      }
-                      if (items.isNotEmpty || busy || error != null) {
-                        return const SizedBox.shrink();
-                      }
-                      return Padding(
-                        padding: const EdgeInsets.all(32),
-                        child: Column(
-                          children: [
-                            _art(
-                              inbox ? 'night-watch' : 'field-notes',
-                              width: 195,
-                            ),
-                            const SizedBox(height: 16),
-                            Text(
-                              inbox
-                                  ? 'No notifications here'
-                                  : 'No activity history',
-                              textAlign: TextAlign.center,
-                              style: _display(24),
-                            ),
-                          ],
-                        ),
-                      );
-                    }
-                    return resultTile(items[i]);
-                  },
                 ),
-              ),
-            ),
-        ],
+              if (search)
+                Expanded(
+                  child: ListenableBuilder(
+                    listenable: widget.work.snapshotTime,
+                    builder: (context, _) => browse(context),
+                  ),
+                )
+              else
+                Expanded(
+                  child: RefreshIndicator(
+                    onRefresh: load,
+                    child: ListView.builder(
+                      key: ValueKey(filter),
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      itemCount: items.length + 1,
+                      itemBuilder: (c, i) {
+                        if (i == items.length) {
+                          if (more) {
+                            return TextButton(
+                              onPressed: busy ? null : () => load(next: true),
+                              child: const Text('Load more'),
+                            );
+                          }
+                          if (items.isNotEmpty || busy || error != null) {
+                            return const SizedBox.shrink();
+                          }
+                          return Padding(
+                            padding: const EdgeInsets.all(32),
+                            child: Column(
+                              children: [
+                                const SizedBox(
+                                  width: 144,
+                                  height: 124,
+                                  child: _Orbi('orbi-rest'),
+                                ),
+                                const SizedBox(height: 16),
+                                Text(
+                                  switch (filter) {
+                                    'Unread' => 'All caught up',
+                                    'Mentions' => 'No mentions yet',
+                                    _ => 'No notifications yet',
+                                  },
+                                  textAlign: TextAlign.center,
+                                  style: _homeText(21),
+                                ),
+                              ],
+                            ),
+                          );
+                        }
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Material(
+                            color: colors.surface,
+                            borderRadius: BorderRadius.circular(20),
+                            clipBehavior: Clip.antiAlias,
+                            child: resultTile(items[i]),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
       ),
-    ),
-  );
+    );
+  }
 }

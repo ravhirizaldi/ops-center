@@ -33,6 +33,7 @@
     white-space: nowrap;
   }
   .phoneBrand img {
+    flex: none;
     width: 30px;
     height: 30px;
     object-fit: contain;
@@ -165,8 +166,7 @@
   }
   .phoneRoot .toolbar .ant-btn-primary {
     padding-inline: 14px;
-    font-weight: 620;
-    border-radius: 24px;
+    font-weight: 600;
   }
   .phoneRoot .toolbar .ant-btn-icon-only,
   .phoneMonth {
@@ -481,7 +481,6 @@
   .phoneSheetTrigger,
   .activityActions .ant-btn,
   .phoneRoot .eventMinutes .ant-btn:not(.ant-btn-icon-only) {
-    border-radius: 24px;
     min-height: 44px;
     min-width: 44px;
     font-weight: 600;
@@ -698,7 +697,6 @@
     margin: 0;
     flex: 1 0 auto;
     min-height: 48px;
-    border-radius: 24px;
     font-weight: 600;
     font-size: 15px;
   }
@@ -770,7 +768,6 @@
     margin-top: 8px;
   }
   .phoneChoiceActions .ant-btn {
-    border-radius: 22px;
     min-width: 96px;
     min-height: 44px;
   }
@@ -899,7 +896,6 @@
   .phoneRoot .documentLibrary .toolbar .ant-btn,
   .phoneRoot .detailTabs .toolbar .ant-btn {
     min-height: 44px;
-    border-radius: 22px;
   }
   .phoneCollection > .ant-segmented .ant-segmented-item-label {
     line-height: 44px;
@@ -924,13 +920,8 @@
     }
   }
   .phoneRoot :is(.dayPicker, .calControls) .ant-btn,
-  .phoneRoot .toolbar .ant-btn,
-  .phoneRoot .submissions .phoneItem :is(.person, .ant-btn) {
+  .phoneRoot .toolbar .ant-btn {
     min-height: 44px;
-  }
-  .phoneRoot .submissions .phoneItem .person {
-    white-space: normal;
-    color: var(--blue);
   }
   .phoneRoot :is(.auditPage, .activityPage) .toolbar input[type='date'],
   .phoneRoot .dayPicker input,
@@ -941,7 +932,6 @@
   }
   .phoneRoot .calControls > .ant-segmented {
     width: 100%;
-    background: var(--line);
   }
   .phoneRoot .calControls .ant-segmented-item-label {
     padding-inline: 2px;
@@ -956,7 +946,7 @@
     font-size: 14px;
     font-weight: 600;
   }
-  .phoneRoot :is(.submissions, .activityPage, .adminPage, .renewals) > .toolbar:first-child,
+  .phoneRoot :is(.activityPage, .adminPage, .renewals) > .toolbar:first-child,
   .phoneRoot .renewals .toolbar {
     flex-wrap: wrap;
     max-height: none;
@@ -1185,10 +1175,6 @@
     font-size: 18px;
     font-weight: 650;
   }
-  .visit .record + small {
-    font-size: 13px;
-    line-height: 1.5;
-  }
   .visit .tags {
     gap: 0 14px;
     padding: 6px 0;
@@ -1211,7 +1197,6 @@
   .visitActions > .ant-btn-link {
     margin-left: auto;
     padding-inline: 14px;
-    border-radius: 22px;
     color: var(--blue);
     background: var(--soft);
   }
@@ -1266,7 +1251,6 @@
   }
   :is(.recordEditor, .activityEditor) .ant-drawer-footer .ant-btn {
     width: 100%;
-    border-radius: 22px;
     padding-inline: 8px;
   }
   .ant-drawer :is(.ant-drawer-body, .fields, .ant-form-item-control) {
@@ -1305,13 +1289,6 @@
   .ant-drawer .ant-form-item,
   .ant-drawer .textBox {
     scroll-margin-block: 18px 84px;
-  }
-  .loginBrand {
-    overflow-wrap: anywhere;
-  }
-  .signin .ant-input-affix-wrapper,
-  .signin .ant-btn-primary {
-    border-radius: 16px;
   }
 }
 @media (max-width: 360px) {

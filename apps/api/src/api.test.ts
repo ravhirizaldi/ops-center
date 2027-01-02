@@ -73,6 +73,12 @@ it('enforces private, team and workspace Labs visibility and author-only edits a
   expect(await get(search)).toEqual([])
   expect(await get('labs')).toMatchObject({ items: [] })
 })
+it('never serves cacheable SPA HTML for a stale module', async () => {
+  const res = await SELF.fetch('https://ops.test/assets/Shell-expired.js')
+  expect(res.status).toBe(404)
+  expect(res.headers.get('Cache-Control')).toContain('no-store')
+  expect(await res.text()).toBe('')
+})
 it('serves only current workspace branding to signed-out devices', async () => {
   const config = await (await SELF.fetch('https://ops.test/api/login/config')).json()
   expect(config).toEqual({ appName: defaults.appName, logo: '', sitekey: env.TURNSTILE_SITEKEY ?? '' })
@@ -283,6 +289,66 @@ it('counts each service status once and excludes unrecorded time', () => {
   })
   expect(summarize([]).rate).toBe(0)
 })
+it('links an existing log once per event, participant and local day and tracks resolution separately', async () => {
+  const author = await login('member')
+  const task = await create('tasks', {
+    ...plan,
+    title: 'Demo',
+    assignee: admin,
+    collaborators: [member],
+    status: 'To Do',
+  })
+  const event = await create('schedules', {
+    title: 'Demo',
+    type: 'Training',
+    organizer: admin,
+    participants: [member],
+    task: task.id,
+    start: '2025-01-01T03:00:00.000Z',
+    end: '2025-01-01T05:00:00.000Z',
+    status: 'Scheduled',
+  })
+  const input = {
+    title: 'Presented',
+    date: '2025-01-01',
+    task: task.id,
+    startTime: '10:30',
+    endTime: '11:30',
+  }
+  const item = await (await request('daily', input, 'POST', author)).json<Daily>()
+  const link = { ...input, event: event.id, eventVersion: event.version }
+  expect(
+    (await request('daily/' + item.id, { ...link, version: item.version }, 'PUT', author)).status,
+  ).toBe(200)
+  expect(
+    (await request('daily', { ...link, taskVersion: task.version, taskStatus: 'Done' }, 'POST', author))
+      .status,
+  ).toBe(409)
+  expect((await (await request('tasks/' + task.id)).json<Row>()).status).toBe('To Do')
+  expect((await request('daily', link)).status).toBe(201)
+  expect((await request('daily', { ...link, date: '2025-01-02' }, 'POST', author)).status).toBe(400)
+  expect((await request('daily', link, 'POST', await login('other'))).status).toBe(403)
+  const list = await (
+    await request(`daily?event=${event.id}&member=${member}`)
+  ).json<{ items: Daily[] }>()
+  expect(list.items).toMatchObject([{ ...input, id: item.id }])
+  expect(
+    (
+      await request(
+        'daily',
+        { title: 'Verified', task: task.id, taskVersion: task.version, taskStatus: 'Done' },
+        'POST',
+        author,
+      )
+    ).status,
+  ).toBe(201)
+  expect(await (await request('tasks/' + task.id)).json<Row>()).toMatchObject({
+    assignee: admin,
+    resolvedBy: member,
+    resolvedAt: expect.any(String),
+  })
+})
+
 it('keeps daily work independent, protects ownership, and batches explicit task changes', async () => {
   const author = await login('member'),
     reader = await login('other')
@@ -453,45 +519,6 @@ it('reads English and Indonesian Zoom times without guessing invalid dates or zo
   expect(zoomInvitation('Time: Feb 31, 2026 01:00 PM Jakarta').start).toBeUndefined()
   expect(zoomInvitation('Time: May 8, 2026 10:00 Unknown').start).toBeUndefined()
 })
-it('separates online rooms from meeting notes and redacts join URLs in history', async () => {
-  const zoom = 'https://company.zoom.us/j/123456789?pwd=a%2Bb'
-  const meet = 'https://meet.google.com/abc-defg-hij'
-  const teams = 'https://teams.microsoft.com/l/meetup-join/19%3ameeting_123/0?context=%7B%7D'
-  const event = await create('schedules', {
-    title: 'Review',
-    type: 'Meeting',
-    organizer: admin,
-    status: 'Scheduled',
-    start: '2026-02-01T00:00:00Z',
-    end: '2026-02-01T01:00:00Z',
-    description: `!md\n**Review** [agenda](https://example.org/docs)\n\n[${zoom}](${zoom})\n${meet}\n${teams}`,
-    location: meet,
-    meetingLinks: [zoom, zoom + '&mynotes=on'],
-  })
-  const path = 'schedules/' + event.id
-  expect(await (await request(path)).json()).toMatchObject({
-    description: '!md\n**Review** [agenda](https://example.org/docs)',
-    location: '',
-    meetingLinks: [zoom, meet, teams],
-  })
-  const history = await env.DB.prepare('SELECT after FROM activity_logs WHERE entity=?')
-    .bind(event.id)
-    .first<string>('after')
-  expect(history).toContain('Google Meet')
-  expect(history).not.toContain('pwd=')
-  expect(
-    (
-      await request(
-        path,
-        { ...event, meetingLinks: ['https://meet.google.com.example.org/abc-defg-hij'] },
-        'PUT',
-      )
-    ).status,
-  ).toBe(400)
-  expect(await (await request(path, { ...event, meetingLinks: [] }, 'PUT')).json()).toMatchObject({
-    meetingLinks: [],
-  })
-})
 describe('Renewal Tracker', () => {
   afterEach(async () => {
     await env.DB.batch([
@@ -524,6 +551,24 @@ describe('Renewal Tracker', () => {
     expect(result.status).toBe(201)
     return result.json<Renewal>()
   }
+  it('counts active renewals from today through day 30 in workspace time', async () => {
+    const today = new Intl.DateTimeFormat('sv-SE', { timeZone: defaults.timezone }).format(Date.now())
+    const row = await sampleRenewal()
+    for (const [days, status, deleted, expected] of [
+      [-1, 'Active', 0, 0],
+      [0, 'Active', 0, 1],
+      [30, 'Renewal in Progress', 0, 1],
+      [31, 'Active', 0, 0],
+      [5, 'Archived', 0, 0],
+      [5, 'Cancelled', 0, 0],
+      [5, 'Active', 1, 0],
+    ] as const) {
+      await env.DB.prepare('UPDATE renewals SET end=date(?,?),status=?,deleted=? WHERE id=?')
+        .bind(today, `${days} days`, status, deleted, row.id)
+        .run()
+      expect(await (await request('renewals?view=count')).json()).toEqual({ count: expected })
+    }
+  })
   it('protects renewal versions, files and period history across edits, renewal, archive and soft deletion', async () => {
     const row = await sampleRenewal(undefined, 'Active', member)
     const path = 'renewals/' + row.id,

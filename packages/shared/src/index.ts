@@ -1,9 +1,11 @@
 import { z } from 'zod'
-import { meetingProvider, splitMeeting } from './meetings'
+import { meetingProvider, splitMeeting } from './meetings.ts'
+export const demoHostname = 'orbitail.codifiedtech.id'
 export { meetingProvider, splitMeeting }
-export { zoomInvitation } from './meetings'
-export * from './labs'
-export * from './alerts'
+export { zoomInvitation } from './meetings.ts'
+export * from './labs.ts'
+export * from './ssh.ts'
+export * from './alerts.ts'
 
 const roomLinks = z
   .array(
@@ -20,7 +22,7 @@ export const states = {
   tasks: ['Backlog', 'To Do', 'In Progress', 'In Review', 'Blocked', 'Done', 'Cancelled'],
   availability: ['Office', 'Onsite', 'Remote', 'Leave', 'Sick', 'Off Duty'],
   milestones: ['Upcoming', 'In Progress', 'Achieved', 'Delayed', 'Cancelled'],
-  schedules: ['Scheduled', 'Confirmed', 'Completed', 'Cancelled'],
+  schedules: ['Scheduled', 'Confirmed', 'In Progress', 'Completed', 'Cancelled'],
 } as const
 export const eventTypes = [
   'Meeting',
@@ -51,6 +53,68 @@ export const password = z.string().min(12).max(128)
 export const commentMention =
   /(?<![\p{L}\p{N}._%+@-])@[a-z0-9][a-z0-9._-]{1,38}[a-z0-9_-](?![\p{L}\p{N}_-]|\.[a-z0-9_-])/giu
 export const login = z.object({ username, password: z.string().min(1).max(128) })
+export const phoneSessionDays = 7
+export function phoneReadiness(p: PhoneRecord, now: number) {
+  if (!p.expires || p.expires <= now) return 'Signed out'
+  if (!p.lastSeen) return 'No signal yet'
+  if (now - p.lastSeen > 180000) return 'Unreachable'
+  const h = p.health
+  if (!h) return 'Seen recently'
+  if (
+    !h.registered ||
+    !h.notifications ||
+    !h.fullScreen ||
+    !h.channels ||
+    !h.dndOff ||
+    !h.volume ||
+    !h.battery ||
+    (!h.charging && h.level >= 0 && h.level <= 15) ||
+    (!h.socket && p.state !== 'Approved')
+  )
+    return 'At risk'
+  return 'Ready'
+}
+export const phoneHealth = z.object({
+  model: z.string().trim().min(1).max(160),
+  platform: z.string().max(32),
+  level: z.int().min(-1).max(100),
+  charging: z.boolean(),
+  socket: z.boolean(),
+  registered: z.boolean(),
+  notifications: z.boolean(),
+  fullScreen: z.boolean(),
+  battery: z.boolean(),
+  channels: z.boolean(),
+  dndOff: z.boolean(),
+  volume: z.int().min(0).max(1000),
+  maxVolume: z.int().min(0).max(1000),
+  build: z.string().max(80),
+  completed: z.uuid().optional(),
+})
+export type PhoneRecord = {
+  id: string
+  user: string
+  name: string
+  version: number
+  model: string
+  platform: string
+  patch: string
+  build: string
+  issues: string
+  reason: string
+  state: 'Trusted' | 'Pending' | 'Approved' | 'Rejected' | 'Revoked'
+  until: number | null
+  createdAt: string
+  lastSeen: number | null
+  expires: number | null
+  standby: number
+  command: string | null
+  health: z.infer<typeof phoneHealth> | null
+}
+export type PhoneDirectory = {
+  phones: PhoneRecord[]
+  history: { createdAt: string; actor: string; action: string; entity: string }[]
+}
 const timestamp = z.iso.datetime().transform((v) => new Date(v).toISOString())
 const interval = { start: timestamp, end: timestamp }
 const plan = {
@@ -243,20 +307,118 @@ export const kinds = Object.keys(schemas) as Kind[]
 export type Kind = keyof typeof schemas
 export const kindSchema = z.enum(kinds)
 export const recordFields = { id, version: z.int().positive(), creator: id.optional() }
-export type Entity<K extends Kind> = z.output<(typeof schemas)[K]> & {
-  promotedTo?: string
-  usedMinutes?: number
-  id: string
-  version: number
-  creator?: string
-  avatar?: string
-}
+type Resolution = { resolvedBy?: string; resolvedAt?: string }
+export type Entity<K extends Kind> = z.output<(typeof schemas)[K]> &
+  Resolution & {
+    promotedTo?: string
+    usedMinutes?: number
+    id: string
+    version: number
+    creator?: string
+    avatar?: string
+  }
 export type User = Entity<'users'>
+export const minutesDocument = z
+  .object({
+    language: z.enum(['EN', 'ID']),
+    title: z.string().max(300),
+    company: z.string().max(300),
+    logo: z.union([id, z.literal('')]),
+    when: z.string().max(300),
+    location: z.string().max(500),
+    project: z.string().max(300),
+    client: z.string().max(300),
+    task: z.string().max(300),
+    parties: z
+      .array(
+        z.object({
+          company: z.string().max(300),
+          role: z.string().max(100),
+          people: z.string().max(6000),
+        }),
+      )
+      .max(30),
+    discussion: z.string().max(60000),
+    tables: z
+      .array(
+        z
+          .array(z.array(z.string().max(2000)).min(1).max(8))
+          .min(1)
+          .max(100),
+      )
+      .max(10)
+      .optional(),
+    files: z
+      .array(z.object({ id, name: z.string().max(500), mime: z.string().max(150) }))
+      .max(20)
+      .optional(),
+    sections: z.array(z.object({ heading: z.string().max(200), text: z.string().max(20000) })).max(30),
+    actions: z
+      .array(
+        z.object({
+          description: z.string().max(1000),
+          owner: z.string().max(300),
+          due: z.union([z.iso.date(), z.literal('')]),
+        }),
+      )
+      .max(200),
+    signatures: z.boolean(),
+  })
+  .strict()
+export type MinutesDocument = z.infer<typeof minutesDocument>
+export const minutesWrite = z
+  .object({
+    event: id,
+    version: z.int().nonnegative(),
+    action: z.enum(['save', 'finalize', 'revise']),
+    document: minutesDocument,
+  })
+  .strict()
+export type MinutesWrite = z.infer<typeof minutesWrite>
+export type MinutesRecord = {
+  event: string
+  version: number
+  revision: number
+  finalized: boolean
+  document: MinutesDocument
+  author: string
+  updatedBy: string
+  updatedAt: string
+}
+export function eventStatus(
+  event: Pick<Entity<'schedules'>, 'status' | 'start' | 'end' | 'archived'>,
+  now: string,
+) {
+  if (event.archived || event.status === 'Cancelled' || event.status === 'Completed') return event.status
+  if (now >= event.end) return 'Completed'
+  if (now >= event.start) return 'In Progress'
+  return event.status === 'In Progress' ? 'Scheduled' : event.status
+}
 export type Data = { [K in Kind]: Entity<K>[] }
+const moved = { id, version: recordFields.version }
+const dates = { start: plan.start, end: plan.end }
+export const moveDelta = z.discriminatedUnion('kind', [
+  z.strictObject({
+    ...moved,
+    ...dates,
+    kind: z.literal('tasks'),
+    status: schemas.tasks.shape.status,
+    done: z.array(z.boolean()).max(80),
+  }),
+  z.strictObject({
+    ...moved,
+    ...interval,
+    kind: z.literal('schedules'),
+    allDay: z.boolean(),
+    status: schemas.schedules.shape.status,
+  }),
+  z.strictObject({ ...moved, ...dates, kind: z.literal('projects') }),
+  z.strictObject({ ...moved, kind: z.literal('milestones'), end: plan.end }),
+])
 type UnionFields<T> = T extends unknown ? keyof T : never
 type FieldOf<T, K> = T extends unknown ? (K extends keyof T ? T[K] : never) : never
 type Fields = z.output<(typeof schemas)[Kind]>
-export type Row = {
+export type Row = Resolution & {
   promotedTo?: string
   id: string
   version: number
@@ -352,10 +514,11 @@ export type Renewal = z.output<typeof renewalSchema>
 export function renewalDays(end: string, today: string) {
   return (Date.parse(end) - Date.parse(today)) / 86400000
 }
+export const renewalWindowDays = 30
 export function renewalExpiry(r: Pick<Renewal, 'end' | 'status'>, today: string) {
   if (r.status === 'Cancelled' || r.status === 'Archived') return r.status
   const days = renewalDays(r.end, today)
-  return days < 0 ? 'Expired' : days <= 30 ? 'Expiring Soon' : 'Active'
+  return days < 0 ? 'Expired' : days <= renewalWindowDays ? 'Expiring Soon' : 'Active'
 }
 export const visibility = z.enum(['Workspace', 'Project members', 'Restricted', 'Administrators only'])
 export const sharing = z.object({

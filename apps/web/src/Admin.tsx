@@ -4,6 +4,7 @@ import { Link, Navigate, useLocation } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { Button, Segmented, Tooltip } from 'antd'
 import {
+  Activity,
   ArrowUpRight,
   Bell,
   CalendarClock,
@@ -12,17 +13,21 @@ import {
   HardDrive,
   History,
   KeyRound,
-  PanelsTopLeft,
   RefreshCw,
   ScrollText,
   Settings,
+  ShieldCheck,
+  Smartphone,
   Upload,
+  Users,
 } from 'lucide-react'
-import { systemSummary, type SystemSummary } from '@ops/shared'
+import { phoneSessionDays, systemSummary, type SystemSummary } from '@ops/shared'
 import { Feed } from './Feed'
+import { Devices } from './Devices'
 import { Loading, Retry } from './Feedback'
 import { directoryPath, directoryTabs, usePageURL } from './navigation'
 import { api, dayjs, refresh, useOps } from './store'
+import './workOrbit.css'
 import './admin.css'
 
 const number = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 })
@@ -41,8 +46,10 @@ function ActivityChart({ days }: Pick<SystemSummary, 'days'>) {
   const failed = series.reduce((sum, d) => sum + d.failed, 0)
   return (
     <section className="surface activityChart">
-      <div className="row">
-        <h2 className="grow">Audit activity</h2>
+      <div className="row systemPanelHeader">
+        <h2>
+          <Activity /> Audit activity
+        </h2>
         <Segmented
           size="small"
           aria-label="Audit period"
@@ -52,19 +59,28 @@ function ActivityChart({ days }: Pick<SystemSummary, 'days'>) {
         />
       </div>
       <div className="chartKey">
-        <strong>{countText(total)} events</strong>
-        <span>
-          <i className="plotBlue" />
-          Other {countText(total - signedIn - failed)}
-        </span>
-        <span>
-          <i className="plotTeal" />
-          Sign-ins {countText(signedIn)}
-        </span>
-        <span>
-          <i className="plotRed" />
-          Failed sign-ins {countText(failed)}
-        </span>
+        <div>
+          <b>{countText(total)}</b>
+          <span>Total events</span>
+        </div>
+        <div>
+          <b>{countText(total - signedIn - failed)}</b>
+          <span>
+            <i className="plotBlue" /> Other events
+          </span>
+        </div>
+        <div>
+          <b>{countText(signedIn)}</b>
+          <span>
+            <i className="plotTeal" /> Sign-ins
+          </span>
+        </div>
+        <div>
+          <b>{countText(failed)}</b>
+          <span>
+            <i className="plotRed" /> Failed sign-ins
+          </span>
+        </div>
       </div>
       <div className="auditPlot">
         <div className="plotTicks" aria-hidden="true">
@@ -105,8 +121,10 @@ function Accounts({ sessions }: Pick<SystemSummary, 'sessions'>) {
   const share = (n: number) => `${(100 * n) / Math.max(users.length, 1)}%`
   return (
     <section className="surface accountChart">
-      <div className="row">
-        <h2 className="grow">Account access</h2>
+      <div className="row systemPanelHeader">
+        <h2>
+          <Users /> Account access
+        </h2>
         <Link to={directoryPath()}>
           Directory <ArrowUpRight />
         </Link>
@@ -165,7 +183,9 @@ function Storage({ files }: Pick<SystemSummary, 'files'>) {
   }))
   return (
     <section className="surface fileChart">
-      <h2>File storage</h2>
+      <h2>
+        <HardDrive /> File storage
+      </h2>
       <div className="storageTotal">
         <strong>{size(total)}</strong> across {countText(files.reduce((sum, f) => sum + f.count, 0))}{' '}
         files
@@ -204,7 +224,9 @@ function Records() {
   const max = Math.max(1, ...rows.map((r) => r.count))
   return (
     <section className="surface recordChart">
-      <h2>Workspace records</h2>
+      <h2>
+        <Database /> Workspace records
+      </h2>
       {rows.map(({ kind, label, count }) => (
         <Link
           key={kind}
@@ -217,7 +239,7 @@ function Records() {
           }
         >
           {label}
-          <span>
+          <span aria-hidden>
             <i style={{ width: `${(100 * count) / max}%` }} />
           </span>
           <b>{countText(count)}</b>
@@ -231,7 +253,9 @@ function Policies() {
   const { settings: s } = useOps()
   return (
     <section className="surface systemPolicy">
-      <h2>Workspace settings</h2>
+      <h2>
+        <Settings /> Workspace settings
+      </h2>
       <div>
         <CalendarClock />
         Work hours{' '}
@@ -255,7 +279,10 @@ function Policies() {
       </div>
       <div>
         <KeyRound />
-        Session duration <b>{s.sessionHours} h</b>
+        Web / Android sessions{' '}
+        <b>
+          {s.sessionHours} h / {phoneSessionDays} days
+        </b>
       </div>
       <div>
         <Upload />
@@ -281,10 +308,11 @@ function System() {
       <div className="surface systemIdentity">
         <img src={settings.logo ? `/api/files/${settings.logo}?thumbnail=1` : '/mark.svg'} alt="" />
         <div className="grow">
-          <h2>
-            {settings.appName} · {settings.company}
-          </h2>
-          <small>{location.origin}</small>
+          <h2>{settings.appName}</h2>
+          <small className="systemWorkspaceMeta">
+            {settings.company && <span>{settings.company}</span>}
+            <span>{location.origin}</span>
+          </small>
         </div>
         <div className="systemRuntime">
           <span>
@@ -299,7 +327,9 @@ function System() {
         </div>
         <div className="systemRefresh">
           <div>
-            {settings.timezone}
+            <span>
+              <CalendarClock /> {settings.timezone}
+            </span>
             <small>
               {error
                 ? 'Refresh failed'
@@ -324,7 +354,7 @@ function System() {
           <Storage files={data.files} />
         </>
       ) : (
-        !error && <Loading rows={4} />
+        !error && <Loading compact />
       )}
       <Records />
       <Policies />
@@ -344,30 +374,49 @@ export default function Admin() {
   const tab = url.params.get('tab')
   if (tab === 'users' || tab === 'teams')
     return <Navigate replace to={{ pathname: '/directory', search: url.params.toString() }} />
-  const { activeKey, onChange } = url.tab(phone ? ['info'] : ['info', 'audit', 'changes'])
+  const { activeKey, onChange } = url.tab(
+    phone ? ['info', 'devices'] : ['info', 'devices', 'audit', 'changes'],
+  )
   return (
-    <div className="page adminPage">
-      <div className="toolbar">
-        <h1>Administration</h1>
-        {!phone && (
+    <div className={`page adminPage${phone ? '' : ' adminDesk'}`}>
+      <header className={`workOrbit adminBanner${phone ? '' : ' deskBanner'}`}>
+        <div className="orbitTitle">
+          <img src="/orbi-archive.svg" alt="" />
+          <h1>Administration</h1>
+        </div>
+        {phone ? (
+          <Button
+            aria-label={activeKey === 'devices' ? 'System' : 'Devices'}
+            icon={activeKey === 'devices' ? <ShieldCheck /> : <Smartphone />}
+            onClick={() => onChange(activeKey === 'devices' ? 'info' : 'devices')}
+          />
+        ) : (
           <Segmented
             aria-label="Administration section"
             value={activeKey}
             onChange={onChange}
             options={[
-              { value: 'info', label: 'System', icon: <PanelsTopLeft /> },
+              { value: 'info', label: 'System', icon: <ShieldCheck /> },
+              { value: 'devices', label: 'Devices', icon: <Smartphone /> },
               { value: 'audit', label: 'Audit log', icon: <ScrollText /> },
               { value: 'changes', label: 'Change log', icon: <History /> },
             ]}
           />
         )}
-        <div className="spacer" />
-        <Link to="/settings">
-          <Settings /> Settings
+        <Link className="adminSettingsLink" to="/settings" aria-label="Settings">
+          <Settings aria-hidden /> <span>Settings</span>
         </Link>
-      </div>
-      <div className="detailTabs">
-        {activeKey === 'info' ? (
+      </header>
+      <div
+        className="adminContent"
+        data-tab={activeKey}
+        role={activeKey === 'info' ? 'region' : undefined}
+        aria-label={activeKey === 'info' ? 'System overview' : undefined}
+        tabIndex={!phone && activeKey === 'info' ? 0 : undefined}
+      >
+        {activeKey === 'devices' ? (
+          <Devices />
+        ) : activeKey === 'info' ? (
           <System />
         ) : (
           <Feed key={activeKey} table audit={activeKey === 'audit'} />

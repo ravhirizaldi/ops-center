@@ -47,6 +47,7 @@ const icons: Record<string, LucideIcon> = {
   Tasks: ListChecks,
   Projects: FolderKanban,
   Open: Inbox,
+  Done: CircleCheck,
   Today: CalendarCheck,
   Overdue: ClockAlert,
   Upcoming: Clock,

@@ -8,9 +8,11 @@ import { Select } from './Pickers'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { deliveryModels, progress } from '@ops/shared'
 import { timelineEntries } from './timelineEntries'
+import { WorkButton } from './WorkGroup'
 import { dayjs, live, pending, projectGroups, titleOf, useOps } from './store'
 import { usePageURL } from './navigation'
 import { useFeedback } from './Feedback'
+import './workOrbit.css'
 export default function Timeline({
   projectId,
   children,
@@ -18,7 +20,8 @@ export default function Timeline({
   projectId?: string
   children?: React.ReactNode
 }) {
-  const { data, open, save, can, today, fmt, settings } = useOps()
+  const { data, open, move, can, today, fmt, settings, mobile } = useOps()
+  const desk = !mobile && !projectId
   const url = usePageURL(),
     message = useFeedback()
   const [filter, set] = url.field('project'),
@@ -112,8 +115,7 @@ export default function Timeline({
           return reset((v) => v + 1)
         }
         try {
-          await save(e.k, {
-            ...e.row,
+          await move(e.k, e.row, {
             start: dayjs(a).format('YYYY-MM-DD'),
             end: dayjs(b).format('YYYY-MM-DD'),
           })
@@ -163,17 +165,25 @@ export default function Timeline({
   }, [signature, mode, rev, today, settings.timezone, settings.dateFormat])
   return (
     <div className="page timelinePage">
-      <div className="toolbar">
+      <div className={desk ? 'workOrbit deskBanner' : 'toolbar'}>
         {children}
         {!projectId && (
           <>
-            <h1>Timeline</h1>
+            {desk ? (
+              <div className="orbitTitle">
+                <img src="/orbi-clock.svg" alt="" />
+                <h1>Timeline</h1>
+              </div>
+            ) : (
+              <h1>Timeline</h1>
+            )}
             <Segmented
               options={['All', ...deliveryModels].map(viewOption)}
               value={model}
               onChange={(model) => url.update({ model, project: '', expand: '' })}
             />
             <Select
+              aria-label="Filter timeline by project"
               allowClear
               showSearch={{ optionFilterProp: 'label' }}
               placeholder="All projects"
@@ -186,7 +196,7 @@ export default function Timeline({
             />
           </>
         )}
-        <div className="spacer" />
+        {!desk && <div className="spacer" />}
         <Segmented options={['Day', 'Week', 'Month'].map(viewOption)} value={mode} onChange={zoom} />
       </div>
       <div className="timelineLegend">
@@ -218,6 +228,7 @@ export default function Timeline({
                       icon={shown ? <ChevronDown /> : <ChevronRight />}
                     />
                   )}
+                  {(k === 'tasks' || k === 'schedules') && <WorkButton kind={k} row={row} />}
                   <button className="plain" title={titleOf(row)} onClick={() => open(k, row.id)}>
                     {titleOf(row)}
                     <small>

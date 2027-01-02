@@ -6,7 +6,7 @@ import { Select } from './Pickers'
 import { z } from 'zod'
 import { documentSchema, visibility, type ProjectDocument, type Sharing } from '@ops/shared'
 import { api, options, useOps } from './store'
-import { Loading, Retry } from './Feedback'
+import { Loading, Retry, SaveButton } from './Feedback'
 
 export function AccessFields() {
   const { data } = useOps()
@@ -199,9 +199,9 @@ export function ManageAccess({
               previews and pending requests for{' '}
               {docs.length === 1 ? 'this file' : `all ${docs.length} files`}.
             </p>
-            <Button htmlType="submit" loading={busy} type="primary">
+            <SaveButton htmlType="submit" loading={busy}>
               Save access
-            </Button>
+            </SaveButton>
           </Form>
         </>
       )}

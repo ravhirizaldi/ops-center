@@ -26,6 +26,10 @@ import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val io = Executors.newSingleThreadExecutor()
+    private val updates = Executors.newSingleThreadExecutor()
+    private var installer: Intent? = null
+    private var updateScheduled = false
+    private var foregroundSession = 0L
     private lateinit var channel: MethodChannel
     private var document: Pair<MethodChannel.Result,String?>? = null
     @Deprecated("FlutterActivity dispatches activity results through this callback")
@@ -75,11 +79,19 @@ class MainActivity : FlutterActivity() {
     override fun onResume() {
         super.onResume()
         Pager.foreground = true
+        AppUpdates.onChecked = { channel.invokeMethod("releaseChecked", null) }
+        Pager.onChange = { alertsOnly -> channel.invokeMethod("live",alertsOnly) }
+        Pager.onWorkspace = { channel.invokeMethod("workspaceChange",it) }
         contentResolver.registerContentObserver(Settings.Secure.getUriFor(screenshotKey), false, screenshotObserver)
         updateCapture()
     }
     override fun onPause() {
+        foregroundSession++
+        AppUpdates.onChecked = null
+        installer = null
         Pager.foreground = false
+        Pager.onChange = null
+        Pager.onWorkspace = null
         contentResolver.unregisterContentObserver(screenshotObserver)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         stopPreview()
@@ -111,6 +123,7 @@ class MainActivity : FlutterActivity() {
         Pager.setup(this)
         channel=MethodChannel(engine.dartExecutor.binaryMessenger,"ops/device")
         channel.setMethodCallHandler { call,result ->
+            val session = foregroundSession
             when(call.method) {
                 "pickDocument","saveDocument" -> {
                     if (document != null) return@setMethodCallHandler result.error("file","File picker already open.",null)
@@ -130,7 +143,7 @@ class MainActivity : FlutterActivity() {
                 "intent" -> {
                     val id=intent.getStringExtra("incident")?.takeIf { Regex("(drill:)?[0-9a-f-]{36}").matches(it) }
                     val shortcut = intent.action?.removePrefix("$packageName.")?.takeIf {
-                        it in listOf("activity","task","event","inbox","pager")
+                        it in listOf("activity","task","event","inbox","pager","update")
                     }
                     setIntent(Intent())
                     val page = Pager.criticalPage
@@ -151,7 +164,47 @@ class MainActivity : FlutterActivity() {
                         })
                 }
                 "appVersion" -> result.success("${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-                "health" -> result.success(Pager.health(this))
+                "checkUpdate", "downloadUpdate", "prepareUpdate" -> updates.execute {
+                    try {
+                        val hash = call.arguments as? String ?: ""
+                        when (call.method) {
+                            "checkUpdate" -> {
+                                val release = AppUpdates.check(applicationContext, call.arguments == true)
+                                result.success(release?.toString())
+                            }
+                            "downloadUpdate" -> {
+                                AppUpdates.download(applicationContext, hash) { percent ->
+                                    runOnUiThread { if (!isDestroyed) channel.invokeMethod("downloadProgress", percent) }
+                                }
+                                result.success(null)
+                            }
+                            else -> {
+                                val intent = AppUpdates.prepare(applicationContext, hash)
+                                runOnUiThread {
+                                    installer = intent.takeIf { session == foregroundSession }
+                                    result.success(null)
+                                }
+                            }
+                        }
+                    } catch (e: Exception) {
+                        result.error("update", if (e is Rejected) e.message else
+                            "Could not complete the update. Check your connection and storage.", null)
+                    }
+                }
+                "installUpdate" -> {
+                    val pending = installer
+                    installer = null
+                    if (pending == null || !hasWindowFocus() || !Pager.foreground ||
+                        Pager.busyForUpdate() || !Device.get(this).connected()) {
+                        result.error("update", "Return to Orbitail and finish any active pages first.", null)
+                    } else runCatching {
+                        val allowed = packageManager.canRequestPackageInstalls()
+                        startActivity(if (allowed) pending else Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:$packageName")))
+                        result.success(allowed)
+                    }.onFailure { result.error("update", "Android could not open the installer.", null) }
+                }
+                "health" -> result.success(Pager.health(this) + ("pagerOnly" to Device.get(this).pagerOnly))
                 "reviewedVendor" -> {
                     val vendor = Pager.health(this)["vendor"]
                     getSharedPreferences("permissions", MODE_PRIVATE).edit().putBoolean("reviewed:$vendor",true).apply()
@@ -179,6 +232,10 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "ensurePager" -> {
+                    if (!updateScheduled) {
+                        updateScheduled = true
+                        updates.execute { runCatching { AppUpdates.schedule(applicationContext) } }
+                    }
                     val prefs=getSharedPreferences("permissions", MODE_PRIVATE)
                     if (!getSystemService(NotificationManager::class.java).areNotificationsEnabled() &&
                         !prefs.getBoolean("asked",false) && !isFinishing && !isDestroyed) {
@@ -221,7 +278,7 @@ class MainActivity : FlutterActivity() {
                             "check" -> { device.checkDevice(); device.connected() }
                             "welcome" -> if (device.connected()) device.prefs.getString("firstName", null) else null
                             "login" -> {
-                                device.login(call.argument<String>("username")!!,call.argument<String>("password")!!)
+                                device.login(call.argument<String>("username")!!,call.argument<String>("password")!!,call.argument<String>("reason").orEmpty())
                                 true
                             }
                             "logout" -> {
@@ -256,6 +313,19 @@ class MainActivity : FlutterActivity() {
                                     form.writeTo(buffer)
                                     device.request(path,method,buffer.readByteArray(),form.contentType().toString())
                                 }
+                                if (call.argument<Boolean>("live") == true) {
+                                    require(method == "PUT" && photo == null && (
+                                        path.startsWith("tasks/") || path.startsWith("notifications/")))
+                                    val body = call.argument<String>("body").orEmpty()
+                                    runOnUiThread {
+                                        Pager.writeLive(request,path,body) { reply ->
+                                            val ack = reply.optJSONObject("result")
+                                            if (ack != null) result.success(ack.toString())
+                                            else result.error("server",reply.optString("error","Could not save changes."),null)
+                                        }
+                                    }
+                                    return@execute
+                                }
                                 device.send(request).also { response ->
                                     if (path == "me" && method == "GET" && device.connected()) {
                                         val first = org.json.JSONObject(response).getJSONObject("me")
@@ -269,13 +339,14 @@ class MainActivity : FlutterActivity() {
                         runOnUiThread { result.success(value) }
                     } catch(e:Exception) {
                         val error=when(e) {
-                            is Denied -> "blocked" to "Use the signed app on a secure, locked stock device."
+                            is Denied -> "blocked" to e.message
+                            is Review -> (if (e.pending) "pending" else "review") to e.message
                             is Expired -> "expired" to "Session expired. Sign in again."
                             is Rejected -> "server" to e.message
                             is java.io.IOException -> "offline" to "Could not reach Orbitail. Check your connection."
                             else -> "device" to "Secure device verification unavailable. Check Android security updates."
                         }
-                        if(e is Denied || e is Expired) stopService(Intent(this,Pager::class.java))
+                        if(e is Denied || e is Expired || e is Review) stopService(Intent(this,Pager::class.java))
                         runOnUiThread { result.error(error.first,error.second,null) }
                     }
                 }
@@ -284,6 +355,7 @@ class MainActivity : FlutterActivity() {
     }
     override fun onDestroy() {
         io.shutdown()
+        updates.shutdown()
         super.onDestroy()
     }
 }

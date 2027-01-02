@@ -1,8 +1,19 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+const release = crypto.randomUUID()
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    {
+      name: 'orbitail-release',
+      apply: 'build',
+      generateBundle() {
+        this.emitFile({ type: 'asset', fileName: 'release.json', source: JSON.stringify({ release }) })
+      },
+    },
+  ],
   define: {
+    'import.meta.env.VITE_RELEASE': JSON.stringify(release),
     'import.meta.env.VITE_ORBITAIL_BUILD': JSON.stringify(
       new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC',
     ),

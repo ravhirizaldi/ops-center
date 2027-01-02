@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Button, Progress, Spin, Upload, type UploadFile } from 'antd'
 import { Camera, CloudUpload, File as FileIcon, FolderOpen, Images, Paperclip, X } from 'lucide-react'
 import { acceptedDocuments } from '@ops/shared'
@@ -8,10 +8,59 @@ import { useOps } from './store'
 import { PhoneSheet } from './Pickers'
 import './documents.css'
 
-type Props = { label: string; busy?: boolean } & (
+type Props = { label: string; busy?: boolean; accept?: string; hint?: string } & (
   | { files: UploadFile[]; onFiles: (files: UploadFile[]) => void; single?: boolean; camera?: boolean }
   | { onFile: (file: File) => void; image?: boolean; limit?: number }
 )
+
+export function EmptyDocuments({ hint, children }: { hint: string; children?: ReactNode }) {
+  return (
+    <div className="surface libraryEmpty">
+      <img src="/orbi-archive.svg" alt="" />
+      <h2>No documents yet</h2>
+      <p>{hint}</p>
+      {children}
+    </div>
+  )
+}
+
+export function DropPrompt({
+  label,
+  single,
+  image,
+  hint,
+  limit,
+  busy,
+  onClick,
+}: {
+  label: string
+  single?: boolean
+  image?: boolean
+  hint?: string
+  limit: number
+  busy?: boolean
+  onClick?: () => void
+}) {
+  const { mobile } = useOps()
+  return (
+    <button type="button" className="dropPrompt" aria-label={label} disabled={busy} onClick={onClick}>
+      {busy ? <Spin /> : <CloudUpload />}
+      <span>
+        {mobile ? (
+          <strong>{label}</strong>
+        ) : (
+          <>
+            Drop {single ? 'a file' : 'files'} here or <strong>click to browse</strong>
+          </>
+        )}
+        <small>
+          {hint ??
+            `${image ? 'PNG or JPEG' : 'PDF, images, Office, text, data, code or ZIP'} · ${limit} MB ${single ? 'max' : 'each'}`}
+        </small>
+      </span>
+    </button>
+  )
+}
 
 function Photo({ file }: { file: File }) {
   const [src, setSrc] = useState<string>()
@@ -94,14 +143,15 @@ export function FileDrop(props: Props) {
         multiple={!single}
         maxCount={single ? 1 : undefined}
         fileList={'files' in props ? props.files : []}
-        accept={image ? 'image/png,image/jpeg' : acceptedDocuments}
+        accept={image ? 'image/png,image/jpeg' : (props.accept ?? acceptedDocuments)}
         beforeUpload={(file) => {
           if (
             !file.size ||
             file.size > limit * 1048576 ||
             (image && !['image/png', 'image/jpeg'].includes(file.type))
           ) {
-            message.error(`Choose a non-empty ${image ? 'PNG or JPEG' : 'file'} up to ${limit} MB.`)
+            const size = limit < 1 ? `${limit * 1024} KiB` : `${limit} MB`
+            message.error(`Choose a non-empty ${image ? 'PNG or JPEG' : 'file'} up to ${size}.`)
             return Upload.LIST_IGNORE
           }
           if ('onFile' in props) {
@@ -142,22 +192,14 @@ export function FileDrop(props: Props) {
         )}
       >
         {!camera && (
-          <button type="button" className="dropPrompt" aria-label={props.label} disabled={props.busy}>
-            {props.busy ? <Spin /> : <CloudUpload />}
-            <span>
-              {mobile ? (
-                <strong>{props.label}</strong>
-              ) : (
-                <>
-                  Drop {single ? 'a file' : 'files'} here or <strong>click to browse</strong>
-                </>
-              )}
-              <small>
-                {image ? 'PNG or JPEG' : 'PDF, images, Office, text, data, code or ZIP'} · {limit} MB{' '}
-                {single ? 'max' : 'each'}
-              </small>
-            </span>
-          </button>
+          <DropPrompt
+            label={props.label}
+            busy={props.busy}
+            single={single}
+            image={image}
+            hint={props.hint}
+            limit={limit}
+          />
         )}
       </Drop>
     </>

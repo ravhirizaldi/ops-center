@@ -1,7 +1,7 @@
 import { lazy, Suspense, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useNavigate } from 'react-router'
-import { App, Button, Checkbox, Drawer, Form, Input, InputNumber, Modal, Space, Switch } from 'antd'
+import { App, Button, Checkbox, Drawer, Form, Input, InputNumber, Space, Switch } from 'antd'
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons'
 import {
   serviceCoverage,
@@ -18,7 +18,7 @@ import {
   states,
   type Row,
 } from '@ops/shared'
-import { dayjs, projectGroups, useGuard, useOps, api, options, type Editor } from './store'
+import { dayjs, projectGroups, useGuard, useOps, options, type Editor } from './store'
 import { ZodError } from 'zod'
 import { Clock, PhoneDate, DrawerDate, DrawerRange } from './Clock'
 import { AssignmentPicker, AutoComplete, MultiChoice, Select } from './Pickers'
@@ -85,7 +85,7 @@ const required = new Set([
   'weight',
   'password',
 ])
-import { discardChanges, useFeedback } from './Feedback'
+import { discardChanges, drawerSize, SaveButton, useFeedback } from './Feedback'
 export function EditDrawer({ kind, row, initial, followUpOf, close }: Editor & { close: () => void }) {
   const navigate = useNavigate()
   const { settings, me, data, admin, today, save, edit, mobile, fmt } = useOps()
@@ -95,7 +95,7 @@ export function EditDrawer({ kind, row, initial, followUpOf, close }: Editor & {
   const { modal } = App.useApp()
   const message = useFeedback()
   const [form] = Form.useForm(),
-    [busy, set] = useState(false),
+    [busy, set] = useState<false | 'save' | 'another'>(false),
     [dirty, mark] = useState(false)
   useGuard(dirty)
   const timed = ['schedules', 'availability', 'standby'].includes(kind)
@@ -290,9 +290,10 @@ export function EditDrawer({ kind, row, initial, followUpOf, close }: Editor & {
     )
   else if (kind === 'schedules') fields.splice(fields.indexOf('project'), 0, 'client')
   async function submit(input: Record<string, unknown>) {
+    if (busy) return
     const repeat = another.current
     another.current = false
-    set(true)
+    set(repeat ? 'another' : 'save')
     try {
       const out = { ...input, id: row?.id, version: row?.version } as Record<string, unknown>
       const logo = input.logo instanceof File ? input.logo : undefined
@@ -370,7 +371,15 @@ export function EditDrawer({ kind, row, initial, followUpOf, close }: Editor & {
     const choose = (vals: readonly string[]) => <Select options={options(vals)} />
     if (key === 'status')
       return choose(
-        states[kind as keyof typeof states].filter((v) => admin || v !== 'Cancelled' || r.status === v),
+        states[kind as keyof typeof states].filter((v) => {
+          if (kind === 'schedules' && v === 'In Progress') return r.status === v
+          return (
+            admin ||
+            v !== 'Cancelled' ||
+            r.status === v ||
+            (kind === 'schedules' && row?.organizer === me.id)
+          )
+        }),
       )
     if (key === 'type') return choose(eventTypes)
     if (key === 'projectType') return choose(settings.projectTypes)
@@ -446,12 +455,16 @@ export function EditDrawer({ kind, row, initial, followUpOf, close }: Editor & {
         <Select
           allowClear
           showSearch={{ optionFilterProp: 'label' }}
-          disabled={!visitProject}
-          placeholder={visitProject ? 'Optional' : 'Select a project first'}
+          disabled={onsite && !visitProject}
+          placeholder={
+            visitProject ? 'Optional' : onsite ? 'Select a project first' : 'Task without a project'
+          }
           notFoundContent="No matching tasks"
           options={data.tasks
             .filter(
-              (t) => (!t.archived && t.project === visitProject) || t.id === form.getFieldValue('task'),
+              (t) =>
+                (!t.archived && t.project === (visitProject ?? null)) ||
+                t.id === form.getFieldValue('task'),
             )
             .map((t) => ({ value: t.id, label: t.title }))}
         />
@@ -572,7 +585,7 @@ export function EditDrawer({ kind, row, initial, followUpOf, close }: Editor & {
       open
       rootClassName="recordEditor"
       push={!mobile}
-      size={mobile ? '100%' : 580}
+      size={mobile ? '100%' : drawerSize.editor}
       title={
         recurring
           ? origin && !row
@@ -589,28 +602,28 @@ export function EditDrawer({ kind, row, initial, followUpOf, close }: Editor & {
       onClose={cancel}
       footer={
         <Space wrap>
-          <Button
-            loading={busy}
-            type="primary"
+          <SaveButton
+            loading={busy === 'save'}
+            disabled={busy === 'another'}
             onClick={() => {
               another.current = false
               form.submit()
             }}
-          >
-            Save
-          </Button>
+          />
           {kind === 'projects' && !row && !origin && (
-            <Button
-              disabled={busy}
+            <SaveButton
+              type="default"
+              loading={busy === 'another'}
+              disabled={busy === 'save'}
               onClick={() => {
                 another.current = true
                 form.submit()
               }}
             >
               Save &amp; add another
-            </Button>
+            </SaveButton>
           )}
-          <Button disabled={busy} onClick={cancel}>
+          <Button disabled={!!busy} onClick={cancel}>
             Cancel
           </Button>
         </Space>
@@ -645,7 +658,7 @@ export function EditDrawer({ kind, row, initial, followUpOf, close }: Editor & {
             form.setFieldsValue({
               client: project?.client,
               project: project?.client ? project.id : null,
-              task: null,
+              ...(!project?.client && { task: null }),
             })
           }
           if ((onsite || kind === 'schedules') && 'client' in changed)
@@ -727,9 +740,11 @@ export function EditDrawer({ kind, row, initial, followUpOf, close }: Editor & {
               key={key}
               name={key}
               extra={
-                kind === 'schedules' && key === 'description' && (eventType ?? r.type) === 'Meeting'
-                  ? 'Paste a meeting link for a Join button, or a Zoom invite in English or Indonesian to fill the title and time.'
-                  : undefined
+                kind === 'schedules' && key === 'status' && row
+                  ? 'Events start and finish automatically. Choose Cancelled if the event didn’t happen.'
+                  : kind === 'schedules' && key === 'description' && (eventType ?? r.type) === 'Meeting'
+                    ? 'Paste a meeting link for a Join button, or a Zoom invite in English or Indonesian to fill the title and time.'
+                    : undefined
               }
               className={
                 [
@@ -812,49 +827,5 @@ export function ClientInput({ placeholder, ...props }: { placeholder?: string })
     >
       <Input maxLength={250} placeholder={placeholder} />
     </AutoComplete>
-  )
-}
-export function Password({ user, close }: { user: string; close: () => void }) {
-  const message = useFeedback()
-  const [busy, set] = useState(false)
-  const { me, run, endSession } = useOps(),
-    self = user === me.id
-  const [form] = Form.useForm()
-  return (
-    <Modal
-      open
-      title={self ? 'Change password' : 'Reset password'}
-      onCancel={close}
-      onOk={() => form.submit()}
-      okText="Save and revoke sessions"
-      confirmLoading={busy}
-    >
-      <Form
-        layout="vertical"
-        form={form}
-        onFinishFailed={({ errorFields }) =>
-          message.error(errorFields[0].errors[0], 'Check your password')
-        }
-        onFinish={async (v) => {
-          set(true)
-          const ok = await run(() => api('password', 'POST', { user, ...v }), 'Password changed').catch(
-            () => null,
-          )
-          set(false)
-          if (!ok) return
-          close()
-          if (self) endSession()
-        }}
-      >
-        {self && (
-          <Form.Item label="Current password" name="current" rules={[{ required: true }]}>
-            <Input.Password autoComplete="current-password" />
-          </Form.Item>
-        )}
-        <Form.Item label="New password" name="password" rules={[{ required: true, min: 12, max: 128 }]}>
-          <Input.Password autoComplete="new-password" />
-        </Form.Item>
-      </Form>
-    </Modal>
   )
 }

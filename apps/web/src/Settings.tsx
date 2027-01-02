@@ -13,11 +13,10 @@ import {
   NotebookPen,
   PanelLeft,
   Rows3,
-  Save,
   ShieldCheck,
 } from 'lucide-react'
 import { Clock } from './Clock'
-import { useFeedback } from './Feedback'
+import { SaveButton, useFeedback } from './Feedback'
 import {
   categoryAccess,
   visibility,
@@ -28,9 +27,10 @@ import {
   type Settings,
 } from '@ops/shared'
 import { api, options, useGuard, useOps, useUI } from './store'
-import { Password } from './Editor'
+import { Password } from './Password'
 import Logo from './Logo'
 import { PushPreference, VapidSettings, requiresPush } from './PushPreference'
+import './workOrbit.css'
 import './settings.css'
 
 const sections = [
@@ -131,7 +131,7 @@ const captions: Record<keyof Settings, string> = {
   allowOverlaps: 'Allow overlapping availability',
   standbyCategories: 'Standby categories',
   fileLimitMB: 'Attachment limit (MB)',
-  sessionHours: 'Session duration (hours)',
+  sessionHours: 'Web session duration (hours)',
   enableUploads: 'Allow file uploads',
 }
 export default function Preferences() {
@@ -256,7 +256,10 @@ export default function Preferences() {
   }
   const personal = (
     <section id="personal" className="surface settingsSection">
-      <h2>Personal preferences</h2>
+      <h2>
+        <Monitor aria-hidden />
+        Personal preferences
+      </h2>
       <p>Display changes apply immediately on this device.</p>
       <PushPreference />
       {displayOptions.map(({ key, label, icon: Icon }) => (
@@ -285,14 +288,16 @@ export default function Preferences() {
   )
   return (
     <div className="page settingsPage">
-      <div className="toolbar">
-        <h1>Settings</h1>
+      <div className={mobile ? 'toolbar' : 'workOrbit deskBanner'}>
+        <div className={mobile ? undefined : 'orbitTitle'}>
+          {!mobile && <img src="/orbi-service.svg" alt="" />}
+          <h1>Settings</h1>
+        </div>
         <div className="spacer" />
         {admin && (
           <>
             {dirty && (
               <Button
-                type="text"
                 disabled={busy}
                 onClick={() => {
                   form.resetFields()
@@ -302,15 +307,9 @@ export default function Preferences() {
                 Discard
               </Button>
             )}
-            <Button
-              type="primary"
-              icon={<Save />}
-              disabled={!dirty}
-              loading={busy}
-              onClick={() => form.submit()}
-            >
+            <SaveButton disabled={!dirty} loading={busy} onClick={() => form.submit()}>
               Save settings
-            </Button>
+            </SaveButton>
           </>
         )}
       </div>
@@ -351,9 +350,12 @@ export default function Preferences() {
             onFinish={submit}
           >
             {personal}
-            {sections.map(({ id, title, description, fields }) => (
+            {sections.map(({ id, title, icon: Icon, description, fields }) => (
               <section id={id} key={id} className="surface settingsSection">
-                <h2>{title}</h2>
+                <h2>
+                  <Icon aria-hidden />
+                  {title}
+                </h2>
                 <p>{description}</p>
                 <div className="fields">{fields.map(field)}</div>
                 {id === 'projects' && <VapidSettings />}

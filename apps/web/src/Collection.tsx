@@ -3,7 +3,7 @@ import { lazy, Suspense, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Dropdown, MultiChoice, PhoneSheet, Popover, Select } from './Pickers'
 import { Link, useNavigate } from 'react-router'
-import { directoryTabs, usePageURL, useTableURL } from './navigation'
+import { directoryTabs, milestonePath, usePageURL, useTableURL } from './navigation'
 import {
   App,
   Avatar,
@@ -11,7 +11,6 @@ import {
   Checkbox,
   ConfigProvider,
   DatePicker,
-  Drawer,
   Form,
   InputNumber,
   Modal,
@@ -65,6 +64,7 @@ import {
   type Row,
 } from '@ops/shared'
 import { Contract, ProjectWork, serviceUsage } from './ProjectSummary'
+import { ServiceCounts } from './WorkGroup'
 import { PhoneDate } from './Clock'
 import {
   currentStatus,
@@ -80,7 +80,9 @@ import {
   useUI,
 } from './store'
 import { Loading, PageLoader, Retry } from './Feedback'
+import { RecordMenu } from './LabShortcut'
 import './portfolio.css'
+import { useWorkSidebar } from './WorkSidebar'
 const Board = lazy(() => import('./Board'))
 const Planning = lazy(() => import('./Planning'))
 const PhoneRecords = lazy(() => import('./PhoneWork').then((m) => ({ default: m.PhoneRecords })))
@@ -171,7 +173,7 @@ export function Person({ id }: { id?: string | null }) {
   )
 }
 export function TaskStatus({ row }: { row: Row }) {
-  const { can, save, admin, mobile } = useOps()
+  const { can, move, admin, mobile } = useOps()
   if (row.archived || !can('tasks', row)) return <Status value={row.status} />
   const choices = states.tasks.filter((s) => admin || s !== 'Cancelled')
   return (
@@ -184,7 +186,7 @@ export function TaskStatus({ row }: { row: Row }) {
         items: choices.map((s) => ({ key: s, label: s })),
         onClick: ({ key }) => {
           const status = choices.find((choice) => choice === key)
-          if (status && status !== row.status) void save('tasks', { ...row, status }).catch(() => {})
+          if (status && status !== row.status) void move('tasks', row, { status }).catch(() => {})
         },
       }}
     >
@@ -339,7 +341,17 @@ function MoveProject({ row, close }: { row: Row; close: () => void }) {
     </Modal>
   )
 }
-export function Actions({ kind, row, compact = false }: { kind: Kind; row: Row; compact?: boolean }) {
+export function Actions({
+  kind,
+  row,
+  compact = false,
+  menu = false,
+}: {
+  kind: Kind
+  row: Row
+  compact?: boolean
+  menu?: boolean
+}) {
   const { can, edit, admin, save, mobile, run, open, me, data } = useOps()
   const { modal } = App.useApp()
   const visit = !row.archived && onsiteDuty(kind, row)
@@ -397,6 +409,57 @@ export function Actions({ kind, row, compact = false }: { kind: Kind; row: Row; 
         ? `${titleOf(row)} will move to the archive. Links and history are kept. An administrator can restore it.`
         : undefined
   const archive = () => save(kind, { ...row, archived: !row.archived }).catch(() => null)
+  async function confirmArchive() {
+    if (
+      await modal.confirm({
+        title,
+        content: description ?? titleOf(row),
+        okText: visit ? 'Delete' : action,
+        okButtonProps: { danger: !row.archived },
+      })
+    )
+      await archive()
+  }
+  if (menu) {
+    return (
+      <>
+        <RecordMenu
+          href={kind === 'milestones' ? milestonePath(row.project, row.id) : `/${kind}/${row.id}`}
+          items={
+            permitted
+              ? [
+                  editable
+                    ? { key: 'edit', label: 'Edit', icon: <Pencil />, onClick: () => edit(kind, row) }
+                    : null,
+                  client
+                    ? { key: 'upstream', label: upstreamAction, icon: <Handshake />, onClick: promote }
+                    : null,
+                  movable
+                    ? {
+                        key: 'move',
+                        label: destination,
+                        icon: <ArrowRightLeft />,
+                        onClick: () => move(row),
+                      }
+                    : null,
+                  canArchive ? { type: 'divider' } : null,
+                  canArchive
+                    ? {
+                        key: 'archive',
+                        label: action,
+                        icon: actionIcon,
+                        danger: !row.archived,
+                        onClick: confirmArchive,
+                      }
+                    : null,
+                ]
+              : []
+          }
+        />
+        {moving && <MoveProject row={moving} close={() => move(undefined)} />}
+      </>
+    )
+  }
   if (!permitted) return null
   if (mobile) {
     return (
@@ -451,15 +514,7 @@ export function Actions({ kind, row, compact = false }: { kind: Kind; row: Row; 
                   icon={actionIcon}
                   onClick={async () => {
                     close()
-                    if (
-                      await modal.confirm({
-                        title,
-                        content: description ?? titleOf(row),
-                        okText: visit ? 'Delete' : action,
-                        okButtonProps: { danger: !row.archived },
-                      })
-                    )
-                      await archive()
+                    await confirmArchive()
                   }}
                 >
                   {action}
@@ -522,8 +577,12 @@ export function Actions({ kind, row, compact = false }: { kind: Kind; row: Row; 
     </Space>
   )
 }
+const portfolioSlots = Array.from({ length: 12 }, (_, i) => (
+  <span className="portfolioSlot" aria-hidden key={`slot-${i}`} />
+))
+
 function PortfolioSwitch({ services, select }: { services: boolean; select: (model: string) => void }) {
-  const { data, today, settings } = useOps()
+  const { data, today, settings, mobile } = useOps()
   return (
     <div className="portfolioSwitch" role="group" aria-label="Delivery model">
       {deliveryModels.map((model, i) => {
@@ -543,7 +602,7 @@ function PortfolioSwitch({ services, select }: { services: boolean; select: (mod
                 {active} active · {watch} {i ? 'expiring soon' : 'at risk'}
               </small>
             </div>
-            <img src={i ? '/orbi-service.svg' : '/orbi-survey.svg'} alt="" />
+            {mobile && <img src={i ? '/orbi-service.svg' : '/orbi-survey.svg'} alt="" />}
           </button>
         )
       })}
@@ -558,9 +617,7 @@ export function ProjectCard({ row }: { row: Row }) {
   const client = data.clients.find((c) => c.id === row.clientId)
   const tasks = data.tasks.filter((t) => t.project === row.id && !t.archived && t.status !== 'Cancelled')
   const open = tasks.filter(pending)
-  const used = row.allocatedHours
-    ? Math.round(((row.usedMinutes ?? 0) * 100) / (60 * row.allocatedHours))
-    : null
+  const percent = progress(tasks)
   return (
     <article
       data-model={service ? 'service' : 'project'}
@@ -590,46 +647,50 @@ export function ProjectCard({ row }: { row: Row }) {
         </span>
       )}
       {mobile ? (
-        <ProjectWork row={row} compact />
+        service ? (
+          <ServiceCounts row={row} tasks={tasks} />
+        ) : (
+          <ProjectWork row={row} compact />
+        )
       ) : (
         <>
           <span className="cardFact">
             {[row.projectType, upstream || row.salesChannel].filter(Boolean).join(' · ')}
           </span>
           <div className="cardWork">
-            <div className="portfolioGauge">
-              <Progress
-                type="circle"
-                size={46}
-                strokeWidth={10}
-                percent={service && used !== null ? Math.min(100, used) : progress(tasks)}
-                strokeColor={service ? '#269e89' : '#9370e1'}
-                format={(n) => (service && used !== null ? `${used}%` : `${n}%`)}
-              />
-              <div>
-                <strong>
-                  {service && used !== null
-                    ? serviceUsage(row)
-                    : `${tasks.length - open.length} of ${tasks.length} tasks done`}
-                </strong>
-                <small>
-                  {service ? (
-                    <ProjectWork row={row} compact />
-                  ) : (
-                    <>
-                      <CalendarDays /> Target · <Due row={row} />
-                    </>
-                  )}
-                </small>
-              </div>
-            </div>
-            {row.contractStart || row.contractEnd ? (
-              <div className="line">
-                <Contract row={row} />
-              </div>
+            {service ? (
+              <ServiceCounts row={row} tasks={tasks} />
             ) : (
-              <span className="muted">No contract dates</span>
+              <div className="portfolioGauge">
+                <strong>{`${tasks.length - open.length}/${tasks.length} tasks done`}</strong>
+                <Progress
+                  size={{ height: 4 }}
+                  percent={Math.min(100, percent)}
+                  showInfo={false}
+                  strokeColor={percent === 100 ? 'var(--green)' : '#9370e1'}
+                  railColor="var(--line)"
+                />
+                <b>{percent}%</b>
+              </div>
             )}
+            <small className="portfolioTarget">
+              {service ? (
+                row.allocatedHours ? (
+                  serviceUsage(row)
+                ) : null
+              ) : (
+                <>
+                  <CalendarDays /> Target · <Due row={row} />
+                </>
+              )}
+            </small>
+            <div className="line">
+              {row.contractStart || row.contractEnd ? (
+                <Contract row={row} />
+              ) : (
+                <small className="muted">No contract dates</small>
+              )}
+            </div>
           </div>
         </>
       )}
@@ -670,16 +731,18 @@ export function GridTable({
   kind,
   rows,
   short = false,
+  profileWork = false,
   projectTasks = false,
   services = false,
-  directory = false,
+  bounded = false,
 }: {
   kind: Kind
   rows: Row[]
   short?: boolean
+  profileWork?: boolean
   projectTasks?: boolean
   services?: boolean
-  directory?: boolean
+  bounded?: boolean
 }) {
   const table = useTableURL<Row>('', services ? 'service.' : '')
   const { open, fmt, project, data, now, settings, mobile, today, name, can } = useOps(),
@@ -693,19 +756,24 @@ export function GridTable({
     width = 155,
     sort: (r: Row) => string | number = (r) => String(r[key as keyof Row] ?? ''),
   ) {
-    if (!short && hidden[services ? 'services' : kind]?.includes(key)) return
+    if (
+      !short &&
+      !profileWork &&
+      hidden[projectTasks ? 'projectTasks' : services ? 'services' : kind]?.includes(key)
+    )
+      return
     cols.push({
       key,
       fixed: !short && key === 'title' ? 'start' : undefined,
       sortOrder: table.order(key),
       title,
-      width,
+      width: profileWork && key === 'title' ? undefined : width,
       render: (_, r) => render(r),
       sorter: (a, b) => String(sort(a)).localeCompare(String(sort(b)), undefined, { numeric: true }),
     })
   }
   const person = (key: 'member' | 'owner' | 'organizer' | 'assignee' | 'backup', label: string) =>
-    add(key, label, (r) => <Person id={r[key]} />, 188)
+    add(key, label, (r) => <Person id={r[key]} />, profileWork ? 166 : 188)
   const related = () =>
     add(
       'project',
@@ -741,6 +809,28 @@ export function GridTable({
             onClick={() => open('projects', r.id)}
           />
         </div>
+      ) : profileWork ? (
+        <div className="memberWorkTitle">
+          <button className="record" onClick={() => open(kind, r.id)}>
+            {titleOf(r)}
+          </button>
+          {r.project && (
+            <button className="plain" onClick={() => open('projects', r.project!)}>
+              <FolderKanban aria-hidden />
+              {project(r.project)}
+            </button>
+          )}
+          {r.location && <small>{r.location}</small>}
+        </div>
+      ) : projectTasks ? (
+        <>
+          <button className="record" onClick={() => open('tasks', r.id)}>
+            {titleOf(r)}
+          </button>
+          <small>
+            <Priority row={r} />
+          </small>
+        </>
       ) : (
         <button className="record" onClick={() => open(kind, r.id)}>
           {kind === 'users' && <MemberAvatar user={r} size={26} />}
@@ -833,7 +923,7 @@ export function GridTable({
     }
   }
   const taskPeople = () => {
-    if (!projectTasks) related()
+    if (!projectTasks && !profileWork) related()
     person('assignee', 'Assignee')
   }
   if (kind === 'tasks' && !short) taskPeople()
@@ -849,27 +939,44 @@ export function GridTable({
       (r) => (kind === 'tasks' ? <TaskStatus row={r} /> : <Status value={r.status} />),
       kind === 'tasks' ? (short ? 136 : 150) : 128,
     )
-  if (kind === 'tasks')
+  if (kind === 'tasks' && !projectTasks)
     add(
       'priority',
       'Priority',
       (r) => <Priority row={r} />,
-      106,
+      profileWork ? 116 : 106,
       (r) => priorities.indexOf(r.priority!),
     )
-  if (projectTasks) {
-    add(
-      'dateRange',
-      'Date range',
-      (r) => (
-        <>
-          {r.start && r.start !== r.end && `${fmt(r.start)} – `}
-          <Due row={r} />
-        </>
-      ),
-      230,
-      (r) => r.end ?? '',
-    )
+  if (profileWork) {
+    if (kind === 'tasks') {
+      add('start', 'Start date', (r) => fmt(r.start), 128)
+      add('end', 'Due date', (r) => <Due row={r} />, 128)
+    } else {
+      add(
+        'start',
+        'Date',
+        (r) => {
+          const start = fmt(r.start, 'date')
+          const end = fmt(r.allDay ? dayjs(r.end).subtract(1, 'ms').toISOString() : r.end, 'date')
+          return start === end ? (
+            start
+          ) : (
+            <>
+              {start}
+              <small>to {end}</small>
+            </>
+          )
+        },
+        140,
+      )
+      add(
+        'time',
+        'Time',
+        (r) => (r.allDay ? 'All day' : `${fmt(r.start, 'time')} – ${fmt(r.end, 'time')}`),
+        164,
+        (r) => (r.allDay ? '' : dayjs(r.start).tz(settings.timezone).format('HH:mm')),
+      )
+    }
   } else if (!['users', 'teams', 'clients', 'upstreams', 'projects'].includes(kind)) {
     if (!short && kind !== 'milestones' && kind !== 'tasks')
       add('start', 'Start', (r) => fmt(r.start), 190)
@@ -879,17 +986,19 @@ export function GridTable({
       (r) => <Due row={r} />,
       short ? 120 : kind === 'tasks' ? 135 : 190,
     )
-    if (!short && kind === 'tasks') add('start', 'Start', (r) => fmt(r.start), 135)
+    if (!short && kind === 'tasks' && !projectTasks) add('start', 'Start', (r) => fmt(r.start), 135)
   }
-  if (['availability', 'schedules', 'standby', 'milestones'].includes(kind)) {
+  if (!profileWork && ['availability', 'schedules', 'standby', 'milestones'].includes(kind)) {
     related()
     add('location', 'Location / area', (r) => r.location || r.area)
     if (kind === 'availability') add('client', 'Client', (r) => r.client)
   }
-  if (!short && rows.some((row) => can(kind, row)))
+  if (!short && !projectTasks && rows.some((row) => can(kind, row)))
     cols.push({
       key: 'edit',
       fixed: 'end',
+      title: profileWork ? 'Actions' : undefined,
+      align: profileWork ? 'center' : undefined,
       width: kind === 'projects' || kind === 'clients' ? 130 : 106,
       render: (_, row) => <Actions kind={kind} row={row} compact />,
     })
@@ -898,7 +1007,7 @@ export function GridTable({
       size={compact || short ? 'small' : 'middle'}
       rowKey="id"
       className="gridtable"
-      sticky={!directory}
+      sticky={!bounded}
       onChange={table.onChange}
       pagination={
         short
@@ -912,7 +1021,10 @@ export function GridTable({
       }
       columns={cols}
       dataSource={rows}
-      scroll={{ x: cols.reduce((n, c) => n + Number(c.width), 0), y: directory ? '100%' : undefined }}
+      scroll={{
+        x: cols.reduce((n, c) => n + Number(c.width ?? 200), 0),
+        y: bounded ? '100%' : undefined,
+      }}
     />
   )
 }
@@ -923,10 +1035,9 @@ const columnLabels: Record<string, string> = {
   dates: 'Planned dates',
   owner: 'PM/PIC',
   contractEnd: 'Contract / target',
-  dateRange: 'Date range',
 }
 const views: Partial<Record<Kind, string[]>> = {
-  tasks: ['Table', 'Board', 'Calendar'],
+  tasks: ['Table', 'Calendar'],
   projects: ['Grid', 'Table'],
   schedules: ['Calendar', 'Table'],
 }
@@ -950,8 +1061,10 @@ export function Collection({ kind, projectId }: { kind: Kind; projectId?: string
   const pageURL = usePageURL()
   const services = kind === 'projects' && pageURL.params.get('model') === deliveryModels[1]
   const url = usePageURL(services ? 'service.' : '')
+  const projectTasks = kind === 'tasks' && !!projectId
   const ui = useUI(),
-    choices = views[kind]
+    choices = projectTasks ? ['Table', 'Board'] : views[kind]
+  const [allColumns, showAllColumns] = useState(false)
   const savedView = kind === 'projects' ? ui.projectViews?.[me.id] : undefined
   const [requestedView, setView] = url.field(
     'view',
@@ -969,6 +1082,12 @@ export function Collection({ kind, projectId }: { kind: Kind; projectId?: string
       : 'List'
     : requestedView
   const taskQueue = kind === 'tasks' && !projectId
+  const taskDesk = taskQueue && !mobile
+  const portfolioDesk = kind === 'projects' && !mobile
+  const directoryDesk = directory && !mobile
+  const banner = taskDesk || portfolioDesk || directoryDesk
+  const side = useWorkSidebar(kind)
+  const [period, setPeriod] = url.field('filter', 'All', ['Open', 'Overdue', 'Today', 'Done'])
   const [scope] = url.field('scope', 'Team', ['Mine', 'Team'])
   const [q, search] = url.field('q'),
     [status, filter] = url.field('status'),
@@ -985,7 +1104,7 @@ export function Collection({ kind, projectId }: { kind: Kind; projectId?: string
   const delayed = useDelay(q)
   const term = (directory ? q : delayed).toLowerCase()
   const source: Row[] = listing.data ?? data[kind]
-  const rows = source.filter((r) => {
+  const matches = source.filter((r) => {
     const ids = people(r)
     if (
       !!r.archived !== archive ||
@@ -1036,6 +1155,15 @@ export function Collection({ kind, projectId }: { kind: Kind; projectId?: string
       return false
     return true
   })
+  const open = taskDesk && !archive ? matches.filter(pending) : []
+  const queues = {
+    All: matches,
+    Open: open,
+    Overdue: open.filter((r) => r.end! < today),
+    Today: open.filter((r) => r.end === today),
+    Done: taskDesk ? matches.filter((r) => r.status === 'Done') : [],
+  }
+  const rows = taskDesk && !archive ? queues[period as keyof typeof queues] : matches
   if (directory) rows.sort((a, b) => byName.compare(titleOf(a), titleOf(b)))
   const headings: Record<Kind, string> = {
     users: 'Directory',
@@ -1055,13 +1183,18 @@ export function Collection({ kind, projectId }: { kind: Kind; projectId?: string
         data.projects.some((p) => (!projectId || p.id === projectId) && people(p).includes(me.id))
       : can(kind)
   const statuses = states[kind as keyof typeof states]
-  const projectTasks = kind === 'tasks' && !!projectId
   const board = view === 'Board'
-  const displayKey = board ? `board:${me.id}` : services ? 'services' : kind
+  const displayKey = board
+    ? `board:${me.id}`
+    : projectTasks
+      ? 'projectTasks'
+      : services
+        ? 'services'
+        : kind
   const removables =
     kind === 'tasks'
       ? projectTasks
-        ? ['priority', 'assignee', 'dateRange']
+        ? ['assignee', 'end']
         : ['priority', 'project', 'assignee', 'start', 'end']
       : kind === 'users'
         ? ['position', 'team', 'contact', 'username']
@@ -1130,8 +1263,8 @@ export function Collection({ kind, projectId }: { kind: Kind; projectId?: string
       )}
     </>
   )
-  const [filtersOpen, setFiltersOpen] = useState(false)
-  const panel = kind === 'projects' && !mobile
+  const panel = portfolioDesk || taskDesk
+  const filterTitle = taskDesk ? 'Task filters' : services ? 'Service filters' : 'Project filters'
   const clearFilters = (
     <Button
       onClick={() => {
@@ -1147,6 +1280,7 @@ export function Collection({ kind, projectId }: { kind: Kind; projectId?: string
           person: '',
           q: '',
           archived: '',
+          ...(taskDesk && { filter: '' }),
           page: '',
         })
       }}
@@ -1157,9 +1291,8 @@ export function Collection({ kind, projectId }: { kind: Kind; projectId?: string
   const filterButton = (
     <Button
       icon={<Funnel />}
-      onClick={panel ? () => setFiltersOpen(true) : undefined}
       type={
-        (kind === 'projects' && filterCount) ||
+        (board && filterCount) ||
         priority ||
         project ||
         archive ||
@@ -1172,13 +1305,13 @@ export function Collection({ kind, projectId }: { kind: Kind; projectId?: string
           : 'default'
       }
     >
-      Filters{(mobile || kind === 'projects') && filterCount > 0 ? ` (${filterCount})` : ''}
+      Filters{(mobile || board) && filterCount > 0 ? ` (${filterCount})` : ''}
     </Button>
   )
   const filterFields = (
     <div className={panel ? 'projectFilters' : 'stack recordFilters'}>
-      {panel && <h3>Work</h3>}
-      {(mobile || kind === 'projects') && primaryFilters}
+      {panel && !taskDesk && <h3>Work</h3>}
+      {(mobile || panel || board) && primaryFilters}
       {['projects', 'tasks'].includes(kind) && (
         <Select
           allowClear
@@ -1247,7 +1380,7 @@ export function Collection({ kind, projectId }: { kind: Kind; projectId?: string
   )
   return (
     <div
-      className={`page${mobile ? ' phoneCollection' : ''}${directory ? ' directoryPage' : ''}${kind === 'projects' ? ' portfolio' : ''}`}
+      className={`page${mobile ? ' phoneCollection' : ''}${directory ? ' directoryPage' : ''}${kind === 'projects' ? ' portfolio' : ''}${panel ? ' workDesk' : ''}${taskDesk ? ' taskDesk' : ''}${board ? ' projectBoard' : ''}`}
     >
       {mobile && projectId ? (
         allowed &&
@@ -1262,8 +1395,39 @@ export function Collection({ kind, projectId }: { kind: Kind; projectId?: string
           />
         )
       ) : (
-        <div className={directory ? 'toolbar directoryToolbar' : 'toolbar'}>
-          {!projectId && <h1>{headings[kind]}</h1>}
+        <div
+          className={`${banner ? 'workOrbit deskBanner' : 'toolbar'}${directory ? ' directoryToolbar' : ''}`}
+        >
+          {directoryDesk || portfolioDesk ? (
+            <div className="orbitTitle">
+              <img
+                src={
+                  directoryDesk
+                    ? '/orbi-directory.svg'
+                    : services
+                      ? '/orbi-service.svg'
+                      : '/orbi-survey.svg'
+                }
+                alt=""
+              />
+              <h1>{headings[kind]}</h1>
+            </div>
+          ) : taskDesk ? (
+            <div className="orbitTitle">
+              <img src="/orbi-logbook.svg" alt="" />
+              <div>
+                <h1>Tasks</h1>
+                <span>
+                  {archive
+                    ? `${countText(rows.length)} archived`
+                    : `${countText(open.length)} open · ${countText(queues.Overdue.length)} overdue`}
+                </span>
+              </div>
+            </div>
+          ) : (
+            !projectId && <h1>{headings[kind]}</h1>
+          )}
+          {banner && <div className="spacer" />}
           {taskQueue && (
             <Segmented
               aria-label="Show tasks for"
@@ -1284,14 +1448,27 @@ export function Collection({ kind, projectId }: { kind: Kind; projectId?: string
               <Segmented
                 aria-label="Directory section"
                 value={kind}
-                options={directoryOptions.map((item) => ({ ...item, icon: viewIcon(item.value) }))}
+                options={directoryOptions.map(({ value, label }) => ({
+                  value,
+                  icon: viewIcon(value),
+                  label: (
+                    <>
+                      {label}
+                      <b className="directoryCount">
+                        {countText(
+                          (value === kind ? source : data[value]).filter((r) => !r.archived).length,
+                        )}
+                      </b>
+                    </>
+                  ),
+                }))}
                 onChange={url.tab(tabs).onChange}
               />
             ))}
           {choices && !mobile && (
             <Segmented value={view} options={choices.map(viewOption)} onChange={changeView} />
           )}
-          <div className="spacer" />
+          {!banner && <div className="spacer" />}
           {kind === 'schedules' && (
             <Button onClick={() => logWork({ project: project || undefined })} icon={<Plus />}>
               Add activity
@@ -1311,47 +1488,64 @@ export function Collection({ kind, projectId }: { kind: Kind; projectId?: string
       {kind === 'projects' && (
         <PortfolioSwitch services={services} select={(model) => pageURL.update({ model })} />
       )}
+      {panel &&
+        side.sidebar(
+          filterTitle,
+          <>
+            {taskDesk && !archive && (
+              <div className="workChoices" role="group" aria-label="Filter tasks">
+                {Object.entries(queues).map(([label, items]) => (
+                  <button
+                    key={label}
+                    aria-pressed={label === period}
+                    onClick={() => setPeriod(label === 'All' ? '' : label)}
+                  >
+                    {viewIcon(label)}
+                    {label}
+                    <span>{countText(items.length)}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {filterFields}
+          </>,
+          clearFilters,
+        )}
       <div className={tableView ? 'surface flush recordTable' : 'collectionViews'}>
-        <ConfigProvider componentSize={tableView && !mobile ? 'small' : 'middle'}>
+        <ConfigProvider componentSize={tableView && !mobile && !banner ? 'small' : 'middle'}>
           <div className="toolbar filters">
+            {panel && side.trigger(filterTitle, filterCount)}
             <Input
               allowClear
-              placeholder={kind === 'projects' ? 'Search name, code or client' : 'Search'}
+              placeholder={
+                taskDesk || board
+                  ? 'Search tasks'
+                  : kind === 'projects'
+                    ? 'Search name, code or client'
+                    : 'Search'
+              }
               prefix={<Search />}
               aria-label={`Search ${services ? 'recurring services' : labels[kind].toLowerCase()}`}
               value={q}
               onChange={(e) => search(e.target.value)}
             />
-            {!mobile && kind !== 'projects' && primaryFilters}
-            {panel ? (
-              <>
-                {filterButton}
-                <Drawer
-                  title={services ? 'Service filters' : 'Project filters'}
-                  open={filtersOpen}
-                  onClose={() => setFiltersOpen(false)}
-                  size={420}
-                  footer={
-                    <div className="row">
-                      {clearFilters}
-                      <div className="spacer" />
-                      <Button type="primary" onClick={() => setFiltersOpen(false)}>
-                        Done
-                      </Button>
-                    </div>
-                  }
-                >
-                  <ConfigProvider componentSize="middle">{filterFields}</ConfigProvider>
-                </Drawer>
-              </>
-            ) : (
+            {!mobile && !panel && !board && primaryFilters}
+            {!panel && (
               <Popover trigger="click" title="Filters & display" content={filterFields}>
                 {filterButton}
               </Popover>
             )}
             <div className="spacer" />
             <span className="muted">
-              {countText(rows.length)} {rows.length === 1 ? 'record' : 'records'}
+              {taskDesk && !archive && `${period} · `}
+              {countText(rows.length)}{' '}
+              {taskDesk || board
+                ? rows.length === 1
+                  ? 'task'
+                  : 'tasks'
+                : rows.length === 1
+                  ? 'record'
+                  : 'records'}
             </span>
             {(tableView || board) && (
               <Popover
@@ -1367,42 +1561,45 @@ export function Collection({ kind, projectId }: { kind: Kind; projectId?: string
                         Compact rows
                       </Checkbox>
                     )}
-                    {(board
-                      ? [
-                          ...(newProjectId ? [] : ['Project']),
-                          'Priority',
-                          'Due date',
-                          'Checklist',
-                          'People',
-                        ]
-                      : removables
-                    ).map((col) => (
-                      <Checkbox
-                        key={col}
-                        checked={!ui.hidden[displayKey]?.includes(col)}
-                        onChange={(e) =>
-                          ui.set({
-                            hidden: {
-                              ...ui.hidden,
-                              [displayKey]: e.target.checked
-                                ? ui.hidden[displayKey].filter((v) => v !== col)
-                                : [...(ui.hidden[displayKey] ?? []), col],
-                            },
-                          })
-                        }
-                      >
-                        {services && col === 'owner' ? 'Service manager' : (columnLabels[col] ?? col)}
+                    {board && (
+                      <Checkbox checked={allColumns} onChange={(e) => showAllColumns(e.target.checked)}>
+                        Show all columns
                       </Checkbox>
-                    ))}
+                    )}
+                    {(board ? ['Priority', 'Due date', 'Checklist', 'People'] : removables).map(
+                      (col) => (
+                        <Checkbox
+                          key={col}
+                          checked={!ui.hidden[displayKey]?.includes(col)}
+                          onChange={(e) =>
+                            ui.set({
+                              hidden: {
+                                ...ui.hidden,
+                                [displayKey]: e.target.checked
+                                  ? ui.hidden[displayKey].filter((v) => v !== col)
+                                  : [...(ui.hidden[displayKey] ?? []), col],
+                              },
+                            })
+                          }
+                        >
+                          {projectTasks && col === 'end'
+                            ? 'Due date'
+                            : services && col === 'owner'
+                              ? 'Service manager'
+                              : (columnLabels[col] ?? col)}
+                        </Checkbox>
+                      ),
+                    )}
                     {board && (
                       <Button
                         size="small"
-                        onClick={() =>
+                        onClick={() => {
+                          showAllColumns(false)
                           ui.set({
                             hidden: { ...ui.hidden, [displayKey]: [] },
                             boards: { ...ui.boards, [me.id]: { columns: [], cards: [], collapsed: [] } },
                           })
-                        }
+                        }}
                       >
                         Reset board layout
                       </Button>
@@ -1419,17 +1616,24 @@ export function Collection({ kind, projectId }: { kind: Kind; projectId?: string
         </ConfigProvider>
         <Suspense fallback={<Loading />}>
           {directory && listing.error && <Retry error={listing.error} retry={listing.refetch} />}
-          {view === 'Board' ? (
-            <Board rows={rows} projectId={newProjectId} hidden={ui.hidden[displayKey] ?? []} />
+          {board && projectId ? (
+            <Board
+              rows={rows}
+              projectId={projectId}
+              allColumns={allColumns}
+              hidden={ui.hidden[displayKey] ?? []}
+            />
           ) : view === 'Calendar' ? (
             <Planning projectId={newProjectId} tasks={rows} />
           ) : view === 'Grid' ? (
-            <div className="scroll">
+            <div className="scroll portfolioGrid">
               <div className="cards">
                 {rows.map((r) => (
                   <ProjectCard key={r.id} row={r} />
                 ))}
+                {rows.length > 0 && portfolioSlots}
               </div>
+              {rows.length > 0 && <div className="cards portfolioFill">{portfolioSlots}</div>}
               {!rows.length && (
                 <Empty
                   image="/quiet-orbit.svg"
@@ -1444,7 +1648,7 @@ export function Collection({ kind, projectId }: { kind: Kind; projectId?: string
               rows={rows}
               projectTasks={projectTasks}
               services={services}
-              directory={directory}
+              bounded={directory || taskDesk}
             />
           )}
         </Suspense>

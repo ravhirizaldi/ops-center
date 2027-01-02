@@ -1,40 +1,34 @@
+.shell .main:has(.personalDesk) {
+  padding: 0;
+  background: var(--paper);
+}
 .main:has(.personalDesk)::before {
   display: none;
 }
 .dashGrid.personalDesk {
-  padding-top: 16px;
-  grid-template-columns: minmax(0, 1.55fr) minmax(345px, 1fr);
-  align-items: start;
-  gap: 20px;
+  flex: 1;
+  grid-template-columns: minmax(0, 1.2fr) minmax(380px, 1fr);
+  grid-template-rows: auto 1fr;
+  gap: 0;
 }
-.flightDeck {
-  position: relative;
-  isolation: isolate;
-  grid-column: 1/-1;
+.main .workOrbit.flightDeck {
   display: grid;
-  grid-template-columns: 1.3fr 1fr 0.9fr;
-  align-items: center;
-  gap: 18px;
-  border-radius: 24px;
-  background: linear-gradient(110deg, #271b4f, #6648ac 64%, #422778);
-  padding: 22px clamp(20px, 3vw, 56px);
-  color: white;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  gap: clamp(14px, 1.6vw, 28px);
+  padding: 14px 22px;
 }
-.flightDeck::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: 0 29% 0 29%;
-  background: url('/orbit.svg') center / cover no-repeat;
-  mask-image: linear-gradient(90deg, transparent, black 18% 82%, transparent);
+.workOrbit.flightDeck::before {
+  inset: 0 34% 0 32%;
+  background-position: center 65%;
+  mask-image: linear-gradient(90deg, transparent, black 40% 65%, transparent);
 }
 .flightDeck h1 {
   font:
-    750 clamp(28px, 3vw, 46px)/1.15 Bricolage,
+    750 clamp(26px, 2.3vw, 34px)/1.15 Bricolage,
     sans-serif;
   letter-spacing: -0.04em;
   color: inherit;
-  margin: 10px 0;
+  margin: 6px 0;
   overflow-wrap: anywhere;
 }
 .flightLocation,
@@ -53,59 +47,72 @@
 .flightDeck p,
 .flightLog span {
   font-size: 13px;
-  color: #f2edff;
+  color: var(--orbit-muted);
   margin: 0;
 }
 .flightLocation svg {
-  color: #8ef1d7;
+  color: light-dark(#5941b1, #8ef1d7);
 }
-.flightDeck img {
-  width: 100%;
-  max-height: 174px;
-  margin: -14px auto;
+.main .flightDeck img {
+  width: clamp(88px, 9vw, 136px);
+  height: 106px;
+  margin-block: -6px;
+}
+.flightDeck .workspaceCounts {
+  flex-direction: column;
+  align-items: stretch;
+}
+.flightDeck .workspaceCounts a {
+  border-radius: 8px;
+  background: #ffffffa6;
+}
+.flightDeck .workspaceCounts b {
+  margin-left: auto;
 }
 .flightReport {
-  display: grid;
-  justify-items: start;
-  gap: 10px;
-  padding-left: 15%;
-  border-left: 1px dashed #ffffff6b;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-left: 20px;
+  border-left: 1px solid light-dark(#49309333, #ffffff42);
 }
-.flightReport .ant-btn {
+.dark .flightReport .ant-btn {
   color: #321e5f;
   background: #c2f6e8;
   border-color: transparent;
   font-weight: 650;
 }
 .flightLog {
-  color: white;
+  color: var(--orbit-ink);
 }
 .flightLog:hover,
 .flightLog:hover span {
-  color: #a5ffde;
+  color: light-dark(#493093, #a5ffde);
 }
 .flightLog strong {
   display: block;
   margin: 6px 0;
   font:
-    700 clamp(24px, 2.6vw, 40px) Bricolage,
+    700 26px/1.1 Bricolage,
     sans-serif;
   letter-spacing: -0.04em;
 }
 .flightQueue {
   min-width: 0;
+  padding-inline: 18px;
 }
 @media (min-width: 991px) {
   .flightQueue {
+    align-self: start;
     position: sticky;
-    top: calc(var(--nav-height) + 12px);
-    max-height: calc(100dvh - var(--nav-height) - 24px);
+    top: var(--nav-height);
+    max-height: calc(100dvh - var(--nav-height));
     overflow-y: auto;
   }
   .flightQueue .workSwitch {
     position: sticky;
     top: 0;
-    background: var(--bg);
+    background: var(--paper);
     z-index: 1;
   }
 }
@@ -161,8 +168,9 @@
   border-radius: 20px;
 }
 .workFilters button[aria-pressed='true'] {
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--soft);
+  color: var(--blue);
+  font-weight: 600;
 }
 .workSwitch button:not([aria-pressed='true']):hover,
 .workFilters button:not([aria-pressed='true']):hover,
@@ -173,13 +181,14 @@
   background: var(--soft);
 }
 .flightRow {
-  padding: 12px;
+  padding: 11px 4px;
   gap: 8px;
   flex-wrap: wrap;
-  margin: 8px 0;
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.flightRow:hover,
+.flightRow:focus-within {
+  background: var(--bg);
 }
 .flightRow > button:first-child {
   flex: 1 1 145px;
@@ -220,15 +229,15 @@
   font-size: 13px;
 }
 .dayTicket {
-  background: var(--paper);
-  box-shadow: 0 5px 22px #301d5810;
-  border: 1px solid var(--line);
-  border-radius: 22px;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--line);
   min-width: 0;
 }
 .dayTicket header {
+  flex-wrap: wrap;
   justify-content: space-between;
-  padding: 18px 20px 10px;
+  padding: 10px 18px;
 }
 .dayTicket h2 {
   font:
@@ -241,7 +250,7 @@
   grid-template-columns: repeat(7, 1fr);
   padding: 0 12px 12px;
   gap: 8px;
-  border-bottom: 1px dashed var(--line);
+  border-bottom: 1px solid var(--line);
 }
 .ticketDates button {
   background: none;
@@ -251,8 +260,8 @@
   text-align: center;
   font-size: 12px;
   color: var(--muted);
-  border-radius: 14px;
-  padding: 10px 0;
+  border-radius: 9px;
+  padding: 7px 0;
 }
 .ticketSummary,
 .ticketSummary a {
@@ -295,6 +304,7 @@
   color: var(--paper);
 }
 .ticketTrack {
+  flex: 1;
   padding: 0 18px 0 26px;
 }
 .ticketTrack > div {
@@ -332,32 +342,62 @@
 }
 .dayTicket footer {
   padding: 14px 20px;
-  border-top: 1px dashed var(--line);
+  border-top: 1px solid var(--line);
   color: var(--muted);
   font-size: 12px;
+}
+@media (max-width: 1150px) {
+  .flightReport {
+    flex-direction: column;
+    align-items: start;
+    gap: 6px;
+    padding-left: 14px;
+  }
+  .workOrbit.flightDeck::before {
+    display: none;
+  }
 }
 @media (max-width: 990px) {
   .dashGrid.personalDesk {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+  }
+  .dayTicket {
+    border-right: none;
+    border-bottom: 1px solid var(--line);
   }
   .workSwitch {
     gap: 8px;
   }
 }
-@media (max-width: 700px) {
-  .flightDeck::before {
-    inset: 0 0 40% 55%;
+@media (max-width: 900px) {
+  .main .workOrbit.flightDeck {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 8px 16px;
+    padding: 12px 16px;
   }
+  .flightDeck .workspaceCounts {
+    grid-column: 1/3;
+    flex-direction: row;
+  }
+  .flightReport {
+    grid-column: 3;
+    grid-row: 1/3;
+  }
+}
+@media (max-width: 700px) {
   .ticketDates {
     gap: 5px;
     padding-inline: 8px;
   }
-  .flightDeck {
-    grid-template-columns: 1.4fr 1fr;
+  .main .workOrbit.flightDeck {
+    grid-template-columns: auto minmax(0, 1fr);
   }
   .flightReport,
   .flightLog {
     grid-column: 1/-1;
+    grid-row: auto;
+    flex-direction: row;
     display: flex;
     align-items: center;
     gap: 12px;

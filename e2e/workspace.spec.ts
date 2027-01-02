@@ -9,6 +9,34 @@ async function signIn(page: Page, username = login.username) {
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.locator('.personalDesk .flightDeck h1')).toBeVisible({ timeout: 15000 })
 }
+test('Orbi reacts to each failed sign-in and respects reduced motion', async ({ page }) => {
+  await page.route('**/api/login/config', (route) => route.fulfill({ json: { sitekey: '' } }))
+  await page.route('**/api/login', (route) =>
+    route.fulfill({ status: 401, json: { error: 'Invalid username or password' } }),
+  )
+  await page.goto('/')
+  await page.getByLabel('Username').fill('pilot')
+  const password = page.getByLabel('Password', { exact: true })
+  await password.fill('wrong')
+  await expect(page.locator('.pilotPaw').first()).toHaveCSS('transform', 'none')
+  await page.evaluate(() => {
+    document.addEventListener('animationstart', (event) => {
+      if (event.animationName === 'loginShake') {
+        document.body.dataset.shakes = String(Number(document.body.dataset.shakes || 0) + 1)
+      }
+    })
+  })
+  for (const count of ['1', '2']) {
+    await password.press('Enter')
+    await expect(page.getByRole('alert')).toHaveText('Invalid username or password')
+    await expect(page.locator('body')).toHaveAttribute('data-shakes', count)
+  }
+  await password.fill('retry')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(page.locator('.pilotHead')).toHaveCSS('animation-name', 'none')
+  await expect(page.locator('.loginRelay')).toHaveCSS('animation-name', 'none')
+})
 test('phone sign-in fits with verification and field errors in both orientations', async ({ page }) => {
   await page.route('**/api/login/config', (route) => route.fulfill({ json: { sitekey: 'test' } }))
   await page.route('https://challenges.cloudflare.com/**', (route) =>
@@ -45,6 +73,20 @@ test('phone sign-in fits with verification and field errors in both orientations
     ])
     expect(bounds).toEqual([width, height])
   }
+})
+test('board is scoped to a project and can reveal empty stages', async ({ page }) => {
+  await signIn(page)
+  await page.goto('/tasks?view=Board')
+  await expect(page.locator('.taskDesk .gridtable')).toBeVisible()
+  await expect(page.locator('.taskDesk').getByText('Calendar', { exact: true })).toBeVisible()
+  await expect(page.locator('.taskDesk').getByText('Board', { exact: true })).toHaveCount(0)
+  const { items } = await (await page.request.get('/api/projects')).json()
+  await page.goto(`/projects/${items[0].id}?tab=tasks&view=Board&q=empty-${Date.now()}`)
+  await expect(page.locator('.board .lane')).toHaveCount(4)
+  await expect(page.locator('.projectBoard').getByText('Calendar', { exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Card details' }).click()
+  await page.getByText('Show all columns').click()
+  await expect(page.locator('.board .lane')).toHaveCount(7)
 })
 test('two sessions receive task creates, comments, files and archive changes', async ({
   page,
@@ -301,7 +343,7 @@ test('all main routes fit desktop and tablet viewports', async ({ page }) => {
     'team-activities': '.dailyScroll',
     weekly: '.reportBody',
     monthly: '.reportBody',
-    submissions: '.ant-table',
+    submissions: '.reportCards',
     schedules: '.fc',
     timeline: '.gantt',
     renewals: '.renewalTools',
@@ -355,13 +397,16 @@ test('all main routes fit desktop and tablet viewports', async ({ page }) => {
         })
       await expect.poll(overflow, { message: route + ': ' + width }).toEqual([0, 0])
       if (route === 'submissions' && width >= 700) {
-        const nestedScroll = await page.locator('main .ant-table-tbody').evaluate((body) => {
-          for (let el: HTMLElement | null = body; el && el !== document.body; el = el.parentElement) {
-            const y = getComputedStyle(el).overflowY
-            if (y === 'scroll' || (y === 'auto' && el.scrollHeight > el.clientHeight)) return true
-          }
-          return false
-        })
+        const nestedScroll = await page
+          .locator('main .reportCards')
+          .first()
+          .evaluate((body) => {
+            for (let el: HTMLElement | null = body; el && el !== document.body; el = el.parentElement) {
+              const y = getComputedStyle(el).overflowY
+              if (y === 'scroll' || (y === 'auto' && el.scrollHeight > el.clientHeight)) return true
+            }
+            return false
+          })
         expect(nestedScroll).toBe(false)
       }
       if ((route === 'schedules' && width >= 700) || route.startsWith('directory?')) {

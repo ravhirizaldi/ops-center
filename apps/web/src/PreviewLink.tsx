@@ -4,7 +4,12 @@ import { useOps } from './store'
 
 export function PreviewLink({ to, ...props }: LinkProps) {
   const { open } = useOps()
-  const [, key, id] = typeof to === 'string' ? (/^\/([^/]+)\/([^/?#]+)$/.exec(to) ?? []) : []
+  const [, key, id] =
+    typeof to === 'string'
+      ? (/^\/projects\/[^/?#]+\?tab=(milestones)&milestone=([^&#]+)$/.exec(to) ??
+        /^\/([^/]+)\/([^/?#]+)$/.exec(to) ??
+        [])
+      : []
   const kind = kinds.find((k) => k === key)
   if (!kind || !id) return <Link to={to} {...props} />
   return (

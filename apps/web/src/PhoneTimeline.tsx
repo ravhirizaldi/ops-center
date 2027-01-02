@@ -5,9 +5,10 @@ import { PreviewLink as Link } from './PreviewLink'
 import { deliveryModels, labels } from '@ops/shared'
 import { Status } from './Collection'
 import { Select } from './Pickers'
-import { usePageURL } from './navigation'
+import { milestonePath, usePageURL } from './navigation'
 import { dayjs, live, options, pending, projectGroups, titleOf, useOps } from './store'
 import { timelineEntries } from './timelineEntries'
+import { WorkButton } from './WorkGroup'
 
 const icons = { projects: FolderKanban, tasks: ListChecks, milestones: Flag, schedules: CalendarDays }
 
@@ -38,21 +39,31 @@ export default function PhoneTimeline({ projectId }: { projectId?: string }) {
           {groupByMonth && start.slice(0, 7) !== rows[i - 1]?.start.slice(0, 7) && (
             <h3>{dayjs(start).format('MMMM YYYY')}</h3>
           )}
-          <Link className="phoneItem" to={`/${k}/${row.id}${k === 'projects' ? '?tab=timeline' : ''}`}>
-            <Icon aria-hidden />
-            <div>
-              <small>{row.type || row.deliveryModel || labels[k]}</small>
-              <strong>{titleOf(row)}</strong>
-              <span className={overdue ? 'late' : undefined}>
-                {overdue ? 'Overdue · ' : ''}
-                {fmt(start)}
-                {end !== start && ` – ${fmt(end)}`}
-                {k === 'schedules' && !row.allDay && ` · ${fmt(row.start, 'time')}`}
-              </span>
-              <Status value={row.status} />
-            </div>
-            <ChevronRight aria-hidden />
-          </Link>
+          <div className="row">
+            <Link
+              className="phoneItem"
+              to={
+                k === 'milestones'
+                  ? milestonePath(row.project, row.id)
+                  : `/${k}/${row.id}${k === 'projects' ? '?tab=timeline' : ''}`
+              }
+            >
+              <Icon aria-hidden />
+              <div>
+                <small>{row.type || row.deliveryModel || labels[k]}</small>
+                <strong>{titleOf(row)}</strong>
+                <span className={overdue ? 'late' : undefined}>
+                  {overdue ? 'Overdue · ' : ''}
+                  {fmt(start)}
+                  {end !== start && ` – ${fmt(end)}`}
+                  {k === 'schedules' && !row.allDay && ` · ${fmt(row.start, 'time')}`}
+                </span>
+                <Status value={row.status} />
+              </div>
+              <ChevronRight aria-hidden />
+            </Link>
+            {(k === 'tasks' || k === 'schedules') && <WorkButton kind={k} row={row} />}
+          </div>
         </div>
       )
     })

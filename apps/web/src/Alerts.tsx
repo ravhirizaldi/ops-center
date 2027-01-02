@@ -27,9 +27,12 @@ import {
   people,
   drillState,
   type PagerDrill,
+  phoneReadiness,
+  type PhoneDirectory,
   severities,
   severityNames,
   type MonitoringAlert,
+  demoHostname,
   type AlertEvent,
   type AlertSource,
   type AlertOverview,
@@ -37,11 +40,12 @@ import {
 import { api, options, projectGroups, useOps } from './store'
 import { usePageURL } from './navigation'
 import { PhoneSheet, Select } from './Pickers'
-import { EmptyWork, Loading, Retry } from './Feedback'
+import { DrawerLoader, drawerSize, EmptyWork, Loading, Retry } from './Feedback'
 import { MemberAvatar, Person } from './Collection'
 import { useDaily } from './daily'
 import { Count } from './Count'
 import { AlertGuide, ProviderIcon } from './AlertGuide'
+import './workOrbit.css'
 import './alerts.css'
 
 const AlertSettings = lazy(() => import('./AlertSettings'))
@@ -60,6 +64,22 @@ type AlertRow = MonitoringAlert & {
 const priorities = severities.map((value) => ({ value, label: `${value} ${severityNames[value]}` }))
 function StandbyDrills({ close }: { close: () => void }) {
   const { data: workspace, run, name, fmt, now, settings } = useOps()
+  const fleet = useQuery<PhoneDirectory>({
+    queryKey: ['admin', 'phones'],
+    queryFn: () => api('admin/phones'),
+    refetchInterval: 60000,
+  })
+  const onDuty = [
+    ...new Set(
+      workspace.standby.filter((s) => !s.archived && s.start <= now && s.end > now).map((s) => s.member),
+    ),
+  ]
+  const uncovered = onDuty.filter(
+    (member) =>
+      !fleet.data?.phones.some(
+        (p) => p.user === member && phoneReadiness(p, Date.parse(now)) === 'Ready',
+      ),
+  )
   const [engineer, choose] = useState<string>()
   const [busy, setBusy] = useState(false)
   const { data, error, refetch } = useQuery<{ registered: string[]; history: PagerDrill[] }>({
@@ -83,6 +103,7 @@ function StandbyDrills({ close }: { close: () => void }) {
             ? api(`drills/${cancel.id}`, 'PUT', { action: 'cancel', version: cancel.version })
             : api('drills', 'POST', { engineer }),
         cancel ? 'Drill cancelled' : 'Standby drill queued',
+        'alerts',
       )
       if (!cancel) choose(undefined)
     } catch {
@@ -93,13 +114,26 @@ function StandbyDrills({ close }: { close: () => void }) {
     }
   }
   return (
-    <Drawer open title="Standby drills" size={490} onClose={close}>
+    <Drawer open title="Standby drills" size={drawerSize.editor} onClose={close}>
       {error ? (
         <Retry error={error} retry={refetch} />
       ) : !data ? (
-        <Loading />
+        <DrawerLoader />
       ) : (
         <div className="alertDetail">
+          <h3>Standby readiness</h3>
+          {fleet.data ? (
+            <p>
+              {onDuty.length - uncovered.length} of {onDuty.length} engineers on standby have a ready
+              phone.
+              {uncovered.length > 0 && (
+                <> Check coverage for {uncovered.map((id) => name(id)).join(', ')}.</>
+              )}{' '}
+              <Link to="/administration?tab=devices">View devices</Link>
+            </p>
+          ) : (
+            <p>{fleet.error ? 'Device health unavailable.' : 'Checking devices…'}</p>
+          )}
           <h3>Send a P1 drill</h3>
           <p>
             The engineer’s registered Android phones will sound a repeating alarm marked{' '}
@@ -276,12 +310,7 @@ function AlertDashboard({ params }: { params: URLSearchParams }) {
     queryFn: () => api(path),
   })
   if (error) return <Retry error={error} retry={refetch} />
-  if (!data)
-    return (
-      <div className="alertDashboardLoading">
-        <Loading rows={2} />
-      </div>
-    )
+  if (!data) return <Loading compact />
   const sum = (key: (typeof signals)[number]['key']) => data.open.reduce((n, row) => n + row[key], 0)
   const active = sum('waiting') + sum('owned')
   const total = active + sum('muted')
@@ -366,6 +395,7 @@ function Claim({ alert: a }: { alert: AlertRow }) {
         run(
           () => api(`alerts/${a.id}`, 'PUT', { action: 'acknowledge', version: a.version }),
           'Acknowledged',
+          'alerts',
         )
           .catch(() => {})
           .finally(() => setBusy(false))
@@ -456,7 +486,15 @@ function PhoneIncident({
     </article>
   )
 }
-function Queue({ params, open }: { params: URLSearchParams; open: (id: string) => void }) {
+function Queue({
+  params,
+  open,
+  scroll,
+}: {
+  params: URLSearchParams
+  open: (id: string) => void
+  scroll: boolean
+}) {
   const { project, fmt, now, name, phone, data: workspace } = useOps()
   const { page, go } = usePageURL()
   const path = 'alerts?' + params
@@ -468,7 +506,13 @@ function Queue({ params, open }: { params: URLSearchParams; open: (id: string) =
   if (!data) return <Loading />
   return (
     <>
-      <div className={phone && data.items.length ? 'phoneIncidents' : 'surface alertQueue'}>
+      <div
+        className={phone && data.items.length ? 'phoneIncidents' : 'surface alertQueue'}
+        key={scroll ? path : undefined}
+        role={scroll ? 'region' : undefined}
+        aria-label={scroll ? 'Recovered alerts' : undefined}
+        tabIndex={scroll ? 0 : undefined}
+      >
         {!phone && data.items.length > 0 && (
           <div className="incidentColumns" aria-hidden>
             <span>Severity</span>
@@ -590,6 +634,7 @@ function Note({ alert }: { alert: MonitoringAlert }) {
           activity,
         }),
       'Work note added',
+      'alerts',
     )
       .then(() => {
         setNote('')
@@ -795,6 +840,7 @@ function AlertDrawer({ id, scope, close }: { id: string; scope?: string; close: 
     run(
       () => api('alerts/' + id, 'PUT', { action, version: a?.version }),
       action === 'close' ? 'Closure confirmed' : 'Acknowledged',
+      'alerts',
     )
       .then(() => go(1))
       .catch(() => refetch())
@@ -830,7 +876,7 @@ function AlertDrawer({ id, scope, close }: { id: string; scope?: string; close: 
       }
       open
       onClose={close}
-      size={phone ? '100%' : 560}
+      size={phone ? '100%' : drawerSize.editor}
       push={false}
       extra={phone ? undefined : action}
       footer={phone && action ? <div className="phoneIncidentFooter">{action}</div> : undefined}
@@ -838,7 +884,7 @@ function AlertDrawer({ id, scope, close }: { id: string; scope?: string; close: 
       {error ? (
         <Retry error={error} retry={refetch} />
       ) : !a || !data ? (
-        <Loading />
+        <DrawerLoader />
       ) : scope && scope !== a.project ? (
         'Alert belongs to another project.'
       ) : (
@@ -870,14 +916,17 @@ function AlertDrawer({ id, scope, close }: { id: string; scope?: string; close: 
 }
 export default function Alerts({ scope }: { scope?: string }) {
   const { data, me, admin, phone } = useOps()
+  const desk = !scope && !phone
+  const demo = location.hostname === demoHostname
   const [drills, showDrills] = useState(false)
   const projects = data.projects
   const project = projects.find((p) => p.id === scope)
-  const available = phone
-    ? views.slice(0, 2)
-    : !scope || admin || (project && people(project).includes(me.id))
-      ? views
-      : views.filter((v) => v.value !== 'integrations')
+  const available = views.filter(({ value }) => {
+    if (value === 'documentation') return !phone && !scope
+    if (value === 'integrations')
+      return (demo || !phone) && (!scope || admin || (project && people(project).includes(me.id)))
+    return true
+  })
   const url = usePageURL(),
     navigate = useNavigate(),
     params = useParams()
@@ -886,8 +935,12 @@ export default function Alerts({ scope }: { scope?: string }) {
     'active',
     available.map((v) => v.value),
   )
+  const historyDesk = desk && view === 'history'
+  const bounded = desk && view !== 'active'
   const selected = (!scope && params.id) || url.params.get('alert')
   const customer = url.params.get('customer')
+  const integrationProject =
+    project ?? (demo && !scope ? projects.find((p) => p.id === url.params.get('project')) : undefined)
   const query = new URLSearchParams({ view, page: String(url.page) })
   for (const key of ['customer', 'project', 'severity', 'ack', 'responder', 'q']) {
     const value = url.params.get(key)
@@ -992,10 +1045,20 @@ export default function Alerts({ scope }: { scope?: string }) {
     )
   }
   return (
-    <section className={phone ? 'page alertCenter phoneAlerts' : 'page alertCenter'}>
-      <div className="toolbar">
-        {!scope && <h1>Alert Center</h1>}
-        {phone && (
+    <section
+      className={`page alertCenter ${phone ? 'phoneAlerts' : 'alertDesk'}${bounded ? ' alertViewport' : ''}`}
+      data-view={view}
+    >
+      <div className={desk ? 'workOrbit deskBanner' : 'toolbar'}>
+        {desk ? (
+          <div className="orbitTitle">
+            <img src="/orbi-lookout.svg" alt="" />
+            <h1>Alert Center</h1>
+          </div>
+        ) : (
+          !scope && <h1>Alert Center</h1>
+        )}
+        {phone && view !== 'integrations' && (
           <PhoneSheet
             inlineChoices
             title="Filters"
@@ -1029,11 +1092,13 @@ export default function Alerts({ scope }: { scope?: string }) {
       </div>
       {admin && !scope && drills && <StandbyDrills close={() => showDrills(false)} />}
       {view === 'documentation' ? (
-        <AlertGuide scope={scope} />
+        <AlertGuide scope={projects.find((p) => p.id === query.get('project'))?.id} />
       ) : view === 'integrations' ? (
-        <Suspense fallback={<Loading />}>
-          <AlertSettings project={project} />
-        </Suspense>
+        <div className="alertIntegrationsScroll" role="region" aria-label="Integrations" tabIndex={0}>
+          <Suspense fallback={<Loading />}>
+            <AlertSettings project={integrationProject} />
+          </Suspense>
+        </div>
       ) : (
         <>
           {view === 'active' && <AlertDashboard params={query} />}
@@ -1044,11 +1109,15 @@ export default function Alerts({ scope }: { scope?: string }) {
           )}
           {!phone && (
             <div className="queueTools">
-              <h2>{view === 'active' ? 'Incident queue' : 'Recovery history'}</h2>
+              {view === 'active' && <h2>Incident queue</h2>}
               {fields()}
             </div>
           )}
-          <Queue params={query} open={(alert) => url.update({ alert, 'incident.page': '' })} />
+          <Queue
+            params={query}
+            scroll={historyDesk}
+            open={(alert) => url.update({ alert, 'incident.page': '' })}
+          />
         </>
       )}
       {selected && (

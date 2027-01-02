@@ -19,7 +19,7 @@ export function PhoneAdd({
     const start = date && dayjs.tz(`${date} ${settings.hours.start}`, settings.timezone)
     edit('schedules', undefined, {
       project,
-      task: project ? task?.id : undefined,
+      task: task?.id,
       title: task?.title,
       ...(start && { start: start.toISOString(), end: start.add(1, 'hour').toISOString() }),
     })

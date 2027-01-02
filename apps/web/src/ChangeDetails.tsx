@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState } from 'react'
-import { Button, Modal, Segmented, Spin } from 'antd'
-import { Braces, CalendarDays, Clock3, FileClock, List, UserRound } from 'lucide-react'
+import { Button, Drawer, Segmented } from 'antd'
+import { Braces, Clock3, List, UserRound } from 'lucide-react'
+import { DrawerLoader, drawerSize } from './Feedback'
 import { kinds, type Activity, type Kind } from '@ops/shared'
 import { dayjs, titleOf, useOps } from './store'
 import { plain } from './Notes'
@@ -72,7 +73,7 @@ export function ChangeDetails({
   category: string
   close: () => void
 }) {
-  const { data, fmt, settings, name } = useOps()
+  const { data, fmt, settings, name, mobile } = useOps()
   const [view, setView] = useState('details')
   const before = parse(entry.before),
     after = parse(entry.after)
@@ -141,25 +142,15 @@ export function ChangeDetails({
     }
     return plain(value)
   }
-  const Icon = entry.kind === 'schedules' ? CalendarDays : FileClock
   return (
-    <Modal
+    <Drawer
       open
-      centered
-      width={compare ? 760 : 640}
+      size={mobile ? '100%' : drawerSize.preview}
+      push={false}
       className="changeDetails"
-      onCancel={close}
-      title={
-        <div className="changeHeading">
-          <Icon />
-          <div>
-            <small>
-              {category} · {entry.action}
-            </small>
-            <div title={title}>{title}</div>
-          </div>
-        </div>
-      }
+      styles={view === 'json' ? { body: { padding: 0, overflow: 'hidden' } } : undefined}
+      onClose={close}
+      title={`${category} · ${entry.action}`}
       footer={
         <div className="row">
           <Segmented
@@ -178,18 +169,23 @@ export function ChangeDetails({
         </div>
       }
     >
-      <div className="changeByline">
-        <span>
-          <UserRound />
-          {name(entry.actor)}
-        </span>
-        <time dateTime={entry.createdAt}>
-          <Clock3 />
-          {fmt(entry.createdAt)} · {settings.timezone}
-        </time>
-      </div>
+      {view === 'details' && (
+        <>
+          <h2 className="changeHeading">{title}</h2>
+          <div className="changeByline">
+            <span>
+              <UserRound />
+              {name(entry.actor)}
+            </span>
+            <time dateTime={entry.createdAt}>
+              <Clock3 />
+              {fmt(entry.createdAt)} · {settings.timezone}
+            </time>
+          </div>
+        </>
+      )}
       {view === 'json' ? (
-        <Suspense fallback={<Spin aria-label="Loading JSON viewer" />}>
+        <Suspense fallback={<DrawerLoader />}>
           <JsonTree data={{ before, after }} />
         </Suspense>
       ) : keys.length ? (
@@ -218,6 +214,6 @@ export function ChangeDetails({
       ) : (
         <p className="muted">No visible field changes. Open JSON for the full record.</p>
       )}
-    </Modal>
+    </Drawer>
   )
 }

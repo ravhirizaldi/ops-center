@@ -1,6 +1,13 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { z } from 'zod'
-import { alertContact, alertPolicy, alertSource, people, type AlertSource } from '@ops/shared'
+import {
+  alertContact,
+  alertPolicy,
+  alertSource,
+  demoHostname,
+  people,
+  type AlertSource,
+} from '@ops/shared'
 import { admin, body, fail, log, uuid, type Ctx } from './core'
 import { read } from './records'
 import { emailTransport } from './alertDelivery'
@@ -19,6 +26,8 @@ export async function policyFor(db: D1Database, project: string) {
   return alertPolicy.parse(stored ? { ...JSON.parse(stored.policy), version: stored.version } : {})
 }
 export async function alertProject(c: Ctx, id: string, manage = false) {
+  if (manage && new URL(c.req.url).hostname === demoHostname)
+    fail(403, 'Monitoring integrations are read-only in the demo.')
   const project = await read(c.env.DB, 'projects', id)
   if (
     c.var.me.role !== 'Administrator' &&
@@ -34,7 +43,10 @@ export async function alertSettings(c: Ctx) {
     old = await policyFor(db, project.id)
   if (c.req.method === 'GET') {
     const sources = await db
-      .prepare(`SELECT ${sourceColumns} FROM alert_sources WHERE project=? ORDER BY name`)
+      .prepare(
+        `SELECT ${sourceColumns},coalesce(json_array_length(pendingChecks),0) pendingFailures
+        FROM alert_sources WHERE project=? ORDER BY name`,
+      )
       .bind(project.id)
       .all<AlertSource>()
     return c.json({ policy: old, sources: sources.results, emailTransport: emailTransport(c.env) })
@@ -162,7 +174,7 @@ export async function changeSource(c: Ctx) {
     await db.batch([
       db
         .prepare(
-          'UPDATE alert_sources SET disabled=?,nextCheck=?,version=CASE WHEN version=? THEN version+1 END WHERE id=?',
+          'UPDATE alert_sources SET disabled=?,nextCheck=?,pendingChecks=NULL,version=CASE WHEN version=? THEN version+1 END WHERE id=?',
         )
         .bind(+(action === 'disable'), action === 'disable' ? null : 0, version, id),
       log(

@@ -75,16 +75,30 @@
   }
 }
 .activityDetail.ant-drawer-section {
-  --inset: 24px;
+  --inset: 16px;
+}
+.activityDetail .activityByline {
+  padding-block: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 8px;
+}
+@media (min-width: 700px) {
+  .activityDetail .activityByline .person {
+    min-height: 30px;
+    font-size: 14px;
+  }
+}
+.ant-drawer .activityDetail .ant-drawer-header .ant-drawer-title {
+  background-image: url('/orbi-logbook.svg');
 }
 .activityDetail .ant-drawer-body {
-  padding: 0 var(--inset) 20px;
+  padding: var(--inset) var(--inset) 20px;
   overflow-wrap: anywhere;
 }
 .activityDetail .ant-drawer-footer {
   margin: 0;
   border-top: 1px solid var(--line);
-  padding: 14px 24px;
+  padding: 12px var(--inset);
 }
 .activityByline,
 .activityActions {
@@ -111,6 +125,9 @@
   gap: 12px 24px;
   font-size: 13px;
 }
+.activityFacts:empty {
+  display: none;
+}
 .activityFacts dt {
   display: flex;
   align-items: center;
@@ -136,12 +153,6 @@
 }
 .activityActions {
   justify-content: flex-end;
-}
-.activityActions .ant-btn {
-  border-radius: 24px;
-}
-.activityActions .ant-btn-dangerous {
-  margin-right: auto;
 }
 .evidenceFiles .row {
   padding: 6px 0;
@@ -176,27 +187,21 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--ink);
-  font-weight: 500;
-  font-size: 14px;
+  color: var(--blue);
+  font-weight: 600;
+  font-size: 13px;
 }
 .activitySheet .ant-drawer-section .ant-drawer-body {
-  padding: 0 var(--inset) 12px;
+  padding: 12px var(--inset);
   font-size: 15px;
 }
-.activityStamp {
-  margin-inline: calc(-1 * var(--inset));
-  padding: 2px var(--inset) 22px;
-  background: var(--plum);
-  color: #f7f5ff;
+.projectBrief.activityStamp {
+  gap: 14px;
 }
-.activityStamp h2 {
-  margin: 0;
-  color: inherit;
-  font-size: clamp(24px, 7vw, 30px);
-  line-height: 1.2;
-  letter-spacing: -0.03em;
-  text-wrap: balance;
+.activityDate svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
 }
 .activityInterval,
 .activityInterval span {
@@ -206,12 +211,12 @@
   font-variant-numeric: tabular-nums;
 }
 .activityInterval {
-  margin-top: 18px;
+  padding-inline: 4px;
   font-weight: 600;
   font-size: 18px;
 }
 .activityInterval span {
-  color: #d5c6ff;
+  color: var(--blue);
   flex: 1;
   font-size: 13px;
   white-space: nowrap;
@@ -223,7 +228,7 @@
   height: 7px;
   background:
     radial-gradient(circle at 4px center, currentColor 3px, transparent 3.5px),
-    linear-gradient(#d5c6ff80 0 0) center / 100% 1px no-repeat;
+    linear-gradient(var(--line) 0 0) center / 100% 1px no-repeat;
 }
 .activityInterval span::after {
   transform: scaleX(-1);
@@ -292,10 +297,8 @@
   padding-inline: 8px;
   gap: 6px;
 }
-.activityActions .ant-btn-default:not(:hover) {
-  background: var(--soft);
-  border-color: transparent;
-  color: var(--blue);
+.activitySheet .activityActions .spacer {
+  display: none;
 }
 .activitySheet .activityActions .ant-btn-dangerous {
   flex: 0 0 44px;
@@ -495,7 +498,7 @@
   text-align: left;
   border-bottom: 1px solid var(--line);
 }
-.mobileActivity > span {
+.mobileActivity > span:not(.activityBadges) {
   display: flex;
   gap: 8px;
   justify-content: space-between;
@@ -562,36 +565,234 @@
   margin-bottom: 12px;
   overflow-wrap: anywhere;
 }
+.dailyDesk > .deskBanner {
+  position: sticky;
+  top: var(--nav-height);
+  z-index: 100;
+}
+:is(html, body, .shell):has(.main > .teamActivityDesk) {
+  height: 100dvh;
+  overflow: hidden;
+}
+.shell:has(.main > .teamActivityDesk) > .body,
+.main:has(> .teamActivityDesk),
+.main > .teamActivityDesk,
+.teamActivityDesk > .dailyScroll {
+  flex: 1 1 0;
+  min-height: 0;
+}
+.teamActivityDesk > :not(.dailyScroll, .loadingRows) {
+  flex-shrink: 0;
+}
+.teamActivityDesk > .dailyScroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.dailyDesk > .toolbar {
+  padding: 9px 16px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+}
+.dailyDesk .teamStrip {
+  display: block;
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+.dailyDesk .teamStrip .crewLead {
+  display: none;
+}
+.dailyDesk .crewStats {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 6px 12px;
+}
+.dailyDesk .crewStats button {
+  flex-direction: row;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+.dailyDesk .crewStats b {
+  font-size: 14px;
+}
+.dailyDesk .crewStats progress {
+  display: none;
+}
+:is(.dailyDesk, .reportDesk, .recordDesk) .dailyTable {
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: none;
+}
+.dailyDesk .dailyScroll:has(> .blankJournal) {
+  display: grid;
+  place-items: center;
+  padding: 32px 16px;
+}
+.dailyDesk .blankJournal {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  text-align: center;
+  background: none;
+  padding: 0;
+  border: 0;
+}
+.dailyDesk .blankJournal img {
+  width: 148px;
+  max-height: 140px;
+  margin-bottom: 8px;
+}
+.dailyDesk .blankJournal :is(time, h2) {
+  line-height: 1.3;
+}
+.dailyDesk .blankJournal .link {
+  margin-top: 10px;
+  padding: 0 16px;
+  border-radius: 20px;
+  background: var(--blue);
+  color: var(--paper);
+  font-weight: 600;
+}
+.dailyDesk .blankJournal .link:hover {
+  text-decoration: underline;
+}
 .dailyTable h3 {
   margin: 12px 16px;
 }
 .dailyTable .ant-table-cell {
   vertical-align: top;
 }
+.dailyTable .person {
+  max-width: 100%;
+  white-space: normal;
+}
 .dailyTable .ant-table-cell small {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.main:has(> .reportDesk) {
+  min-height: 0;
+  flex: 1 1 0;
+  overflow: clip;
+}
+.main > .page.workDesk.reportDesk {
+  grid-template-rows: auto auto minmax(0, 1fr);
+  flex: 1 1 0;
+  min-height: 0;
+}
+.reportDesk > .activityControls {
+  grid-column: 1/-1;
+  gap: 8px;
+  padding: 9px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.reportDesk .workFilterToggle {
+  color: var(--blue);
+  background: var(--soft);
+}
+.reportScope {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+  font-size: 13px;
+}
+.reportScope .ant-tag {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.reportPeriod {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.reportPeriod .ant-picker {
+  width: 166px;
+}
+.periodOrbit .ant-btn:disabled {
+  opacity: 0.65;
+}
+.periodOrbit::before {
+  inset-inline: 42% 22%;
+  mask-image: linear-gradient(90deg, transparent, black 30% 65%, transparent);
+}
+.periodOrbit .ant-btn-default {
+  color: white;
+  border-color: #ffffff65;
+  background: #ffffff18;
+}
+.reportDesk .projectFilters .ant-select {
+  width: 100%;
+}
+.reportDesk .dailyScroll {
+  overscroll-behavior: contain;
+  min-width: 0;
+}
+.reportDesk .dailyScroll > h3,
+.reportBody > h3 {
+  margin: 0;
+  padding: 10px 16px;
+  font-size: 16px;
+}
+.reportBody > details {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+}
+@container (max-width: 720px) {
+  .periodOrbit .orbitTitle h1 {
+    font-size: 22px;
+  }
+  .reportScope {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .reportScope:has(.muted) {
+    display: none;
+  }
+  .reportPeriod {
+    margin-left: auto;
+  }
+  .reportPeriod input {
+    min-width: 0;
+  }
+}
+@container (max-width: 540px) {
+  .periodOrbit .orbitTitle {
+    flex-basis: 100%;
+  }
+  .periodOrbit .spacer {
+    display: none;
+  }
+  .periodOrbit .ant-btn {
+    flex: 1;
+  }
+  .reportPeriod {
+    min-width: 0;
+    flex: 1;
+  }
 }
 .reportBody {
   container-type: inline-size;
 }
 .reportHero {
   display: grid;
-  grid-template-columns: minmax(260px, 32%) 1fr;
-  gap: 16px;
-  margin-bottom: 16px;
+  grid-template-columns: minmax(260px, 32%) minmax(0, 1fr);
 }
 .reportIdentity {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 24px;
-  padding: 22px;
-  border-radius: 18px;
-  color: white;
-  background:
-    url('/cosmos.svg') center/cover,
-    #322055;
+  gap: 12px;
+  padding: 16px;
+  color: var(--ink);
+  background: var(--bg);
   overflow-wrap: anywhere;
 }
 .reportIdentity > div {
@@ -614,7 +815,7 @@
 }
 .reportIdentity small {
   display: block;
-  color: #ece3ff;
+  color: var(--muted);
   font-size: 13px;
   margin-top: 4px;
 }
@@ -622,14 +823,13 @@
   flex: none;
 }
 .reportRate .ant-progress .ant-progress-indicator {
-  color: white;
+  color: var(--ink);
   font-weight: 700;
 }
 .reportPlot,
 .distributions section {
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  padding: 16px;
+  border-inline-start: 1px solid var(--line);
+  padding: 12px 16px;
   min-width: 0;
 }
 .reportPlot h3,
@@ -709,14 +909,13 @@
 .reportSummary {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 2px;
-  border-radius: 14px;
-  overflow: hidden;
-  margin-bottom: 10px;
+  gap: 1px;
+  background: var(--line);
+  border-block: 1px solid var(--line);
 }
 .reportSummary > div {
-  background: var(--soft);
-  padding: 12px 14px;
+  background: var(--paper);
+  padding: 8px 16px;
   font-size: 12px;
 }
 .reportSummary > div:nth-child(2) strong {
@@ -734,7 +933,6 @@
 @container (max-width:680px) {
   .reportHero {
     grid-template-columns: 1fr;
-    gap: 10px;
   }
   .reportIdentity {
     flex-direction: row;
@@ -745,18 +943,20 @@
   .reportIdentity b {
     font-size: 17px;
   }
-  .reportBody .reportSummary {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 2px;
-  }
   .reportSummary > div {
     padding: 8px 10px;
   }
   .reportPlot {
+    border-inline-start: 0;
     padding: 12px 6px;
   }
   .reportBars button {
     font-size: 10px;
+  }
+}
+@container (max-width: 560px) {
+  .reportBody .reportSummary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 .weeklyTrend {
@@ -781,8 +981,7 @@
 .distributions {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
-  gap: 12px;
-  margin-top: 16px;
+  border-bottom: 1px solid var(--line);
 }
 .distributions section {
   min-width: 0;
@@ -808,6 +1007,47 @@
 .plannedEvents {
   margin-bottom: 12px;
 }
+.dailyDesk .plannedEvents {
+  margin: 0;
+  border-bottom: 1px solid var(--line);
+}
+.dailyDesk .plannedEvents h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 18px;
+  background: var(--bg);
+  font-size: 13px;
+}
+.dailyDesk .plannedEvents h3 svg {
+  color: var(--blue);
+  width: 16px;
+  height: 16px;
+}
+.dailyDesk .plannedEvent {
+  margin: 0;
+  padding: 10px 18px;
+  border-top: 1px solid var(--line);
+}
+.dailyDesk .plannedEvent:not(.overlapping) {
+  border-inline-start: 0;
+}
+.dailyDesk .plannedEvent > div:first-child {
+  display: flex;
+  align-items: center;
+  flex: 1 1 280px;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dailyDesk .plannedEvent time {
+  flex: none;
+  min-width: 94px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
 .plannedEvent {
   display: flex;
   gap: 8px;
@@ -822,6 +1062,19 @@
   border-color: light-dark(#ab5400, #ffb85c);
   background: light-dark(#fff6e5, #392d20);
 }
+.plannedTitle,
+.attendanceActions {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.plannedTitle .ant-tag svg {
+  width: 13px;
+  height: 13px;
+}
+.attendanceActions {
+  margin-inline-start: auto;
+  justify-content: flex-end;
+}
 .plannedEvent time {
   margin-inline-end: 10px;
   font-variant-numeric: tabular-nums;
@@ -830,4 +1083,34 @@
   display: block;
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+.plannedInfo {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+}
+.plannedInfo small {
+  color: var(--muted);
+}
+.plannedInfo small svg {
+  width: 14px;
+  height: 14px;
+  vertical-align: -2px;
+}
+.plannedMembers {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+}
+.plannedMembers .ant-avatar {
+  border-color: var(--paper);
+  color: var(--blue);
+  background: var(--soft);
+  font-size: 11px;
+  font-weight: 600;
+}
+.plannedMembers .ant-avatar + .ant-avatar {
+  margin-inline-start: -7px;
 }

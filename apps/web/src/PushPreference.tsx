@@ -3,13 +3,15 @@ import { useNavigate } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Modal, Switch, Tag } from 'antd'
 import { BellRing, KeyRound } from 'lucide-react'
+import { demoHostname } from '@ops/shared'
 import { api, clearSession, useOps } from './store'
 import { PageLoader, useFeedback } from './Feedback'
 import { phoneDevice } from './navigation'
 
 const supported = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
 const preference = 'ops-push-member'
-export const requiresPush = (mobile: boolean) => mobile || phoneDevice
+export const requiresPush = (mobile: boolean) =>
+  location.hostname !== demoHostname && (mobile || phoneDevice)
 
 async function subscribe(member: string, publicKey: string, subscription?: PushSubscription | null) {
   const key = subscription?.options?.applicationServerKey

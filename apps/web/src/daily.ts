@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import {
   dailySchema,
   dailyStates,
@@ -18,13 +18,16 @@ export function useDaily(
     member?: string
     project?: string
     task?: string
+    event?: string
     recent?: boolean
     required?: '1'
   },
   enabled = true,
+  keepRows = false,
 ) {
   return useQuery({
     enabled,
+    placeholderData: keepRows ? keepPreviousData : undefined,
     queryKey: ['daily', scope],
     queryFn: async () => {
       const params = new URLSearchParams({ limit: scope.recent ? '50' : '150' })
@@ -106,6 +109,8 @@ export function enrich(rows: Daily[], data: Data) {
       superior: users.get(user?.superior ?? '')?.name ?? '—',
       team: user?.team,
       projectName: p ? `${p.code} · ${p.name}` : 'Independent',
+      projectCode: p ? p.code : '',
+      projectTitle: p ? p.name : 'Independent',
       taskName: r.task ? (tasks.get(r.task) ?? '') : '',
       clientName: r.client || (p && p.client) || '',
       evidence: r.links.length + r.files.length,

@@ -358,6 +358,17 @@ export async function file(c: Ctx) {
   }
   if (c.req.method === 'DELETE') {
     if (c.var.config.logo === key) fail(409, 'Change the workspace logo before removing this file')
+    if (
+      row.schedule &&
+      (await db
+        .prepare(
+          `SELECT 1 FROM meeting_minutes m,json_each(m.document,'$.files') f
+      WHERE m.event=? AND json_extract(f.value,'$.id')=? LIMIT 1`,
+        )
+        .bind(row.schedule, key)
+        .first())
+    )
+      fail(409, 'This file is used in meeting minutes.')
     if (!row.schedule && !row.activity && !row.user && !row.task && !row.project)
       fail(409, 'Manage this logo in the directory.')
     const k = row.schedule

@@ -306,4 +306,4 @@ export const labEntry = labInput.safeExtend({
   updatedAt: z.iso.datetime(),
 })
 export type LabEntry = z.output<typeof labEntry>
-export const labTarget = z.union([z.uuid(), calculatorKey, z.literal('cookbook')])
+export const labTarget = z.union([z.uuid(), calculatorKey, z.enum(['cookbook', 'calculators', 'ssh'])])

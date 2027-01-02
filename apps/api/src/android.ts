@@ -12,6 +12,7 @@ import {
 } from '@peculiar/x509'
 import { z } from 'zod'
 import { fail, type Ctx } from './core'
+import { recordHealth } from './phones'
 
 const hash = (value: string | Buffer) => createHash('sha256').update(value).digest('hex')
 const hex = z.string().regex(/^[0-9a-f]{64}$/)
@@ -43,11 +44,13 @@ export function bootIssue(k: KeyDescription, code: string, now: Date) {
     now.getUTCFullYear() * 12 + now.getUTCMonth() + 1 - (Math.floor(patch / 100) * 12 + (patch % 100))
   if (![1, 2].includes(k.attestationSecurityLevel) || ![1, 2].includes(k.keymasterSecurityLevel))
     return 'hardware'
-  if (!root?.deviceLocked || root.verifiedBootState !== 0) return 'verified boot'
+  if (!root || ![0, 1, 2].includes(root.verifiedBootState)) return 'boot integrity unavailable'
   if ((hw.osVersion ?? 0) < 130000) return 'Android version'
   if (hw.origin !== 0) return 'key origin'
-  if (age < -1 || age > 12) return 'patch date'
   if (Buffer.from(k.attestationChallenge.buffer).toString('hex') !== code) return 'challenge'
+  if (!patch || patch % 100 < 1 || patch % 100 > 12 || age < -1) return 'invalid patch date'
+  if (!root.deviceLocked || root.verifiedBootState !== 0) return 'verified boot'
+  if (age > 12) return 'patch date'
   return null
 }
 export function signedBy(key: string, payload: string, signature: string) {
@@ -70,13 +73,15 @@ export async function verifyRequest(c: Ctx, key: string, session: string) {
     fail(401, 'Check the phone clock and sign in again')
   const write = c.req.method !== 'GET'
   const digest = write ? hash(Buffer.from(await c.req.arrayBuffer())) : hash('')
-  const payload = [session, stamp, c.req.method, url.pathname + url.search, digest].join('\n')
-  if (!signedBy(key, payload, signature)) fail(401, 'Invalid device signature')
+  const payload = [session, stamp, c.req.method, url.pathname + url.search, digest]
+  const health = c.req.header('X-Ops-Health')
+  if (health && c.req.path === '/api/android/pager' && !write) payload.push(health)
+  if (!signedBy(key, payload.join('\n'), signature)) fail(401, 'Invalid device signature')
   if (write) {
     const used = await c.env.DB.prepare(
       'INSERT OR IGNORE INTO login_windows(key,attempts,expires) VALUES(?,1,?)',
     )
-      .bind(hash(payload), Number(stamp) + 60001)
+      .bind(hash(payload.join('\n')), Number(stamp) + 60001)
       .run()
     if (!used.meta.changes) fail(409, 'Duplicate request')
   }
@@ -118,7 +123,7 @@ async function attestedKey(c: Ctx, chain: string[], code: string) {
     const identity = desc.softwareEnforced.attestationApplicationId
     if (!identity) reject('missing app identity')
     const issue = bootIssue(desc, code, now)
-    if (issue) reject(issue)
+    if (issue && issue !== 'verified boot' && issue !== 'patch date') reject(issue)
     stage = 'app identity'
     if (!trustedApp(identity.buffer)) reject('app identity or signer')
     stage = 'revocation cache'
@@ -140,7 +145,26 @@ async function attestedKey(c: Ctx, chain: string[], code: string) {
     if (certs.some((cert) => Object.hasOwn(revoked, cert.serialNumber.toLowerCase().replace(/^0+/, ''))))
       reject('revoked certificate')
     stage = 'device public key'
-    return Buffer.from(leaf.publicKey.rawData).toString('base64')
+    const hw = desc.teeEnforced,
+      root = hw.rootOfTrust!
+    const issues: string[] = []
+    if (!root.deviceLocked) issues.push('Unlocked bootloader')
+    if (root.verifiedBootState !== 0) issues.push('Non-stock boot chain')
+    const patch = hw.osPatchLevel!
+    if (
+      now.getUTCFullYear() * 12 +
+        now.getUTCMonth() +
+        1 -
+        (Math.floor(patch / 100) * 12 + (patch % 100)) >
+      12
+    )
+      issues.push('Security patch older than 12 months')
+    return {
+      key: Buffer.from(leaf.publicKey.rawData).toString('base64'),
+      issues,
+      patch: String(patch),
+      platform: String(Math.floor(hw.osVersion! / 10000)),
+    }
   } catch (e) {
     if (e instanceof HTTPException) throw e
     reject(stage)
@@ -154,11 +178,14 @@ export async function phoneChallenge(c: Ctx) {
   return c.json({ code })
 }
 export async function verifyPhone(c: Ctx, raw: unknown) {
-  const { code, chain, signature } = z
+  const { code, chain, signature, profile, identity, proof } = z
     .object({
       code: hex,
       chain: z.array(z.string().max(8192)).min(2).max(8),
       signature: z.string().max(256),
+      profile: z.string().max(2048).optional(),
+      identity: z.string().max(256).optional(),
+      proof: z.string().max(256).optional(),
     })
     .parse(raw)
   const grant = await c.env.DB.prepare(
@@ -167,25 +194,47 @@ export async function verifyPhone(c: Ctx, raw: unknown) {
     .bind(hash('challenge:' + code), Date.now())
     .run()
   if (!grant.meta.changes) fail(401, 'Sign-in expired. Try again.')
-  const key = await attestedKey(c, chain, code)
-  if (!signedBy(key, code, signature)) reject('device signature')
-  return key
+  const phone = await attestedKey(c, chain, code)
+  const payload = profile ? `${code}\n${profile}` : code
+  if (!signedBy(phone.key, payload, signature)) reject('device signature')
+  if (identity && !signedBy(identity, `${payload}\n${phone.key}`, proof ?? ''))
+    reject('enrollment signature')
+  if (!profile && phone.issues.length) reject(phone.issues.join(', '))
+  let detail: unknown = { model: 'Legacy Android', build: '', root: false, custom: false, reason: '' }
+  if (profile !== undefined) {
+    try {
+      detail = JSON.parse(profile)
+    } catch {
+      fail(400, 'Invalid device profile')
+    }
+  }
+  const info = z
+    .object({
+      model: z.string().trim().min(1).max(160),
+      build: z.string().max(80),
+      root: z.boolean(),
+      custom: z.boolean(),
+      reason: z.string().trim().max(400),
+    })
+    .parse(detail)
+  if (info.root) phone.issues.push('Root detected')
+  if (info.custom) phone.issues.push('Custom OS build')
+  return { ...phone, ...info, identity: identity ?? phone.key }
 }
+export const pendingPages = `SELECT DISTINCT a.id,a.severity,a.deadline FROM notifications n JOIN alerts a ON n.entity=a.id
+ JOIN projects p ON p.id=a.project JOIN alert_sources s ON s.id=a.integration LEFT JOIN alert_policies g ON g.project=a.project
+ WHERE n.user=?1 AND n.kind='alerts' AND p.archived=0 AND a.responder IS NULL AND a.recoveredAt IS NULL
+ AND coalesce(s.muteUntil,'')<=?2 AND coalesce(g.policy->>'muteUntil','')<=?2
+ AND (p.owner=?1 OR EXISTS(SELECT 1 FROM project_members WHERE project=p.id AND user=?1)) ORDER BY a.severity,a.deadline LIMIT 24`
 export async function pager(c: Ctx) {
   if (!c.req.header('Authorization')) fail(403, 'Android session required')
   const now = new Date().toISOString(),
     db = c.env.DB
-  if (!c.var.config.notifications) return c.json({ pages: [], updates: [], enabled: false })
+  recordHealth(c)
+  const command = c.var.phoneCommand ? JSON.parse(c.var.phoneCommand) : undefined
+  if (!c.var.config.notifications) return c.json({ pages: [], updates: [], enabled: false, command })
   const [pages, updates, drills] = await db.batch([
-    db
-      .prepare(
-        `SELECT DISTINCT a.id,a.severity,a.deadline FROM notifications n JOIN alerts a ON n.entity=a.id
- JOIN projects p ON p.id=a.project JOIN alert_sources s ON s.id=a.integration LEFT JOIN alert_policies g ON g.project=a.project
- WHERE n.user=?1 AND n.kind='alerts' AND p.archived=0 AND a.responder IS NULL AND a.recoveredAt IS NULL
- AND coalesce(s.muteUntil,'')<=?2 AND coalesce(g.policy->>'muteUntil','')<=?2
- AND (p.owner=?1 OR EXISTS(SELECT 1 FROM project_members WHERE project=p.id AND user=?1)) ORDER BY a.severity,a.deadline LIMIT 24`,
-      )
-      .bind(c.var.me.id, now),
+    db.prepare(pendingPages).bind(c.var.me.id, now),
     db
       .prepare(
         `SELECT id,kind FROM notifications WHERE user=? AND seen=0 AND kind!='alerts' AND createdAt>=strftime('%Y-%m-%dT%H:%M:%fZ','now','-5 minutes') ORDER BY createdAt DESC LIMIT 10`,
@@ -200,7 +249,8 @@ export async function pager(c: Ctx) {
   ])
   return c.json({
     pages: pages.results,
-    updates: updates.results,
+    command,
+    updates: c.var.pagerOnly ? [] : updates.results,
     drill: drills.results[0],
     enabled: true,
   })

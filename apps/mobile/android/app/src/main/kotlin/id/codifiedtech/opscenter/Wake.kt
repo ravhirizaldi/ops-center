@@ -12,7 +12,13 @@ class RestorePager : BroadcastReceiver() {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val pending = goAsync()
         kotlin.concurrent.thread {
-            try { Pager.connect(context.applicationContext) } finally { pending.finish() }
+            try {
+                if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+                    AppUpdates.installed(context)
+                    Device.get(context).prefs.edit().remove("registered").apply()
+                }
+                Pager.connect(context.applicationContext)
+            } finally { pending.finish() }
         }
     }
 }

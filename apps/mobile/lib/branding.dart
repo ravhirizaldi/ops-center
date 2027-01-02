@@ -1,8 +1,8 @@
 part of 'main.dart';
 
 class _OrbitailWordmark extends StatelessWidget {
-  const _OrbitailWordmark({this.credit = false, this.onSky = false});
-  final bool credit, onSky;
+  const _OrbitailWordmark({this.credit = false});
+  final bool credit;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -18,18 +18,12 @@ class _OrbitailWordmark extends StatelessWidget {
         ),
         const SizedBox(width: 8),
       ],
-      _art('mark', width: credit ? 24 : 40),
-      const SizedBox(width: 8),
+      _art('mark', width: credit ? 22 : 36),
+      SizedBox(width: credit ? 6 : 10),
       Flexible(
         child: FittedBox(
           fit: BoxFit.scaleDown,
-          child: Text(
-            'Orbitail',
-            style: _display(
-              credit ? 18 : 32,
-              color: onSky ? Colors.white : null,
-            ),
-          ),
+          child: Text('Orbitail', style: _display(credit ? 17 : 30)),
         ),
       ),
     ],
@@ -84,7 +78,12 @@ class _WorkspaceIdentity extends StatelessWidget {
                 license && company.isNotEmpty ? company : app,
                 maxLines: compact ? 1 : null,
                 overflow: compact ? TextOverflow.ellipsis : null,
-                style: _display(compact ? 16 : 24, color: colors.onSurface),
+                style: _display(
+                  compact ? 16 : 21,
+                  color: compact
+                      ? DefaultTextStyle.of(context).style.color
+                      : colors.onSurface,
+                ),
               ),
               if (company.isNotEmpty &&
                   company != app &&
@@ -97,8 +96,10 @@ class _WorkspaceIdentity extends StatelessWidget {
                   style: TextStyle(
                     fontFamily: 'Inter',
                     fontWeight: FontWeight.w500,
-                    fontSize: compact ? 12 : 14,
-                    color: colors.onSurfaceVariant,
+                    fontSize: compact ? 11 : 14,
+                    color: compact
+                        ? DefaultTextStyle.of(context).style.color
+                        : colors.onSurfaceVariant,
                   ),
                 ),
             ],
@@ -126,6 +127,42 @@ class _OrbitSky extends StatelessWidget {
   );
 }
 
+class _Orbi extends StatefulWidget {
+  const _Orbi([this.pose = 'orbi']);
+  final String pose;
+  @override
+  State<_Orbi> createState() => _OrbiState();
+}
+
+class _OrbiState extends State<_Orbi> {
+  int flips = 0;
+  @override
+  Widget build(BuildContext context) {
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    return Semantics(
+      button: true,
+      label: reduced ? 'Say hi to Orbi' : 'Make Orbi do a space flip',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          if (reduced) {
+            notify(context, 'Orbi says hi!', kind: Notice.info);
+            return;
+          }
+          HapticFeedback.selectionClick();
+          setState(() => flips++);
+        },
+        child: AnimatedRotation(
+          turns: flips.toDouble(),
+          duration: reduced ? Duration.zero : const Duration(milliseconds: 850),
+          curve: Curves.easeInOutBack,
+          child: _art(widget.pose),
+        ),
+      ),
+    );
+  }
+}
+
 Future<void> _aboutOrbitail(
   BuildContext context,
   RowData settings,
@@ -134,10 +171,7 @@ Future<void> _aboutOrbitail(
   final version = native
       .invokeMethod<String>('appVersion')
       .catchError((Object _) => null);
-  var flips = 0;
-  await workSheet<void>(context, 'About Orbitail', PhosphorIconsDuotone.info, (
-    c,
-  ) {
+  await workSheet<void>(context, 'About Orbitail', (c) {
     final reduce = MediaQuery.disableAnimationsOf(c);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -145,7 +179,7 @@ Future<void> _aboutOrbitail(
         ClipRRect(
           borderRadius: BorderRadius.circular(24),
           child: SizedBox(
-            height: 200,
+            height: 194,
             child: _OrbitSky(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 0, 16),
@@ -162,7 +196,7 @@ Future<void> _aboutOrbitail(
                             const SizedBox(height: 8),
                             Text(
                               'Orbitail',
-                              style: _display(32, color: Colors.white),
+                              style: _display(36, color: Colors.white),
                             ),
                             const Text(
                               'ENTERPRISE',
@@ -196,37 +230,7 @@ Future<void> _aboutOrbitail(
                             child: child,
                           ),
                         ),
-                        child: StatefulBuilder(
-                          builder: (context, update) {
-                            return Semantics(
-                              button: true,
-                              label: 'Make Orbi do a space flip',
-                              child: GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: () {
-                                  if (reduce) {
-                                    notify(
-                                      context,
-                                      'Orbi says hi!',
-                                      kind: Notice.info,
-                                    );
-                                    return;
-                                  }
-                                  HapticFeedback.selectionClick();
-                                  update(() => flips++);
-                                },
-                                child: AnimatedRotation(
-                                  turns: flips.toDouble(),
-                                  duration: reduce
-                                      ? Duration.zero
-                                      : const Duration(milliseconds: 850),
-                                  curve: Curves.easeInOutBack,
-                                  child: _art('orbi'),
-                                ),
-                              ),
-                            );
-                          },
-                        ),
+                        child: const _Orbi('orbi-wave'),
                       ),
                     ),
                   ],
@@ -246,6 +250,11 @@ Future<void> _aboutOrbitail(
         const SizedBox(height: 8),
         _WorkspaceIdentity(settings, logo, license: true),
         const Divider(height: 32),
+        OutlinedButton.icon(
+          onPressed: () => _showUpdate(c, refresh: true),
+          icon: const PhosphorIcon(PhosphorIconsBold.arrowsClockwise, size: 18),
+          label: const Text('Check for updates'),
+        ),
         Wrap(
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,

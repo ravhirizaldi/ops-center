@@ -2,15 +2,25 @@
 
 Internal project, task, field coverage and scheduling workspace. One React application and one Cloudflare Worker share Zod contracts. See [architecture](ARCHITECTURE.md), [database](DATABASE.md), [deployment and recovery](DEPLOYMENT.md) and [contributor conventions](AGENTS.md).
 
-In **Tasks → Board**, drag cards to reorder or change status, and drag column headers to rearrange the board. On touchscreens, press and hold before dragging. Click a column name to collapse or expand it. **Customize** controls the details shown on cards. Status changes are shared; board order, collapsed columns and card preferences are saved per account in this browser.
+Open **Projects → a project → Tasks → Board** to drag cards between statuses or reorder columns. On touchscreens, press and hold before dragging. Click a column name to collapse or expand it. Empty Backlog, Blocked and Cancelled columns stay hidden unless you select **Customize → Show all columns**. The card menu can move tasks to hidden columns. Status changes are shared; board order, collapsed columns and card preferences are saved per account in this browser. The standalone Tasks menu offers Table and Calendar.
 
 **Assign people and teams:** In projects, recurring services, tasks, events and onsite visits, search for a person or a Directory team. Select one or more teams, then add or remove individual names. A team selects its current active members. Selecting a fully included team again removes those members. Saving records the people shown, so later Directory changes do not reassign work. For tasks, choose the primary assignee for due-date reminders; everyone else is a collaborator. A new task with no selection defaults to you.
 
 ## Engineering Labs
 
+**Desktop → Engineering Labs → SSH Console** (`/labs/ssh`): unlock with your Orbitail password, add a password or OpenSSH/PuTTY key under **My credentials**, then assign it to one or more hosts. Groups and tags are searchable. Leave **Jump host** empty for a direct connection or chain up to three saved jump hosts before the destination. Each address must resolve to public IPv4. Verify each fingerprint independently before saving; a changed key blocks reconnect until the owner verifies the replacement.
+
+Hosts start private. Share with the workspace or any combination of teams and members. Viewers see the profile, not the secret. **Allow terminal sessions** grants a shell as the configured SSH account via the owner's route. Shared users cannot edit it or attach its credential to a different host.
+
+Choose **Connect** to open a terminal tab. **Alt H** switches between hosts and terminal, **Alt Enter** toggles fullscreen and **Alt 1–9** switches tabs. Use the SSH menu in the top bar to return from another page. **Terminal preferences** applies to your account. Individual hosts can override these defaults. Optional project links on hosts and credentials organize entries without granting access.
+
+Reload or **Resume** restores the same shell when available, with up to five minutes to recover a detached session. **Reconnect** starts a new shell. Closing a terminal tab or signing out ends the session. After five minutes out of focus, unlock with your Orbitail password. Defaults: one minute of warning before a 15-minute idle timeout and a two-hour maximum. Keep-alives never count as input.
+
+Recording is off by default. Enable it per host or use the record button in the terminal footer. **REC** captures output received by the browser, including echoed commands, not raw keystrokes. Recordings are saved in segments; stop recording before closing the browser to finish uploading. **Session logs** supports TXT and Asciicast v2 import/export, text playback and editing. Logs are private for 30 days by default (1–90 days). **Share original** shares the full segment with the workspace. Use **Review & redact** to keep selected text or attach a separate TXT file to an Activity, Task or Event. The attachment follows the destination's permissions and survives log expiration.
+
 Planned feature: [Engineering Reports and customer infrastructure inventory](ENGINEERING_REPORTS.md). This decision record covers maintenance, incidents, consolidated reports and upstream handover.
 
-On desktop or tablet, open **Workspace → Engineering Labs** (`/labs`). Star tools and saved work for your own shortcuts. Search by tool, author, platform, tag or linked record. **Team** shows work shared with your current Directory team.
+On desktop or tablet, open **Workspace → Engineering Labs** (`/labs`). Star a tool to move it to the front of the catalog. Open **Command Cookbook → New command** to create a command or **Calculators → Quick picks** for common calculations. Starred calculators also appear on the Labs home page. Search by tool, author, platform, tag or linked record. **Team** shows work shared with your current Directory team.
 
 On desktop or tablet, **Search workspace** (Ctrl/Cmd + K or the magnifying glass) opens menus, Directory tabs, settings sections, calculators, starter commands and accessible saved work directly.
 
@@ -90,11 +100,15 @@ Times use the configured workspace zone (default Asia/Jakarta, WIB, UTC+7) and 2
 
 ### Onsite duty and Calendar
 
-An event can link to a project and optionally a task within it. Open the event to read **Minutes of meeting**. Organizers and administrators can add or edit formatted minutes there. The planning form is for scheduling only.
+An event can link to a project and optionally a task within it. Any workspace member can contribute to **Minutes of Meeting** without changing the schedule.
 
 For a **Meeting**, paste a Zoom, Google Meet, Teams or Webex link into Description or Location to create a **Join** button. Pasting an English or Indonesian Zoom invitation into Description fills an empty title and sets Start in workspace time and End one hour later. You can adjust either before saving. Check the times manually for invitations with ambiguous dates or unfamiliar time zones.
 
 Use **Discussion** to post comments and mention members, and **Files** to preview or download event attachments. Organizers and administrators can upload files. In any rich-text editor, select text and use the link button, or insert a web address with an optional label. Saved HTTP and HTTPS links open in a new tab.
+
+Events automatically move from **Scheduled** or **Confirmed** to **In Progress** at the start and **Completed** at the end. If the event did not happen, the organizer or administrator can set **Cancelled** even after completion. Automatic completion does not close a linked task or record attendance.
+
+**Minutes of Meeting:** open an event and choose **Minutes of Meeting** to preview or create its document. Any workspace member can edit a draft. Review the prefilled participants, write the discussion, and optionally add parties, sections, action items and signature lines. Preview to print or download PDF or Word. Finalize to lock a revision. Project, task and client **MoM** tabs link back to the same event documents.
 
 Each participant sees the day's scheduled events in **Daily activities**. **Overlap** marks conflicting reservations; you can review the times or save anyway. Choose **Record results** or select a calendar event in Add activity to prefill the work details. Adjust the actual time before saving. All-day events leave times blank; split overnight work at midnight. Planned events do not add hours to reports. Changing a schedule updates reservations without rewriting recorded work.
 

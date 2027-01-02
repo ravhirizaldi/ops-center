@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 300" fill="none">
+  <path d="M127 321Q562 65 918 117" stroke="#8977cf" stroke-width="1.5" stroke-dasharray="4 10"/>
+  <path d="M200 330Q553 94 937 126" stroke="#7461ba" stroke-width="2"/>
+  <path d="M208 342Q542 99 944 138V340" fill="#d8cbff"/>
+  <path d="M247 330Q608 99 934 152V330" fill="#9484df"/>
+  <path d="M359 318Q700 134 920 166V327" fill="#6953b1"/>
+  <path d="M413 331Q671 197 923 198V325" fill="#4c3888"/>
+  <g transform="rotate(-12 587 225)">
+    <ellipse cx="587" cy="225" rx="76" ry="14" fill="#a793f1"/>
+    <ellipse cx="591" cy="222" rx="68" ry="12" fill="#493580"/>
+    <ellipse cx="582" cy="221" rx="46" ry="8" fill="#624caa"/>
+    <ellipse cx="487" cy="234" rx="17" ry="5" fill="#503c8f"/>
+    <ellipse cx="718" cy="284" rx="49" ry="11" fill="#7d6bc1"/>
+    <ellipse cx="721" cy="281" rx="45" ry="9" fill="#372664"/>
+  </g>
+  <path d="M526 303q177-80 389-78v81" fill="#392965"/>
+  <path d="M655 302q139-56 260-54v60" fill="#281d4d"/>
+  <g transform="translate(747 159) rotate(-5)" stroke="#291d48" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+    <ellipse cx="18" cy="7" rx="98" ry="7" stroke="none" fill="#513d92"/>
+    <path d="M-35 5 0-57 33 5Zm8-12 41-28M26-7l-41-29" fill="#8674cb"/>
+    <path d="M-45-4H43V7H-45Z" fill="#ddd1ff"/>
+    <circle cy="-53" r="14" fill="#ffa44e"/>
+    <g transform="translate(-13 -77) rotate(-34)">
+      <path d="M-63 0C-43 46 43 46 63 0Z" fill="#ae9cec"/>
+      <ellipse rx="63" ry="13" fill="#fff3dc"/>
+      <path d="M-41-1 0-38 41-1M0-37V3" stroke-width="4"/>
+      <circle cy="-39" r="8" fill="#ff955c"/>
+      <path d="M-15-56q15-12 30 0m-40-12q25-21 50 0" stroke="#8cecd5" stroke-width="4"/>
+    </g>
+    <path d="M51 6h48v-37H51Z" fill="#dbceff"/>
+    <path d="M76-32v-39"/>
+    <circle cx="76" cy="-70" r="6" fill="#ff9761"/>
+    <path d="M60-18h28" stroke="#534090"/>
+  </g>
+  <g fill="#fff1df">
+    <path d="M520 54q2 16 17 18-15 2-17 18-2-16-17-18 15-2 17-18Z"/>
+    <circle cx="590" cy="110" r="3"/><circle cx="594" cy="24" r="2"/>
+  </g>
+</svg>

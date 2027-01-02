@@ -1,7 +1,7 @@
 import { CalendarDays, House, ListChecks, MapPin, NotebookPen, Siren } from 'lucide-react'
 import { Segmented } from 'antd'
 import { usePageURL } from './navigation'
-import { countText } from './Count'
+import { countText, WorkspaceCounts } from './Count'
 import { Link } from 'react-router'
 
 const tabs = [
@@ -15,17 +15,20 @@ const tabs = [
 export function HomeTabs({ events = false }: { events?: boolean }) {
   const url = usePageURL()
   return (
-    <Segmented
-      block
-      className="homeTabs"
-      aria-label="Home view"
-      value={events ? 'events' : 'activities'}
-      onChange={(value) => url.update({ home: value === 'events' ? 'events' : '' })}
-      options={[
-        { value: 'activities', label: 'Activities', icon: <NotebookPen /> },
-        { value: 'events', label: 'Events', icon: <CalendarDays /> },
-      ]}
-    />
+    <>
+      <WorkspaceCounts />
+      <Segmented
+        block
+        className="homeTabs"
+        aria-label="Home view"
+        value={events ? 'events' : 'activities'}
+        onChange={(value) => url.update({ home: value === 'events' ? 'events' : '' })}
+        options={[
+          { value: 'activities', label: 'Activities', icon: <NotebookPen /> },
+          { value: 'events', label: 'Events', icon: <CalendarDays /> },
+        ]}
+      />
+    </>
   )
 }
 

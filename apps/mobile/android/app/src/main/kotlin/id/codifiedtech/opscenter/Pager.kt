@@ -11,6 +11,8 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
 import android.os.Build
+import android.os.BatteryManager
+import android.util.Base64
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -19,12 +21,14 @@ import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.VibratorManager
 import android.provider.Settings
+import android.widget.Toast
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.messaging.FirebaseMessaging
 import org.json.JSONObject
+import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
@@ -43,6 +47,8 @@ class Pager : Service() {
         }
         const val SILENCE = "silence"
         const val REFRESH = "refresh"
+        private const val ACK = "ack"
+        private val quickLevels = setOf("P2","P3","P4")
         const val TEST = "test"
         const val ALARM_TIMEOUT = 90000L
         @Volatile var running = false
@@ -50,9 +56,47 @@ class Pager : Service() {
         @Volatile var pageId: String? = null
         @Volatile var criticalPage: CriticalPage? = null
         @Volatile private var activeDrill: String? = null
+        @Volatile private var pendingPages = false
+        fun busyForUpdate() = pendingPages || activeDrill != null || criticalPage != null ||
+            pageId != null || System.currentTimeMillis() - tested in 0L..10000L
         @Volatile private var silenceUntil = 0L
         @Volatile private var silenced: String? = null
         @Volatile var foreground = false
+        // Main thread only. Send an invalidation, never incident data.
+        var onChange: ((Boolean) -> Unit)? = null
+        var onWorkspace: ((String) -> Unit)? = null
+        @Volatile private var liveSocket: WebSocket? = null
+        private val writes = mutableMapOf<String,(JSONObject) -> Unit>()
+        fun writeLive(request: okhttp3.Request, path: String, body: String, reply: (JSONObject) -> Unit) {
+            val ws = liveSocket
+            if (ws == null || !foreground ||
+                ws.request().header("Authorization") != request.header("Authorization")) {
+                reply(JSONObject().put("error","Reconnecting. Save again when connected."))
+                return
+            }
+            val id = java.util.UUID.randomUUID().toString()
+            val frame = JSONObject().put("id",id)
+                .put("time",request.header("X-Ops-Time")).put("signature",request.header("X-Ops-Signature"))
+            if (path.startsWith("notifications/")) frame.put("type","notice")
+                .put("record",path.substringAfter('/')).put("payload",body)
+            else frame.put("type","move").put("payload",JSONObject().put("kind","tasks")
+                .put("record",path.substringAfter('/')).put("changes",body))
+            if (!ws.send(frame.toString())) {
+                reply(JSONObject().put("error","Reconnecting. Save again when connected."))
+                return
+            }
+            writes[id] = reply
+            Handler(Looper.getMainLooper()).postDelayed({
+                writes.remove(id)?.invoke(JSONObject().put("error","Save timed out. Check the latest version."))
+            },12000L)
+        }
+        private fun disconnect(ws: WebSocket) {
+            if (liveSocket !== ws) return
+            liveSocket = null
+            val pending = writes.values.toList()
+            writes.clear()
+            pending.forEach { it(JSONObject().put("error","Connection lost. Check the latest version.")) }
+        }
         @Volatile var shown: CriticalPage? = null
             private set
         @Volatile var enabled = false
@@ -71,7 +115,7 @@ class Pager : Service() {
         }
         private fun open(c: Context, id: String? = null, work: Boolean = false) = PendingIntent.getActivity(c,
             id?.hashCode() ?: 0, Intent(c, MainActivity::class.java).apply {
-                if (work) action = "${c.packageName}.inbox" else putExtra("incident",id)
+                if (work) action = "${c.packageName}.inbox" else setIdentifier(id).putExtra("incident",id)
             }, flags)
         // Channel sounds are immutable. Keep customized channels under Android's control.
         private fun soundChannel(nm: NotificationManager, severity: String): String {
@@ -138,6 +182,9 @@ class Pager : Service() {
     private val nm by lazy { getSystemService(NotificationManager::class.java) }
     private val vibrator by lazy { getSystemService(VibratorManager::class.java).defaultVibrator }
     private val worker = ScheduledThreadPoolExecutor(1).apply { removeOnCancelPolicy = true }
+    // A slow ACK must not delay P1 checks or local silence.
+    private val claims = Executors.newFixedThreadPool(2)
+    private val sending = mutableSetOf<String>()
     @Volatile private var socket: WebSocket? = null
     @Volatile private var ringing: String? = null
     private val audio = Handler(Looper.getMainLooper())
@@ -153,8 +200,33 @@ class Pager : Service() {
     private val expireSound = Runnable { stopSound() }
     private var servicePlayback = false
     private var checked = 0L
+    private var sampled = 0L
+    private var reported = 0L
+    private var previousHealth = ""
+    private var completed = ""
+    private var lastCommand = ""
+    private var lastLimitedPages = ""
+    private var nextSample = 60000L
+    private fun snapshot(now: Long): String? {
+        if (now-sampled < nextSample && completed.isEmpty()) return null
+        sampled = now
+        val battery = getSystemService(BatteryManager::class.java)
+        val level = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it in 0..100 } ?: -1
+        val charging = battery.isCharging
+        nextSample = if (level in 0..15 && !charging) 300000L else 60000L
+        val data = JSONObject(health(this).filterKeys { it in setOf("notifications","registered","channels",
+            "volume","maxVolume","dndOff","battery","fullScreen") })
+            .put("level",level).put("charging",charging).put("socket",liveSocket!=null)
+            .put("model","${Build.MANUFACTURER} ${Build.MODEL}".take(160)).put("platform",Build.VERSION.RELEASE)
+            .put("build","${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+        if (completed.isNotEmpty()) data.put("completed",completed)
+        val encoded = Base64.encodeToString(data.toString().toByteArray(),Base64.NO_WRAP)
+        return encoded.takeIf { it!=previousHealth || now-reported>=900000 }
+    }
     private var pending: ScheduledFuture<*>? = null
     private var retryDelay = 15000L
+    private var socketRetry = 1000L
+    private var firstSync = true
     private var lastStatus: Pair<String,String?> = "Checking connection…" to null
     private val seen = mutableSetOf<String>()
     // Android 14+ allows individual swipes even on ongoing foreground notifications.
@@ -232,6 +304,7 @@ class Pager : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         worker.execute {
             when(intent?.action) {
+                ACK -> acknowledge(intent)
                 SILENCE -> if(pageId != null && intent.getStringExtra("id") == pageId) {
                     silenced = pageId
                     silenceUntil = System.currentTimeMillis()+60000
@@ -243,24 +316,80 @@ class Pager : Service() {
                 TEST -> if(BuildConfig.DEBUG && pageId == null) sync(test = true)
                 REFRESH -> {
                     val acknowledged=intent.getStringExtra("id")
-                    if (acknowledged!=null) {
-                        if (acknowledged==silenced) {
-                            silenced=null
-                            silenceUntil=0
-                        }
-                        if (acknowledged==activeDrill) activeDrill=null
-                        if (acknowledged==pageId) {
-                            pageId=null
-                            criticalPage=null
-                            stopSound()
-                        }
-                    }
+                    if (acknowledged!=null) confirmed(acknowledged)
                     scheduleSync()
                 }
             }
             if (pending == null) scheduleSync()
         }
         return START_STICKY
+    }
+    private fun confirmed(id: String) {
+        seen.remove(id)
+        nm.cancel(id,1)
+        if (id==silenced) {
+            silenced=null
+            silenceUntil=0
+        }
+        if (id==activeDrill) activeDrill=null
+        if (id==pageId) {
+            pageId=null
+            criticalPage=null
+            stopSound()
+        }
+        changed(true)
+    }
+    private fun ackAction(id: String, severity: String, session: Long): Notification.Action {
+        val intent = Intent(this,Pager::class.java).setAction(ACK)
+            .setIdentifier("$session:$severity:$id").putExtra("id",id)
+            .putExtra("severity",severity).putExtra("session",session)
+        val tap = PendingIntent.getForegroundService(this,0,intent,Companion.flags)
+        return Notification.Action.Builder(null,"ACK",tap).setAuthenticationRequired(false).build()
+    }
+    private fun acknowledge(intent: Intent) {
+        val id = intent.getStringExtra("id") ?: return
+        val severity = intent.getStringExtra("severity") ?: return
+        val session = intent.getLongExtra("session",0)
+        if (severity !in quickLevels || !Regex("[0-9a-f-]{36}").matches(id) || !sending.add(id)) return
+        claims.execute {
+            val result = runCatching<String?> {
+                val device = Device.get(this)
+                device.checkDevice()
+                val snapshot = device.request("android/pager")
+                check(session > 0 && device.prefs.getLong("expires",0) == session)
+                val pages = JSONObject(device.send(snapshot)).getJSONArray("pages")
+                val pending = (0 until pages.length()).any {
+                    val row = pages.getJSONObject(it)
+                    row.getString("id")==id && row.getString("severity")==severity
+                }
+                if (!pending) return@runCatching "Page no longer pending"
+                val path = "alerts/$id"
+                val state = JSONObject(device.send(device.request("$path?limit=1")))
+                val alert = state.getJSONObject("alert")
+                check(state.getBoolean("assigned") && state.getBoolean("canClaim") &&
+                    alert.getString("severity")==severity && alert.isNull("responder") && alert.isNull("recoveredAt"))
+                val body = JSONObject().put("action","acknowledge").put("version",alert.getInt("version"))
+                val request = device.request(path,"PUT",body.toString().toByteArray())
+                check(!worker.isShutdown && request.header("Authorization")==snapshot.header("Authorization"))
+                device.send(request)
+                null
+            }
+            runCatching {
+                worker.execute {
+                    sending.remove(id)
+                    val message = result.getOrElse {
+                        when (it) {
+                            is Expired, is Denied -> "Open Orbitail to reconnect"
+                            is java.io.IOException -> "ACK not confirmed. Check connection and retry."
+                            else -> "ACK not confirmed. Refreshing page status."
+                        }
+                    }
+                    if (message == null) confirmed(id)
+                    else mainExecutor.execute { Toast.makeText(this,message,Toast.LENGTH_SHORT).show() }
+                    scheduleSync()
+                }
+            }
+        }
     }
     private fun stopSound() {
         nm.cancel(ALARM)
@@ -334,7 +463,7 @@ class Pager : Service() {
             }
         })
     }
-    private fun alarm(id:String?, severity:String) {
+    private fun alarm(id:String?, severity:String, session:Long) {
         val test = id == null
         val critical = !test && severity == "P1"
         val tap = if (critical) PendingIntent.getActivity(this, ALARM,
@@ -347,15 +476,16 @@ class Pager : Service() {
                 id!!.startsWith("drill:") -> "DRILL · Standby rehearsal"
                 else -> "$severity · ${if(severity=="P1") "Critical" else "High priority"} incident"
             })
-            .setContentText(if(test) "Test only · Stops after 10 seconds" else if (critical) "Tap for full-screen alarm" else "Open to review and acknowledge")
+            .setContentText(if(test) "Test only · Stops after 10 seconds" else if (critical) "Tap for full-screen alarm" else "Incident ${id!!.take(8)} · Tap for details")
             .setVisibility(Notification.VISIBILITY_PRIVATE).setCategory(Notification.CATEGORY_ALARM)
             .setContentIntent(tap)
         if (test || !repeat) builder.setTimeoutAfter(if (test) 10000L else ALARM_TIMEOUT)
         if(!test) {
             val mute = PendingIntent.getService(this,id.hashCode(),Intent(this,Pager::class.java)
-                .setAction(SILENCE).putExtra("id",id), Companion.flags)
+                .setAction(SILENCE).setIdentifier(id).putExtra("id",id), Companion.flags)
             builder.setOngoing(true)
             if(critical) builder.addAction(Notification.Action.Builder(null,"Open alarm",tap).build())
+            else if (severity == "P2") builder.addAction(ackAction(requireNotNull(id),severity,session))
             builder.addAction(Notification.Action.Builder(null,"Silence 1 min",mute).build())
             if(critical && (Build.VERSION.SDK_INT<34 || nm.canUseFullScreenIntent())) {
                 builder.setFullScreenIntent(tap,true)
@@ -393,20 +523,53 @@ class Pager : Service() {
             if (criticalPage == page && running && shown != page) nm.notify(ALARM,fallback)
         }, 1500L)
     }
+    private fun changed(alertsOnly: Boolean) {
+        mainExecutor.execute { if (!worker.isShutdown) onChange?.invoke(alertsOnly) }
+    }
     private fun watch(device:Device) {
+        if (device.pagerOnly) return
         if(socket!=null) return
         socket = device.live.newWebSocket(device.request("live"), object: WebSocketListener() {
-            override fun onMessage(webSocket: WebSocket, text: String) { wake(webSocket,false) }
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                mainExecutor.execute {
+                    if (!worker.isShutdown && socket === webSocket) liveSocket = webSocket
+                }
+                wake(webSocket,false)
+            }
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                if (text.startsWith("{")) {
+                    val reply = runCatching { JSONObject(text) }.getOrNull() ?: return
+                    mainExecutor.execute {
+                        if (liveSocket === webSocket) writes.remove(reply.optString("id"))?.invoke(reply)
+                    }
+                } else when (val scope = text.substringBefore(':')) {
+                    "star" -> return
+                    "minutes", "notice", "renewal", "move" -> mainExecutor.execute {
+                        if (socket === webSocket && foreground) {
+                            onWorkspace?.invoke(if (scope == "minutes" || text.startsWith("move:{")) text else scope)
+                        }
+                    }
+                    else -> wake(webSocket,false,text.startsWith("alerts:"))
+                }
+            }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { wake(webSocket,true) }
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
                 webSocket.close(1000,null)
                 wake(webSocket,true)
             }
-            private fun wake(ws: WebSocket, failed:Boolean) {
+            private fun wake(ws: WebSocket, failed:Boolean, alertsOnly:Boolean=false) {
+                if (failed) mainExecutor.execute { disconnect(ws) }
                 runCatching { worker.execute {
                     if(socket==ws) {
-                        if(failed) socket=null
-                        scheduleSync(if(failed) 10000L else 300L)
+                        if(failed) {
+                            socket=null
+                            scheduleSync(socketRetry)
+                            socketRetry=minOf(30000L,socketRetry*2)
+                        } else {
+                            socketRetry=1000L
+                            changed(alertsOnly)
+                            scheduleSync(if (alertsOnly) 0L else 300L)
+                        }
                     }
                 } }
             }
@@ -425,11 +588,30 @@ class Pager : Service() {
                 stopSelf()
                 return
             }
-            val response = JSONObject(device.send(device.request("android/pager")))
-            if(worker.isShutdown) return
+            val session = device.prefs.getLong("expires",0)
+            val report = runCatching { snapshot(now) }.getOrNull()
+            val response = JSONObject(device.send(device.request("android/pager",health=report)))
+            if(worker.isShutdown || session != device.prefs.getLong("expires",0)) return
+            if (report!=null) {
+                previousHealth=report
+                reported=now
+                completed=""
+            }
+            response.optJSONObject("command")?.let { command ->
+                val id=command.getString("id")
+                if (id!=lastCommand) {
+                    when (command.getString("action")) {
+                        "Recheck" -> { device.checkDevice(); checked=now }
+                        "Check update" -> runCatching { AppUpdates.requestCheck(applicationContext) }
+                    }
+                    lastCommand=id
+                }
+                completed=id
+            }
             enabled = response.getBoolean("enabled")
             lastSync = now
             val pages = response.getJSONArray("pages")
+            pendingPages = pages.length() > 0
             // Real incidents always take priority over a standby rehearsal.
             val drill=response.optJSONObject("drill")
             activeDrill=drill?.let { "drill:"+it.getString("id") }
@@ -439,6 +621,10 @@ class Pager : Service() {
                 pages.put(drill.put("id",activeDrill).put("severity","P1"))
             }
             val updates = response.getJSONArray("updates")
+            if (device.pagerOnly && lastLimitedPages != pages.toString()) {
+                lastLimitedPages = pages.toString()
+                changed(true)
+            }
             val current = mutableSetOf<String>()
             var urgent: String? = null
             var quiet = false
@@ -449,24 +635,39 @@ class Pager : Service() {
                 val row = if(work) updates.getJSONObject(i-pages.length()) else pages.getJSONObject(i)
                 val id = row.getString("id")
                 val severity = row.optString("severity")
-                if(severity=="P1" || severity=="P2") {
+                if(!work && (severity=="P1" || severity=="P2")) {
                     if(id==silenced && now<silenceUntil) quiet=true
                     else if(urgent==null) {
                         urgent=id
                         level=severity
                         if(level=="P1") deadline=row.getString("deadline")
                     }
-                } else {
-                    current.add(id)
-                    if(!seen.contains(id)) nm.notify(id,1,Notification.Builder(this,if(work) "work" else if(severity=="P4") "quiet" else "updates")
+                    if (severity=="P1" || urgent==id) continue
+                }
+                // Waiting and locally silenced P2 pages get separate, quiet actions.
+                current.add(id)
+                if(!seen.contains(id)) {
+                    val channel = if(work) "work" else if(severity=="P3") "updates" else "quiet"
+                    val notification = Notification.Builder(this,channel)
                         .setSmallIcon(R.drawable.ic_ops).setAutoCancel(true)
-                        .setContentTitle(if(work) "New work update" else "$severity incident")
-                        .setContentIntent(open(this, id, work)).build())
+                        .setVisibility(Notification.VISIBILITY_PRIVATE)
+                        .setContentTitle(if(work) "New work update" else "$severity incident · ${id.take(8)}")
+                        .setContentIntent(open(this, id, work))
+                    if(!work && severity in quickLevels) notification.addAction(ackAction(id,severity,session))
+                    nm.notify(id,1,notification.build())
                 }
             }
             if (!quiet && !(silenced==activeDrill && now<silenceUntil)) {
                 silenced=null
                 silenceUntil=0
+            }
+            // Android can retain notifications across a service process restart.
+            if (firstSync) {
+                for (posted in nm.activeNotifications) {
+                    if (posted.id==1) posted.tag?.let { seen.add(it) }
+                    if (posted.id==ALARM && urgent==null) nm.cancel(ALARM)
+                }
+                firstSync=false
             }
             for(old in seen-current) nm.cancel(old,1)
             seen.clear()
@@ -482,14 +683,14 @@ class Pager : Service() {
                     (!repeat && nm.activeNotifications.none { it.id == ALARM })) {
                     nm.cancel(SAMPLE)
                     stopSound()
-                    alarm(urgent,level)
+                    alarm(urgent,level,session)
                 } else if (repeat) {
                     renewSound()
                 }
             }
             if(test && enabled && urgent==null) {
                 tested = now
-                alarm(null,"P1")
+                alarm(null,"P1",session)
             }
             updateStatus(when {
                 !enabled -> "Workspace notifications off"
@@ -498,6 +699,7 @@ class Pager : Service() {
                 quiet -> if(silenced?.startsWith("drill:")==true) "DRILL silenced · Tap to acknowledge" else "Silenced · Tap to acknowledge"
                 else -> "Connected · Incident alerts active"
             },urgent ?: silenced)
+            watch(device)
             registered = registered && device.prefs.getBoolean("registered",false)
             if(!registered) runCatching {
                 val messaging=FirebaseMessaging.getInstance()
@@ -510,20 +712,14 @@ class Pager : Service() {
                     registered=true
                 }
             }
-            // P3/P4 notifications don't need a live socket or rapid acknowledgement checks.
             if (worker.isShutdown) return
             val active = urgent != null || quiet
-            if(!registered || active) watch(device)
-            else {
-                socket?.close(1000,null)
-                socket=null
-            }
             retryDelay=15000L
             val interval = if (active) 8000L else 60000L
             scheduleSync(if (quiet) minOf(interval,(silenceUntil-System.currentTimeMillis()).coerceAtLeast(0L)) else interval)
         } catch(e:Exception) {
             if(worker.isShutdown) return
-            if(e is Expired || e is Denied) {
+            if(e is Expired || e is Denied || e is Review) {
                 nm.notify(104,Notification.Builder(this,"work").setSmallIcon(R.drawable.ic_ops)
                     .setContentTitle("Pager stopped").setContentText("Open Orbitail to reconnect")
                     .setContentIntent(open(this)).setAutoCancel(true).build())
@@ -536,7 +732,9 @@ class Pager : Service() {
         }
     }
     override fun onDestroy() {
+        socket?.let { disconnect(it) }
         worker.shutdownNow()
+        claims.shutdownNow()
         unregisterReceiver(statusDismissed)
         socket?.cancel()
         stopSound()
@@ -544,6 +742,7 @@ class Pager : Service() {
         pageId = null
         criticalPage = null
         activeDrill = null
+        pendingPages = false
         silenced = null
         silenceUntil = 0L
         running = false

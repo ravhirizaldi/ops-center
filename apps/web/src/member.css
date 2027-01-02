@@ -1,7 +1,6 @@
 .profileDetail {
   padding-top: 14px;
 }
-.profileDetail > .detailTabs > .ant-tabs-nav,
 .profileDetail .phoneSections {
   padding: 5px;
   border-radius: 16px;
@@ -9,29 +8,43 @@
   gap: 4px;
   margin-bottom: 14px;
 }
-.profileDetail > .detailTabs > .ant-tabs-nav::before,
-.profileDetail > .detailTabs > .ant-tabs-nav .ant-tabs-ink-bar {
-  display: none;
-}
-.profileDetail > .detailTabs > .ant-tabs-nav .ant-tabs-tab {
-  padding: 9px 16px;
-  border-radius: 11px;
-  font-weight: 550;
-}
-.profileDetail > .detailTabs > .ant-tabs-nav .ant-tabs-tab:hover {
-  background: var(--soft);
-}
-.profileDetail > .detailTabs > .ant-tabs-nav .ant-tabs-tab-active,
 .profileDetail .phoneSections button[aria-current] {
   background: light-dark(#50379e, #cbbcff);
   color: var(--paper);
 }
-.profileDetail > .detailTabs > .ant-tabs-nav .ant-tabs-tab-active .ant-tabs-tab-btn {
-  color: light-dark(white, #241c43);
-  text-shadow: none;
+.recordDesk > .memberHeader {
+  border: 0;
+  border-radius: 0;
+  flex: none;
 }
-.profileDetail > .detailTabs > .ant-tabs-nav .ant-tabs-tab-active:hover {
-  background: light-dark(#412882, #dbceff);
+.recordDesk .memberSky {
+  padding: 9px 16px;
+}
+.recordDesk .memberSky h1 {
+  font-size: 21px;
+  margin: 1px 0;
+  color: inherit;
+}
+.recordDesk .memberSky small {
+  color: var(--orbit-muted);
+}
+.recordDesk .memberSky .ant-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.recordDesk .memberPhoto .ant-avatar {
+  box-shadow: none;
+}
+.recordDesk .memberSky .memberPilot {
+  position: static;
+  margin-left: auto;
+  width: 68px;
+  height: 60px;
+}
+.recordDesk .memberStrip {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
 }
 .memberRecords,
 .profileLog {
@@ -52,21 +65,66 @@
   margin-bottom: 14px;
 }
 .memberRecords h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
   font:
     700 19px Bricolage,
     sans-serif;
   margin: 0;
 }
-.memberRecords h2 small {
+.memberRecords h2 svg {
   color: var(--blue);
-  margin-left: 5px;
+  width: 18px;
+}
+.memberWorkTitle {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.memberWorkTitle .record {
+  max-width: none;
+}
+.recordDesk .memberRecords .ant-table-wrapper .ant-table-cell {
+  padding-inline: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.recordDesk .memberRecords .ant-table-wrapper .ant-table-cell:first-child {
+  padding-inline-start: 16px;
+}
+.memberWorkTitle .plain {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.memberWorkTitle .plain svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--blue);
 }
 .memberRecords header .ant-input-affix-wrapper {
   width: min(100%, 280px);
 }
 .memberRecords .ant-table-wrapper {
-  border-radius: 12px;
   overflow: hidden;
+}
+.recordDesk :is(.memberRecords, .memberOverview, .profileLog) {
+  border-radius: 0;
+}
+.recordDesk .memberOverview {
+  padding: 16px;
+  gap: 24px;
+}
+.recordDesk .memberOverview h2,
+.recordDesk .memberRecords h2 {
+  font-size: 17px;
+}
+.recordDesk .memberHistory {
+  padding-inline: 16px;
 }
 .memberEmpty {
   display: grid;
@@ -362,12 +420,10 @@
 }
 .memberGroup {
   --accent: var(--blue);
-  padding: 10px 12px;
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--accent) 6%, var(--paper));
+  padding: 10px 0;
 }
 .memberGroup + .memberGroup {
-  margin-top: 8px;
+  border-top: 1px solid var(--line);
 }
 .memberGroup[data-kind='tasks'] {
   --accent: light-dark(#a54d16, #ffb980);
@@ -407,14 +463,35 @@
 }
 .memberPreview .memberOverview {
   grid-template-columns: minmax(0, 1fr);
-  padding: 22px 2px 0;
-  gap: 24px;
+  padding-top: 14px;
+  gap: 14px;
 }
 .memberPreview .memberInfo dl {
   gap: 14px 24px;
 }
 .memberPreview .memberHeader {
-  background: var(--bg);
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+}
+.memberPreview .memberSky {
+  padding: 0;
+  gap: 12px;
+  background: none;
+  color: var(--muted);
+}
+.memberPreview .memberSky h2 {
+  color: var(--ink);
+  font-size: 20px;
+}
+.memberPreview .memberSky small {
+  color: var(--muted);
+}
+.memberPreview .memberPhoto .ant-avatar {
+  box-shadow: none;
+}
+.memberPreview .memberStrip {
+  padding-inline: 0;
 }
 @media (max-width: 950px) {
   .profileDetail .memberOverview {

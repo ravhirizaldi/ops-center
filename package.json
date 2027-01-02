@@ -18,7 +18,8 @@
     "db:migrate:remote": "pnpm --filter api exec wrangler d1 migrations apply DB --env production --remote",
     "db:seed": "node scripts/seed.mjs",
     "bootstrap": "node scripts/seed.mjs bootstrap",
-    "deploy": "pnpm build && pnpm --filter api exec wrangler deploy --env production"
+    "deploy": "pnpm build && node scripts/deploy.mjs production",
+    "deploy:demo": "pnpm build && node scripts/deploy.mjs demo"
   },
   "devDependencies": {
     "@eslint/js": "^10",

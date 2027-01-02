@@ -1,6 +1,6 @@
 .eventLayout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 28%);
+  grid-template-columns: minmax(0, 1fr) var(--detail-panel-width);
   align-items: start;
   gap: 16px;
   overflow-wrap: anywhere;
@@ -79,6 +79,9 @@
 }
 .eventMinutes :is(.formatted, .copy) {
   line-height: 1.75;
+}
+.eventLayout .eventPeople {
+  padding: 16px;
 }
 .eventPeople dt {
   color: var(--muted);

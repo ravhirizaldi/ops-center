@@ -77,6 +77,10 @@ class AlarmActivity : FlutterActivity() {
     }
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
+        if (!BuildConfig.DEBUG) {
+            engine.plugins.add(io.flutter.plugins.firebase.core.FlutterFirebaseCorePlugin())
+            engine.plugins.add(io.flutter.plugins.firebase.crashlytics.FlutterFirebaseCrashlyticsPlugin())
+        }
         MethodChannel(engine.dartExecutor.binaryMessenger, "ops/alarm").setMethodCallHandler { call, result ->
             val page = Pager.criticalPage
             if (page == null || page.id != Pager.pageId || !Pager.running) {

@@ -73,5 +73,5 @@ export function Turnstile({
       remove?.()
     }
   }, [sitekey, dark, onToken, onError])
-  return <div className="loginChallenge" ref={host} />
+  return <div className="loginChallengeWidget" ref={host} />
 }

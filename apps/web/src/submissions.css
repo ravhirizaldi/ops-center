@@ -1,0 +1,280 @@
+.dayStats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-bottom: 1px solid var(--line);
+}
+.dayStats > div {
+  padding: 10px clamp(8px, 3vw, 16px);
+  font-size: 12px;
+  color: var(--muted);
+}
+.dayStats > div + div {
+  border-inline-start: 1px solid var(--line);
+}
+.dayStats svg,
+.reviewEntry small svg {
+  width: 15px;
+  height: 15px;
+  vertical-align: -3px;
+  color: var(--blue);
+}
+.dayStats strong {
+  display: block;
+  margin-top: 3px;
+  font:
+    700 18px/1.2 Bricolage,
+    sans-serif;
+  color: var(--ink);
+}
+.reviewMeta,
+.reviewEntry small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.reviewMeta {
+  padding: 8px 16px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+  justify-content: space-between;
+}
+.reviewMeta:empty,
+.reviewEntry small:empty {
+  display: none;
+}
+button.plain.reviewEntry {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(36%) 16px;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.reviewEntry:hover,
+.reviewEntry:focus-visible {
+  background: var(--soft);
+}
+.reviewEntry > span {
+  display: grid;
+  gap: 3px;
+}
+.reviewEntry > span + span {
+  justify-items: end;
+}
+.reviewEntry > span + span small {
+  justify-content: end;
+}
+.reviewEntry > svg {
+  width: 16px;
+  color: var(--muted);
+}
+.reviewEntry .reviewFollowUp {
+  color: var(--blue);
+  font-weight: 600;
+}
+.reviewResult {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 13px;
+}
+.main > .page.submissions {
+  grid-template-rows: auto 1fr;
+}
+.reportOrbit::before {
+  inset: 0 20%;
+  background-position: 50% 75%;
+  background-size: auto 115%;
+  mask-image: linear-gradient(90deg, transparent, black 30% 70%, transparent);
+}
+.reportOrbit .dayPicker {
+  width: fit-content;
+}
+.reportOrbit .dayPicker .ant-btn {
+  background: #ffffff17;
+  border-color: #ffffff59;
+  color: white;
+}
+.reportOrbit .dayPicker .ant-btn:disabled {
+  opacity: 0.5;
+}
+.reportOrbit .dayPicker .ant-btn:hover:not(:disabled) {
+  background: #ffffff30;
+}
+.reportCompletion {
+  display: flex;
+  align-items: center;
+  margin-inline-start: auto;
+  gap: 12px;
+  color: light-dark(var(--orbit-muted), #eee9ff);
+  font-size: 12px;
+}
+.reportCompletion > div:last-child {
+  display: grid;
+  gap: 1px;
+}
+.reportCompletion strong,
+.reportCompletion b {
+  color: var(--orbit-ink);
+  font:
+    700 17px/1.2 Bricolage,
+    sans-serif;
+}
+.reportCompletion b {
+  font-size: 13px;
+}
+.submissions .workSidebar {
+  position: sticky;
+  top: var(--nav-height);
+  align-self: start;
+  max-height: calc(100dvh - var(--nav-height));
+}
+.reportRoster {
+  min-width: 0;
+}
+.reportTools {
+  position: sticky;
+  top: var(--nav-height);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 16px;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+}
+.reportTools .ant-input-affix-wrapper {
+  max-width: 300px;
+  min-width: 0;
+}
+.reportTools .ant-select {
+  min-width: 174px;
+  margin-left: auto;
+}
+.reportCard[data-status='Missing'] {
+  --tone: var(--red);
+}
+.reportCard[data-status='Draft'] {
+  --tone: light-dark(#a05208, #ffbb73);
+}
+.reportCard[data-status='Reviewed'] {
+  --tone: var(--green);
+}
+.reportCard[data-status='Submitted'] {
+  --tone: var(--blue);
+}
+.reportCards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 284px), 1fr));
+}
+.reportCards .reportCard {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px 12px 18px;
+  border: 0;
+  border-inline-end: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: none;
+}
+.reportCard:has(.reportLink:is(:hover, :focus-visible)) {
+  background: color-mix(in srgb, var(--tone, var(--blue)) 6%, var(--paper));
+}
+.reportAvatar {
+  position: relative;
+  z-index: 1;
+  border-radius: 50%;
+  outline: 2px solid color-mix(in srgb, var(--tone, var(--line)) 65%, var(--paper));
+  outline-offset: 2px;
+}
+.reportAvatar:hover {
+  outline: 2px solid var(--blue);
+}
+.reportName,
+.reportWork {
+  display: grid;
+  gap: 4px;
+}
+.reportName strong {
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  font-weight: 650;
+}
+.reportName span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--tone, var(--muted));
+  font-size: 12px;
+  font-weight: 550;
+}
+.reportName svg,
+.reportWork svg {
+  width: 14px;
+  height: 14px;
+}
+.reportLink {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+.reportName {
+  flex: 1;
+  min-width: 0;
+}
+.reportLink::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.reportWork {
+  text-align: right;
+  color: var(--muted);
+  font-size: 12px;
+}
+.reportWork strong {
+  color: var(--ink);
+  font-size: 14px;
+}
+.reportLink > svg {
+  color: var(--muted);
+}
+@container (max-width: 850px) {
+  .reportOrbit::before {
+    display: none;
+  }
+  .reportOrbit .dayPicker {
+    order: 1;
+    width: 100%;
+  }
+}
+@container (max-width: 650px) {
+  .reportCompletion {
+    margin-inline-start: 0;
+  }
+  .reportTools {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .reportTools .ant-input-affix-wrapper {
+    order: -1;
+    max-width: none;
+  }
+  .reportTools .phonePicker {
+    width: auto;
+    margin-left: auto;
+  }
+  .reportTools .workFilterToggle {
+    min-height: 44px;
+  }
+}

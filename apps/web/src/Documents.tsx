@@ -8,7 +8,6 @@ import {
   Form,
   Input,
   Modal,
-  Empty,
   Pagination,
   type UploadFile,
   type MenuProps,
@@ -39,7 +38,7 @@ import {
   SquareDashed,
   X,
 } from 'lucide-react'
-import { FileDrop } from './FileDrop'
+import { DropPrompt, EmptyDocuments, FileDrop } from './FileDrop'
 import { AccessFields, ManageAccess, RequestAccess } from './DocumentAccess'
 import { z } from 'zod'
 import {
@@ -337,7 +336,8 @@ export default function Documents({ project }: { project: Row }) {
       }),
     })
   }
-  const uploadButton = upload && (
+  const empty = data?.total === 0 && !text && !q && !category && !target && !error
+  const uploadButton = upload && !empty && (
     <Button
       type="primary"
       className={mobile ? 'projectCreate' : undefined}
@@ -356,7 +356,7 @@ export default function Documents({ project }: { project: Row }) {
           Documents {data && <span className="muted">({countText(data.total)})</span>}
         </h2>
       )}
-      <div className="toolbar">
+      <div className="toolbar" hidden={empty}>
         <Input
           prefix={<SearchOutlined />}
           maxLength={100}
@@ -488,18 +488,34 @@ export default function Documents({ project }: { project: Row }) {
               choose(e.dataTransfer.files)
             }}
           >
-            {!data.items.length && (
-              <Empty
-                description={
-                  q || category
-                    ? 'No matching documents'
-                    : upload
-                      ? mobile
-                        ? 'Tap the upload button to add documents.'
-                        : 'Drop files here or select Upload'
-                      : 'No documents yet'
+            {empty ? (
+              <EmptyDocuments
+                hint={
+                  upload
+                    ? 'Add project plans, reports or supporting files.'
+                    : 'Project documents will appear here.'
                 }
-              />
+              >
+                {upload && (
+                  <DropPrompt
+                    label="Upload documents"
+                    limit={settings.fileLimitMB}
+                    onClick={() => picker.current?.click()}
+                  />
+                )}
+              </EmptyDocuments>
+            ) : (
+              !data.items.length && (
+                <div className="surface libraryEmpty">
+                  <img src="/orbi-lookout.svg" alt="" />
+                  <h2>No matching documents</h2>
+                  <Button
+                    onClick={() => update({ access: '', target: '', q: '', category: '', page: '' })}
+                  >
+                    Show all documents
+                  </Button>
+                </div>
+              )
             )}
             {data.items.map((doc) => {
               const locked = !available(doc)
@@ -740,7 +756,7 @@ export default function Documents({ project }: { project: Row }) {
         />
       )}
       {selected && !error ? (
-        <Suspense fallback={<Loading />}>
+        <Suspense fallback={<Loading floating />}>
           <Preview
             doc={selected}
             gallery={gallery}

@@ -45,24 +45,26 @@ class _PagerSetup extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        flexibleSpace: const _LightField(_mint),
         title: const Text('Pager setup'),
         actions: [TextButton(onPressed: logout, child: const Text('Sign out'))],
       ),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.only(bottom: 16),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
           children: [
-            _Scene(
-              _mint,
+            _FlightSky(
               'orbi-service',
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('Set up critical alerts', style: _display(24)),
+                  Text(
+                    'Set up critical alerts',
+                    style: _homeText(25, color: colors.onSurface),
+                  ),
                   const SizedBox(height: 8),
                   Text(
                     '${remaining.length} ${remaining.length == 1 ? 'step' : 'steps'} left before you can open the workspace.',
+                    style: TextStyle(color: colors.onSurfaceVariant),
                   ),
                 ],
               ),
@@ -70,61 +72,60 @@ class _PagerSetup extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                 child: LinearProgressIndicator(
                   value: 1 - remaining.length / pagerPermissions.length,
+                  color: colors.primary,
+                  backgroundColor: colors.onSurface.withValues(alpha: .12),
                   minHeight: 8,
                   borderRadius: BorderRadius.circular(8),
                 ),
               ),
             ),
             const SizedBox(height: 16),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Panel(
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      next == 'vendorReviewed'
-                          ? '$vendor settings'
-                          : pagerPermissions[next]!,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                      ),
+            Panel(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    next == 'vendorReviewed'
+                        ? '$vendor settings'
+                        : pagerPermissions[next]!,
+                    style: const TextStyle(
+                      fontSize: 19,
+                      fontWeight: FontWeight.w600,
                     ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    hint,
+                    style: TextStyle(
+                      color: colors.onSurfaceVariant,
+                      height: 1.5,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    onPressed: () => native.invokeMethod('settings', next),
+                    child: const Text('Open settings'),
+                  ),
+                  if (next == 'vendorReviewed') ...[
                     const SizedBox(height: 8),
-                    Text(
-                      hint,
-                      style: TextStyle(
-                        color: colors.onSurfaceVariant,
-                        height: 1.5,
-                      ),
+                    const Text(
+                      'Android can’t verify these manufacturer settings. Confirm them on this phone.',
                     ),
-                    const SizedBox(height: 16),
-                    FilledButton(
-                      onPressed: () => native.invokeMethod('settings', next),
-                      child: const Text('Open settings'),
+                    TextButton(
+                      onPressed: () async {
+                        await native.invokeMethod('reviewedVendor');
+                        if (context.mounted) refresh();
+                      },
+                      child: const Text('I checked these settings'),
                     ),
-                    if (next == 'vendorReviewed') ...[
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Android can’t verify these manufacturer settings. Confirm them on this phone.',
-                      ),
-                      TextButton(
-                        onPressed: () async {
-                          await native.invokeMethod('reviewedVendor');
-                          if (context.mounted) refresh();
-                        },
-                        child: const Text('I checked these settings'),
-                      ),
-                    ],
                   ],
-                ),
+                ],
               ),
             ),
             for (final entry in pagerPermissions.entries)
               if (entry.key != 'vendorReviewed' || vendor != '')
                 ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 8),
                   leading: PhosphorIcon(
                     info[entry.key] == true
                         ? PhosphorIconsDuotone.checkCircle
@@ -274,6 +275,7 @@ class _PagerHealthState extends State<PagerHealth> {
   Widget build(BuildContext context) {
     final running = info['running'] == true;
     final colors = Theme.of(context).colorScheme;
+    final sky = colors.brightness == Brightness.light ? _morning : _space;
     final status = pagerStatus(info);
     final last = info['lastSync'] ?? 0;
     final volume = info['volume'] as int?;
@@ -288,15 +290,19 @@ class _PagerHealthState extends State<PagerHealth> {
         : null;
     return Scaffold(
       appBar: AppBar(
-        flexibleSpace: const _LightField(_lilac),
-        title: const Text('Pager health'),
+        backgroundColor: sky,
+        foregroundColor: colors.onSurface,
+        title: Text(
+          'Pager health',
+          style: _homeText(24, color: colors.onSurface),
+        ),
       ),
       body: SafeArea(
         child: ListView(
           padding: EdgeInsets.zero,
           children: [
-            _LightField(
-              _lilac,
+            ColoredBox(
+              color: sky,
               child: LayoutBuilder(
                 builder: (context, box) => Stack(
                   alignment: Alignment.bottomCenter,
@@ -317,7 +323,7 @@ class _PagerHealthState extends State<PagerHealth> {
                             alignment: Alignment.centerLeft,
                             child: Text(
                               status,
-                              style: _display(32, color: colors.onSurface),
+                              style: _homeText(34, color: colors.onSurface),
                             ),
                           ),
                           const SizedBox(height: 8),
@@ -326,7 +332,7 @@ class _PagerHealthState extends State<PagerHealth> {
                                 ? 'Last check ${DateFormat.Hms().format(DateTime.fromMillisecondsSinceEpoch(last))}'
                                 : 'Waiting for a server check',
                             style: times.copyWith(
-                              color: colors.onSurface,
+                              color: colors.onSurfaceVariant,
                               fontWeight: FontWeight.w500,
                             ),
                           ),
@@ -369,7 +375,7 @@ class _PagerHealthState extends State<PagerHealth> {
                                     Expanded(
                                       child: Text(
                                         'Alarm volume',
-                                        style: _display(24),
+                                        style: _display(22),
                                       ),
                                     ),
                                     if (volume != null && maxVolume != null)
@@ -395,7 +401,8 @@ class _PagerHealthState extends State<PagerHealth> {
                                     children: [
                                       for (var i = 0; i < maxVolume; i++)
                                         Expanded(
-                                          child: Container(
+                                          child: AnimatedContainer(
+                                            duration: motion(context),
                                             height: 20,
                                             margin: EdgeInsets.symmetric(
                                               horizontal: maxVolume > 32
@@ -405,7 +412,9 @@ class _PagerHealthState extends State<PagerHealth> {
                                             decoration: BoxDecoration(
                                               color: i < volume
                                                   ? colors.primary
-                                                  : colors.outlineVariant,
+                                                  : Theme.of(context)
+                                                        .progressIndicatorTheme
+                                                        .linearTrackColor,
                                               borderRadius:
                                                   BorderRadius.circular(4),
                                             ),
@@ -446,7 +455,7 @@ class _PagerHealthState extends State<PagerHealth> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    Text('Phone settings', style: _display(24)),
+                    Text('Phone settings', style: _display(23)),
                     const SizedBox(height: 8),
                     access(
                       'Notifications & display',
@@ -546,6 +555,54 @@ String countdown(DateTime deadline, DateTime at) {
   return delta.isNegative ? '$time overdue' : time;
 }
 
+class _SlaClock extends StatefulWidget {
+  const _SlaClock(this.deadline, {required this.urgent});
+  final DateTime deadline;
+  final bool urgent;
+  @override
+  State<_SlaClock> createState() => _SlaClockState();
+}
+
+class _SlaClockState extends State<_SlaClock> {
+  late final _ScreenTimer timer;
+  @override
+  void initState() {
+    super.initState();
+    timer = _ScreenTimer(const Duration(seconds: 1), (_) => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final at = now();
+    final c = Theme.of(context).colorScheme;
+    final urgent = widget.urgent || at.isAfter(widget.deadline);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Wrap(
+        spacing: 12,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text('Response SLA', style: TextStyle(color: c.onSurfaceVariant)),
+          Text(
+            countdown(widget.deadline, at),
+            style: times.copyWith(
+              fontSize: 24,
+              fontWeight: FontWeight.w700,
+              color: urgent ? c.error : c.onSurface,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 String incidentTitle(RowData alert, String? source) {
   final title = alert['title'] as String;
   if (title == source) return '';
@@ -557,7 +614,7 @@ String incidentTitle(RowData alert, String? source) {
 
 Color _recoveryColor(ColorScheme colors) => colors.brightness == Brightness.dark
     ? const Color(0xff52dbac)
-    : const Color(0xff106b50);
+    : const Color(0xff09563b);
 
 class _IncidentSummary extends StatelessWidget {
   const _IncidentSummary(this.data, this.project, this.name);
@@ -568,7 +625,7 @@ class _IncidentSummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final muted = times.copyWith(color: colors.onSurfaceVariant, fontSize: 14);
+    final muted = times.copyWith(color: colors.onSurfaceVariant, fontSize: 13);
     final a = data['alert'] as RowData;
     final source = data['source'] as String?;
     final title = incidentTitle(a, source);
@@ -597,7 +654,7 @@ class _IncidentSummary extends StatelessWidget {
         const SizedBox(height: 4),
         Text(
           value,
-          style: times.copyWith(fontSize: 16, fontWeight: FontWeight.w600),
+          style: times.copyWith(fontSize: 15, fontWeight: FontWeight.w600),
         ),
       ],
     );
@@ -623,7 +680,7 @@ class _IncidentSummary extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 16),
-          Text(source ?? title, style: _display(24)),
+          Text(source ?? title, style: _homeText(24)),
           if (source != null && title.isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(
@@ -638,13 +695,13 @@ class _IncidentSummary extends StatelessWidget {
             SelectableText(a['message'], style: const TextStyle(height: 1.45)),
           ],
           const SizedBox(height: 16),
-          if (!recovered && !claimed) ...[
+          if (!recovered && !claimed && a['deadline'] != null) ...[
             Text('Acknowledge by ${stamp(a['deadline'])}', style: muted),
             FittedBox(
               fit: BoxFit.scaleDown,
               child: Text(
                 countdown(local(a['deadline']), at),
-                style: _display(
+                style: _homeText(
                   32,
                   color: ink,
                 ).copyWith(fontFeatures: times.fontFeatures),
@@ -728,7 +785,7 @@ class _TimelineItem extends StatelessWidget {
                     child: Text(
                       action,
                       style: const TextStyle(
-                        fontSize: 14,
+                        fontSize: 15,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -781,13 +838,23 @@ class _IncidentState extends State<Incident> {
   final note = TextEditingController();
   RowData? data;
   String? error;
-  bool busy = false, fetching = false;
+  bool busy = false, fetching = false, refreshPending = false;
   bool viewingDetails = false;
   int eventLimit = 50;
   _ScreenTimer? timer;
+  void _onRefresh() {
+    if (!mounted || ModalRoute.of(context)?.isActive != true) return;
+    if (fetching || busy) {
+      refreshPending = true;
+      return;
+    }
+    load();
+  }
+
   @override
   void initState() {
     super.initState();
+    refreshSignal.addListener(_onRefresh);
     load();
     timer = _ScreenTimer(const Duration(seconds: 1), (t) {
       if (t.tick % 10 == 0 && !busy && data?['alert']['closedAt'] == null) {
@@ -816,13 +883,18 @@ class _IncidentState extends State<Incident> {
 
   @override
   void dispose() {
+    refreshSignal.removeListener(_onRefresh);
     timer?.cancel();
     note.dispose();
     super.dispose();
   }
 
   Future<void> load() async {
-    if (fetching) return;
+    if (fetching) {
+      refreshPending = true;
+      return;
+    }
+    refreshPending = false;
     fetching = true;
     try {
       final result = await api(
@@ -842,6 +914,7 @@ class _IncidentState extends State<Incident> {
       if (mounted) setState(() => error = message(e));
     } finally {
       fetching = false;
+      if (refreshPending && !busy) _onRefresh();
     }
   }
 
@@ -849,28 +922,25 @@ class _IncidentState extends State<Incident> {
     final save = await workSheet<bool>(
       context,
       'Add work note',
-      PhosphorIconsDuotone.notePencil,
-      (c) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _WorkField(
-            label: 'Work performed',
-            hint: 'e.g. Restarted the service. Checking error rates.',
-            controller: note,
-            lines: 4,
+      (_) => _WorkField(
+        label: 'Work performed',
+        hint: 'e.g. Restarted the service. Checking error rates.',
+        controller: note,
+        lines: 4,
+      ),
+      icon: PhosphorIconsDuotone.notePencil,
+      footer: (c) => SizedBox(
+        width: double.infinity,
+        child: ValueListenableBuilder(
+          valueListenable: note,
+          builder: (_, value, _) => FilledButton.icon(
+            onPressed: value.text.trim().isEmpty
+                ? null
+                : () => Navigator.pop(c, true),
+            icon: const PhosphorIcon(PhosphorIconsDuotone.paperPlaneTilt),
+            label: const Text('Save note'),
           ),
-          const SizedBox(height: 16),
-          ValueListenableBuilder(
-            valueListenable: note,
-            builder: (_, value, _) => FilledButton.icon(
-              onPressed: value.text.trim().isEmpty
-                  ? null
-                  : () => Navigator.pop(c, true),
-              icon: const PhosphorIcon(PhosphorIconsDuotone.paperPlaneTilt),
-              label: const Text('Save note'),
-            ),
-          ),
-        ],
+        ),
       ),
     );
     if (mounted && save == true) await send('note');
@@ -911,6 +981,7 @@ class _IncidentState extends State<Incident> {
       if (mounted && ModalRoute.of(context)!.isActive) {
         await load();
         if (mounted) setState(() => busy = false);
+        if (refreshPending) _onRefresh();
       }
     }
   }
@@ -942,10 +1013,7 @@ class _IncidentState extends State<Incident> {
     }
     if (drill) {
       return Scaffold(
-        appBar: AppBar(
-          flexibleSpace: const _LightField(_lilac),
-          title: const Text('Standby drill'),
-        ),
+        appBar: AppBar(title: const Text('Standby drill')),
         body: SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -972,10 +1040,13 @@ class _IncidentState extends State<Incident> {
         ),
       );
     }
+    final colors = Theme.of(context).colorScheme;
+    final sky = _WorkspaceSky.alerts(context);
     return Scaffold(
       appBar: AppBar(
-        flexibleSpace: _LightField(waiting ? _rose : _mint),
-        title: const Text('Incident'),
+        backgroundColor: sky.top,
+        titleSpacing: 0,
+        title: Text('Incident', style: _homeText(24, color: colors.onSurface)),
         actions: [
           TextButton.icon(
             onPressed: () async {
@@ -992,119 +1063,119 @@ class _IncidentState extends State<Incident> {
       ),
       bottomNavigationBar: !claim && !close
           ? null
-          : SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                child: FilledButton.icon(
-                  onPressed: busy
-                      ? null
-                      : () => send(claim ? 'acknowledge' : 'close'),
-                  icon: const PhosphorIcon(PhosphorIconsDuotone.checkCircle),
-                  label: Text(claim ? 'Acknowledge' : 'Confirm closure'),
+          : Material(
+              color: colors.surface,
+              elevation: 8,
+              shadowColor: const Color(0x33143161),
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                  child: FilledButton.icon(
+                    onPressed: busy
+                        ? null
+                        : () => send(claim ? 'acknowledge' : 'close'),
+                    icon: const PhosphorIcon(PhosphorIconsDuotone.checkCircle),
+                    label: Text(claim ? 'Acknowledge' : 'Confirm closure'),
+                  ),
                 ),
               ),
             ),
       body: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: load,
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-            children: [
-              if (error != null)
-                ListTile(
-                  title: Text(error!),
-                  trailing: TextButton(
-                    onPressed: load,
-                    child: const Text('Retry'),
-                  ),
-                ),
-              if (a == null && error == null) const _LoadingRows(),
-              if (a != null) ...[
-                _IncidentSummary(
-                  data!,
-                  widget.project(a['project']),
-                  widget.name,
-                ),
-                if (waiting && ['P1', 'P2'].contains(a['severity']))
-                  FutureBuilder<bool>(
-                    future: silenceAvailable,
-                    builder: (context, snapshot) => snapshot.data == true
-                        ? TextButton.icon(
-                            onPressed: () async {
-                              await native.invokeMethod('silence', widget.id);
-                              if (context.mounted) {
-                                notify(
-                                  context,
-                                  'Silence applies to this phone only. Escalation continues.',
-                                );
-                              }
-                            },
-                            icon: const PhosphorIcon(
-                              PhosphorIconsDuotone.speakerSlash,
-                            ),
-                            label: const Text('Silence 1 min'),
-                          )
-                        : const SizedBox.shrink(),
-                  ),
-                Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'Timeline',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -.5,
-                        ),
-                      ),
-                    ),
-                    if (edit)
-                      TextButton.icon(
-                        onPressed: busy ? null : addNote,
-                        icon: const PhosphorIcon(
-                          PhosphorIconsDuotone.notePencil,
-                          size: 19,
-                        ),
-                        label: const Text('Add note'),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                if (a['stage'] != null && a['stage'] > 0)
+        child: CustomPaint(
+          painter: sky,
+          child: RefreshIndicator(
+            onRefresh: load,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+              children: [
+                if (error != null)
                   ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(
-                      'Escalation · ${a['stage'] == 3
-                          ? 'PM/PIC'
-                          : a['stage'] == 2
-                          ? 'Backup'
-                          : a['routedTo'] == null
-                          ? 'Project team'
-                          : 'L1'}',
-                    ),
-                    subtitle: Text(
-                      '${a['routedTo'] == null ? '' : nameForRoute(a)}Response due ${stamp(a['deadline'])}',
+                    title: Text(error!),
+                    trailing: TextButton(
+                      onPressed: load,
+                      child: const Text('Retry'),
                     ),
                   ),
-                for (final (i, e) in (data!['events'] as List).indexed)
-                  _TimelineItem(
-                    e,
+                if (a == null && error == null) const _LoadingRows(),
+                if (a != null) ...[
+                  _IncidentSummary(
+                    data!,
+                    widget.project(a['project']),
                     widget.name,
-                    i == data!['events'].length - 1,
                   ),
-                if (data!['more'] == true && eventLimit < 250)
-                  TextButton(
-                    onPressed: fetching
-                        ? null
-                        : () {
-                            eventLimit = math.min(250, eventLimit + 50);
-                            load();
-                          },
-                    child: const Text('Older events'),
+                  if (waiting && ['P1', 'P2'].contains(a['severity']))
+                    FutureBuilder<bool>(
+                      future: silenceAvailable,
+                      builder: (context, snapshot) => snapshot.data == true
+                          ? TextButton.icon(
+                              onPressed: () async {
+                                await native.invokeMethod('silence', widget.id);
+                                if (context.mounted) {
+                                  notify(
+                                    context,
+                                    'Silence applies to this phone only. Escalation continues.',
+                                  );
+                                }
+                              },
+                              icon: const PhosphorIcon(
+                                PhosphorIconsDuotone.speakerSlash,
+                              ),
+                              label: const Text('Silence 1 min'),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                  Row(
+                    children: [
+                      Expanded(child: Text('Timeline', style: _homeText(20))),
+                      if (edit)
+                        TextButton.icon(
+                          onPressed: busy ? null : addNote,
+                          icon: const PhosphorIcon(
+                            PhosphorIconsDuotone.notePencil,
+                            size: 19,
+                          ),
+                          label: const Text('Add note'),
+                        ),
+                    ],
                   ),
+                  const SizedBox(height: 8),
+                  if (a['stage'] != null && a['stage'] > 0)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        'Escalation · ${a['stage'] == 3
+                            ? 'PM/PIC'
+                            : a['stage'] == 2
+                            ? 'Backup'
+                            : a['routedTo'] == null
+                            ? 'Project team'
+                            : 'L1'}',
+                      ),
+                      subtitle: Text(
+                        '${a['routedTo'] == null ? '' : nameForRoute(a)}Response due ${stamp(a['deadline'])}',
+                      ),
+                    ),
+                  for (final (i, e) in (data!['events'] as List).indexed)
+                    _TimelineItem(
+                      e,
+                      widget.name,
+                      i == data!['events'].length - 1,
+                    ),
+                  if (data!['more'] == true && eventLimit < 250)
+                    TextButton(
+                      onPressed: fetching
+                          ? null
+                          : () {
+                              eventLimit = math.min(250, eventLimit + 50);
+                              load();
+                            },
+                      child: const Text('Older events'),
+                    ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),

@@ -253,6 +253,69 @@
       "when": 1798434037357,
       "tag": "0035_user_archive",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "6",
+      "when": 1798521787787,
+      "tag": "0036_http_confirmation",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "6",
+      "when": 1798543448402,
+      "tag": "0037_strange_ser_duncan",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 1798543456602,
+      "tag": "0038_daily_event_guard",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "6",
+      "when": 1798556485480,
+      "tag": "0039_milky_doctor_spectrum",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "6",
+      "when": 1798693008009,
+      "tag": "0040_dapper_umar",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "6",
+      "when": 1798695739564,
+      "tag": "0041_quick_millenium_guard",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "6",
+      "when": 1798843758071,
+      "tag": "0042_quiet_bushwacker",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "6",
+      "when": 1798899091800,
+      "tag": "0043_tricky_smiling_tiger",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "6",
+      "when": 1798900063371,
+      "tag": "0044_violet_venom",
+      "breakpoints": true
     }
   ]
 }

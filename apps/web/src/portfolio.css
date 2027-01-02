@@ -24,20 +24,67 @@
 }
 .projectBrief {
   --accent: var(--blue);
-  gap: 20px;
+  gap: 14px;
 }
-.projectBrief[data-service='true'] {
+.projectBrief[data-service='true'],
+.briefParent[data-service='true'] {
   --accent: light-dark(#106f64, #80ead7);
 }
-.projectBrief > header {
-  padding: 20px;
-  border-radius: 20px;
-  background: linear-gradient(125deg, color-mix(in srgb, var(--accent) 14%, var(--paper)), var(--paper));
+.briefKind {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-end: auto;
 }
-.projectBrief header img {
+.briefKind svg,
+.briefDates small svg {
+  color: var(--accent);
+  width: 16px;
+  height: 16px;
+  vertical-align: -3px;
+}
+.projectBrief .briefParent {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 9px 12px;
+  background: color-mix(in srgb, var(--accent) 7%, var(--paper));
+  border-inline-start: 3px solid var(--accent);
+  color: var(--ink);
+  font-weight: 550;
+}
+.projectBrief .briefParent:hover {
+  background: color-mix(in srgb, var(--accent) 13%, var(--paper));
+}
+.briefParent small {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.briefParent svg,
+.briefParent small {
+  color: var(--accent);
+}
+.briefParent svg:last-child {
+  width: 16px;
+}
+.projectBrief > header {
+  display: flow-root;
+}
+.projectBrief header .companyLogo {
   float: right;
-  width: 29%;
-  margin: 0 -5px 6px 8px;
+  margin-inline-start: 8px;
+  width: 44px;
+  max-width: 28%;
+  object-fit: contain;
+}
+.projectBrief .eventLine > svg {
+  color: var(--accent);
+  width: 16px;
+  height: 16px;
 }
 .projectBrief header strong,
 .projectBrief summary,
@@ -46,9 +93,9 @@
 }
 .projectBrief h2 {
   font:
-    730 clamp(23px, 3vw, 29px)/1.1 Bricolage,
+    700 20px/1.25 Bricolage,
     sans-serif;
-  margin: 12px 0 8px;
+  margin: 5px 0;
 }
 .projectBrief > section {
   display: grid;
@@ -69,9 +116,7 @@
   gap: 14px;
   flex-wrap: wrap;
   justify-content: space-between;
-  padding: 14px;
-  background: var(--bg);
-  border-radius: 14px;
+  padding-block: 4px;
   font-weight: 550;
 }
 .briefDates small {
@@ -92,10 +137,57 @@
   padding-block: 8px;
   font-weight: 600;
 }
+.briefMetadata {
+  border-top: 1px solid var(--line);
+}
+.briefMetadata > summary {
+  padding-block: 12px;
+}
+.briefMetadataGroup {
+  margin-bottom: 12px;
+}
+.briefMetadataGroup h4 {
+  margin: 0;
+  padding: 6px 10px;
+  background: var(--soft);
+  font-size: 12px;
+  font-weight: 600;
+}
+.briefMetadataGroup dl,
+.briefMetadataGroup dd {
+  margin: 0;
+}
+.briefMetadataGroup dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 8rem) minmax(0, 1fr);
+  gap: 12px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.briefMetadataGroup dt {
+  color: var(--muted);
+}
 .page.portfolio {
   gap: 10px;
 }
+.main > .page.portfolio.workDesk {
+  grid-template-rows: auto auto 1fr;
+}
+.portfolio.workDesk > .collectionViews {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.portfolio.workDesk > .workSidebar {
+  position: sticky;
+  top: var(--nav-height);
+  align-self: start;
+  max-height: calc(100dvh - var(--nav-height));
+}
 .portfolioSwitch {
+  grid-column: 1/-1;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
@@ -171,9 +263,88 @@
     500 12px 'Inter Variable',
     sans-serif;
 }
-.portfolioSwitch button:hover {
+.phoneCollection .portfolioSwitch button:hover {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
+}
+.portfolio:not(.phoneCollection) .portfolioSwitch {
+  gap: 0;
+  border-bottom: 1px solid var(--line);
+}
+.portfolio:not(.phoneCollection) .portfolioSwitch button {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 10px 16px;
+}
+.portfolio:not(.phoneCollection) .portfolioSwitch button::before {
+  content: none;
+}
+.portfolio:not(.phoneCollection) .portfolioSwitch button:is(:hover, [aria-pressed='true']) {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 6%, var(--paper));
+}
+.portfolio:not(.phoneCollection) .portfolioSwitch button[aria-pressed='true'] {
+  box-shadow: inset 0 -2px var(--accent);
+}
+.portfolio:not(.phoneCollection) .portfolioSwitch button small {
+  flex-basis: auto;
+  color: var(--muted);
+}
+.portfolio:not(.phoneCollection) .toolbar.filters {
+  padding: 9px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.portfolioGrid {
+  display: flex;
+  flex-direction: column;
+}
+.portfolio .portfolioGrid > .cards {
+  flex: none;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: 0;
+  padding: 0;
+}
+.portfolio .portfolioGrid > .portfolioFill {
+  flex: 1 0 0px;
+  min-height: 0;
+  overflow: clip;
+  grid-auto-rows: 100%;
+}
+/* Empty rows collapse; only slots sharing a row with a card have height. */
+.portfolioSlot {
+  position: relative;
+  overflow: hidden;
+  container-type: size;
+  pointer-events: none;
+}
+.cards:not(.portfolioFill) > .portfolioSlot::before {
+  content: '';
+  position: absolute;
+  inset: 15%;
+  background: center / min(35cqw, 56cqh, 110px) auto no-repeat url('/orbi-rest.svg');
+  filter: grayscale(1);
+  opacity: 0.13;
+}
+.portfolioSlot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-inline-end: 1px dashed var(--line);
+  border-bottom: 1px dashed var(--line);
+}
+.portfolio:not(.phoneCollection) .projectCard {
+  background: var(--paper);
+  padding: 10px 14px 8px;
+  border: 0;
+  border-inline-end: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: none;
+}
+.portfolio:not(.phoneCollection) .projectCard:is(:hover, :focus-within) {
+  background: color-mix(in srgb, var(--tint) 5%, var(--paper));
 }
 @media (prefers-reduced-motion: no-preference) {
   .portfolioSwitch img {
@@ -250,29 +421,45 @@
 }
 .portfolio .cardWork {
   padding-top: 4px;
-  gap: 6px;
+  gap: 3px;
+}
+.serviceCounts button.plain {
+  font-weight: 600;
+  color: var(--tint);
+}
+.serviceCounts button:hover {
+  text-decoration: underline;
+}
+.serviceCounts small {
+  color: var(--muted);
 }
 .portfolioGauge {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(32px, 1fr) auto;
   align-items: center;
   gap: 10px;
-  padding: 8px 10px;
-  background: color-mix(in srgb, var(--tint) 6%, var(--paper));
-  border-radius: 14px;
+  min-height: 22px;
+  font-variant-numeric: tabular-nums;
 }
-.portfolioGauge .ant-progress {
+.portfolioGauge b {
+  min-width: 4ch;
+  text-align: right;
+  font-size: 12px;
+}
+.portfolio .portfolioGauge .ant-progress {
   min-width: 0;
-  flex: none;
+  line-height: 1;
 }
-.portfolioGauge small {
+.portfolioTarget {
   display: flex;
   align-items: center;
   gap: 4px;
-  margin-top: 5px;
+  min-height: 20px;
   color: var(--muted);
 }
 .portfolio .cardWork .line {
-  min-height: 26px;
+  min-height: 24px;
+  align-items: center;
 }
 .portfolio .projectCard footer {
   padding-top: 6px;

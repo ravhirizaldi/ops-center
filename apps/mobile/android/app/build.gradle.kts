@@ -3,6 +3,7 @@ plugins {
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
     id("com.google.gms.google-services")
+    id("com.google.firebase.crashlytics")
 }
 
 android {
@@ -18,6 +19,7 @@ android {
 
     defaultConfig {
         applicationId = "id.codifiedtech.opscenter"
+        manifestPlaceholders["crashReporting"] = "false"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = 33
@@ -40,13 +42,16 @@ android {
     }
     buildTypes {
         release {
+            manifestPlaceholders["crashReporting"] = "true"
             isMinifyEnabled = true
             isShrinkResources = true
+            proguardFiles("proguard-rules.pro")
             signingConfig = signingConfigs.findByName("upload")
         }
     }
 }
 dependencies {
+    implementation("androidx.work:work-runtime:2.10.1")
     implementation("com.google.firebase:firebase-messaging:25.0.1")
     implementation("com.scottyab:rootbeer-lib:0.1.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")

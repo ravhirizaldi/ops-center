@@ -4,6 +4,27 @@
 .documentLibrary > .toolbar {
   flex-wrap: wrap;
 }
+.main .recordDesk .documentLibrary .documentGrid {
+  gap: 0;
+  padding: 0;
+  scrollbar-gutter: auto;
+}
+.recordDesk .documentTile {
+  border-inline-end: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.recordDesk .documentTile .tileOpen {
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+}
+.recordDesk .documentTile .tileOpen:focus-visible {
+  outline-offset: -3px;
+}
+.recordDesk .documentTile .tileArt {
+  max-height: 128px;
+  width: 100%;
+}
 .documentLibrary > .toolbar .ant-input-affix-wrapper {
   flex: 1 1 210px;
   max-width: none;
@@ -39,8 +60,52 @@
     gap: 6px;
   }
 }
-.documentGrid .ant-empty {
+.main .documentLibrary > .toolbar[hidden] {
+  display: none;
+}
+.libraryEmpty {
   grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  text-align: center;
+  padding: clamp(18px, 3cqi, 36px) 14px;
+  gap: 6px;
+}
+.libraryEmpty img {
+  width: min(224px, 64%);
+  height: 128px;
+  object-fit: contain;
+}
+.libraryEmpty h2 {
+  margin: 4px 0 0;
+  font:
+    700 22px/1.2 Bricolage,
+    sans-serif;
+}
+.libraryEmpty p {
+  margin: 0;
+  color: var(--muted);
+}
+.libraryEmpty > :is(.documentDrop, .dropPrompt) {
+  width: min(100%, 510px);
+  margin-top: 14px;
+}
+.libraryEmpty > .dropPrompt {
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  border: 1px dashed color-mix(in srgb, var(--muted) 40%, var(--line));
+  border-radius: 12px;
+  background: var(--bg);
+}
+.libraryEmpty > .dropPrompt:is(:hover, :focus-visible) {
+  background: var(--soft);
+  border-color: var(--blue);
+}
+.libraryEmpty .dropPrompt small {
+  display: block;
+  color: var(--muted);
 }
 .documentTile {
   --file-tone: var(--blue);
@@ -375,9 +440,6 @@
   border-top: 1px solid var(--line);
   background: var(--paper);
 }
-.filePreview :is(.previewTitle, .ant-modal-footer) .ant-btn {
-  border-radius: 24px;
-}
 .filePreview .ant-modal-footer .ant-btn + .ant-btn {
   margin: 0;
 }
@@ -463,9 +525,9 @@
 }
 .previewInfo {
   order: 1;
-  flex: 0 0 300px;
+  flex: 0 0 var(--detail-panel-width);
   overflow: auto;
-  padding: 0 18px 18px;
+  padding: 0 16px 16px;
   background: var(--paper);
   color: var(--ink);
   border-left: 1px solid var(--line);

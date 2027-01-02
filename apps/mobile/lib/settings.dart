@@ -48,7 +48,6 @@ class _PhoneSettingsState extends State<PhoneSettings> {
     final saved = await workSheet<bool>(
       context,
       password ? 'Change password' : 'My profile',
-      PhosphorIconsDuotone.userCircle,
       (c) => StatefulBuilder(
         builder: (context, update) {
           Widget field(
@@ -165,7 +164,6 @@ class _PhoneSettingsState extends State<PhoneSettings> {
       final revoke = await workSheet<bool>(
         context,
         'Signed-in devices',
-        PhosphorIconsDuotone.devices,
         (c) => Column(
           children: [
             for (final r in rows)
@@ -232,258 +230,247 @@ class _PhoneSettingsState extends State<PhoneSettings> {
 
   Widget section(String label) => Padding(
     padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
-    child: Text(label, style: _display(24)),
+    child: Text(label, style: _display(23)),
   );
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(
-        flexibleSpace: const _LightField(_lilac),
-        title: const Text('Settings'),
-      ),
+      appBar: AppBar(title: const Text('Settings')),
       body: SafeArea(
         child: ValueListenableBuilder(
           valueListenable: appearance,
           builder: (context, prefs, _) => ListView(
-            padding: const EdgeInsets.only(bottom: 32),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
             children: [
-              _LightField(
-                _lilac,
-                orbits: true,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                  child: _Glass(
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.all(16),
-                      leading: CircleAvatar(
-                        radius: 24,
-                        backgroundColor: _lilac,
-                        foregroundColor: _ink,
-                        child: Text(
-                          widget.name.characters
-                              .take(1)
-                              .toString()
-                              .toUpperCase(),
-                          style: _display(24),
+              Material(
+                clipBehavior: Clip.antiAlias,
+                borderRadius: BorderRadius.circular(24),
+                color: _space,
+                child: InkWell(
+                  onTap: () => account(false),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      children: [
+                        _art('orbi', width: 72),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                widget.name,
+                                style: _display(24, color: Colors.white),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                widget.timezone,
+                                style: const TextStyle(color: _lilac),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      title: Text(widget.name, style: _display(24)),
-                      subtitle: Text(widget.timezone),
-                      trailing: const PhosphorIcon(
-                        PhosphorIconsDuotone.pencilSimple,
-                      ),
-                      onTap: () => account(false),
+                        const SizedBox(width: 8),
+                        const PhosphorIcon(
+                          PhosphorIconsDuotone.pencilSimple,
+                          color: _sun,
+                        ),
+                      ],
                     ),
                   ),
                 ),
               ),
-              for (final item in <Widget>[
-                section('Account'),
-                Panel(
-                  Column(
-                    children: [
-                      SheetOption(
-                        'Change password',
-                        PhosphorIconsDuotone.lock,
-                        () => account(true),
-                      ),
-                      SheetOption(
-                        'Signed-in devices',
-                        PhosphorIconsDuotone.devices,
-                        devices,
-                      ),
-                    ],
-                  ),
+              section('Account'),
+              Panel(
+                Column(
+                  children: [
+                    SheetOption(
+                      'Change password',
+                      PhosphorIconsDuotone.lock,
+                      () => account(true),
+                    ),
+                    SheetOption(
+                      'Signed-in devices',
+                      PhosphorIconsDuotone.devices,
+                      devices,
+                    ),
+                  ],
                 ),
-                section('Appearance'),
-                Panel(
-                  Column(
-                    children: [
-                      Row(
-                        children: [
-                          for (final option in const [
-                            (
-                              ThemeMode.system,
-                              'System',
-                              PhosphorIconsDuotone.deviceMobile,
-                            ),
-                            (
-                              ThemeMode.light,
-                              'Light',
-                              PhosphorIconsDuotone.sun,
-                            ),
-                            (
-                              ThemeMode.dark,
-                              'Dark OLED',
-                              PhosphorIconsDuotone.moonStars,
-                            ),
-                          ])
-                            Expanded(
-                              child: Semantics(
-                                button: true,
-                                selected: prefs.theme == option.$1,
-                                child: InkWell(
-                                  borderRadius: BorderRadius.circular(17),
-                                  onTap: () => change(theme: option.$1),
-                                  child: AnimatedContainer(
-                                    duration: motion(context),
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 16,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: prefs.theme == option.$1
-                                          ? _lilac
-                                          : Colors.transparent,
-                                      borderRadius: BorderRadius.circular(17),
-                                    ),
-                                    child: Column(
-                                      children: [
-                                        PhosphorIcon(
-                                          option.$3,
-                                          size: 28,
+              ),
+              section('Appearance'),
+              Panel(
+                Column(
+                  children: [
+                    Row(
+                      children: [
+                        for (final option in const [
+                          (
+                            ThemeMode.system,
+                            'System',
+                            PhosphorIconsDuotone.deviceMobile,
+                          ),
+                          (ThemeMode.light, 'Light', PhosphorIconsDuotone.sun),
+                          (
+                            ThemeMode.dark,
+                            'Dark OLED',
+                            PhosphorIconsDuotone.moonStars,
+                          ),
+                        ])
+                          Expanded(
+                            child: Semantics(
+                              button: true,
+                              selected: prefs.theme == option.$1,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(17),
+                                onTap: () => change(theme: option.$1),
+                                child: AnimatedContainer(
+                                  duration: motion(context),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 16,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: prefs.theme == option.$1
+                                        ? _sun
+                                        : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(17),
+                                  ),
+                                  child: Column(
+                                    children: [
+                                      PhosphorIcon(
+                                        option.$3,
+                                        size: 28,
+                                        color: prefs.theme == option.$1
+                                            ? _ink
+                                            : colors.onSurfaceVariant,
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        option.$2,
+                                        style: TextStyle(
                                           color: prefs.theme == option.$1
                                               ? _ink
-                                              : colors.onSurfaceVariant,
+                                              : colors.onSurface,
+                                          fontWeight: FontWeight.w600,
                                         ),
-                                        const SizedBox(height: 8),
-                                        Text(
-                                          option.$2,
-                                          style: TextStyle(
-                                            color: prefs.theme == option.$1
-                                                ? _ink
-                                                : colors.onSurface,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ),
                             ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Semantics(
-                        toggled: prefs.reduceMotion,
-                        child: InkWell(
-                          onTap: () =>
-                              change(reduceMotion: !prefs.reduceMotion),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 16),
-                            child: Row(
-                              children: [
-                                PhosphorIcon(
-                                  PhosphorIconsDuotone.sparkle,
-                                  color: colors.primary,
-                                ),
-                                const SizedBox(width: 8),
-                                const Expanded(
-                                  child: Text(
-                                    'Reduce motion',
-                                    style: TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w500,
-                                    ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Semantics(
+                      toggled: prefs.reduceMotion,
+                      child: InkWell(
+                        onTap: () => change(reduceMotion: !prefs.reduceMotion),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          child: Row(
+                            children: [
+                              PhosphorIcon(
+                                PhosphorIconsDuotone.sparkle,
+                                color: colors.primary,
+                              ),
+                              const SizedBox(width: 8),
+                              const Expanded(
+                                child: Text(
+                                  'Reduce motion',
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w500,
                                   ),
                                 ),
-                                AnimatedContainer(
+                              ),
+                              AnimatedContainer(
+                                duration: motion(context),
+                                width: 46,
+                                height: 28,
+                                padding: const EdgeInsets.all(4),
+                                decoration: BoxDecoration(
+                                  color: prefs.reduceMotion
+                                      ? colors.primary
+                                      : colors.onSurfaceVariant,
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: AnimatedAlign(
                                   duration: motion(context),
-                                  width: 46,
-                                  height: 28,
-                                  padding: const EdgeInsets.all(4),
-                                  decoration: BoxDecoration(
-                                    color: prefs.reduceMotion
-                                        ? colors.primary
-                                        : colors.outlineVariant,
-                                    borderRadius: BorderRadius.circular(20),
-                                  ),
-                                  child: AnimatedAlign(
-                                    duration: motion(context),
-                                    curve: Curves.easeOutCubic,
-                                    alignment: prefs.reduceMotion
-                                        ? Alignment.centerRight
-                                        : Alignment.centerLeft,
-                                    child: DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: prefs.reduceMotion
-                                            ? colors.onPrimary
-                                            : colors.onSurfaceVariant,
-                                      ),
-                                      child: const SizedBox.square(
-                                        dimension: 20,
-                                      ),
+                                  curve: Curves.easeOutCubic,
+                                  alignment: prefs.reduceMotion
+                                      ? Alignment.centerRight
+                                      : Alignment.centerLeft,
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: prefs.reduceMotion
+                                          ? colors.onPrimary
+                                          : colors.surface,
                                     ),
+                                    child: const SizedBox.square(dimension: 20),
                                   ),
                                 ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                section('Pager & alerts'),
-                Panel(
-                  Column(
-                    children: [
-                      SheetOption(
-                        'Pager health',
-                        PhosphorIconsDuotone.broadcast,
-                        widget.pager,
-                      ),
-                      SheetOption(
-                        'Sound & vibration',
-                        PhosphorIconsDuotone.speakerHigh,
-                        () => native.invokeMethod('settings', 'notifications'),
-                      ),
-                      SheetOption(
-                        'Full-screen access',
-                        PhosphorIconsDuotone.deviceMobile,
-                        () => native.invokeMethod('settings', 'fullScreen'),
-                      ),
-                    ],
-                  ),
+              ),
+              section('Pager & alerts'),
+              Panel(
+                Column(
+                  children: [
+                    SheetOption(
+                      'Pager health',
+                      PhosphorIconsDuotone.broadcast,
+                      widget.pager,
+                    ),
+                    SheetOption(
+                      'Sound & vibration',
+                      PhosphorIconsDuotone.speakerHigh,
+                      () => native.invokeMethod('settings', 'notifications'),
+                    ),
+                    SheetOption(
+                      'Full-screen access',
+                      PhosphorIconsDuotone.deviceMobile,
+                      () => native.invokeMethod('settings', 'fullScreen'),
+                    ),
+                  ],
                 ),
-                section('Workspace'),
-                Panel(_WorkspaceIdentity(widget.settings, widget.logo)),
-                const SizedBox(height: 8),
-                Panel(
-                  Column(
-                    children: [
-                      SheetOption(
-                        'About Orbitail',
-                        PhosphorIconsDuotone.info,
-                        () => _aboutOrbitail(
-                          context,
-                          widget.settings,
-                          widget.logo,
-                        ),
-                      ),
-                      SheetOption(
-                        'Refresh workspace',
-                        PhosphorIconsDuotone.arrowsClockwise,
-                        () => Navigator.pop(context, 'refresh'),
-                      ),
-                      SheetOption(
-                        'Sign out',
-                        PhosphorIconsDuotone.signOut,
-                        () => Navigator.pop(context, 'out'),
-                      ),
-                    ],
-                  ),
+              ),
+              section('Workspace'),
+              Panel(_WorkspaceIdentity(widget.settings, widget.logo)),
+              const SizedBox(height: 8),
+              Panel(
+                Column(
+                  children: [
+                    SheetOption(
+                      'About Orbitail',
+                      PhosphorIconsDuotone.info,
+                      () =>
+                          _aboutOrbitail(context, widget.settings, widget.logo),
+                    ),
+                    SheetOption(
+                      'Refresh workspace',
+                      PhosphorIconsDuotone.arrowsClockwise,
+                      () => Navigator.pop(context, 'refresh'),
+                    ),
+                    SheetOption(
+                      'Sign out',
+                      PhosphorIconsDuotone.signOut,
+                      () => Navigator.pop(context, 'out'),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 24),
-                const _OrbitailWordmark(credit: true),
-              ])
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: item,
-                ),
+              ),
+              const SizedBox(height: 24),
+              const _OrbitailWordmark(credit: true),
             ],
           ),
         ),
