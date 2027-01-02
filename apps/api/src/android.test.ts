@@ -5,11 +5,44 @@ import { Buffer } from 'node:buffer'
 import { expect, test, vi } from 'vitest'
 import { admin, create, plan, request, password, member, login } from './testWorkspace'
 import { bootIssue, trustedApp } from './android'
+import { androidRelease } from './androidUpdate'
 import { sendFirebase } from './firebase'
 import { KeyDescription, RootOfTrust } from '@peculiar/asn1-android'
 import { OctetString } from '@peculiar/asn1-schema'
 
 const hash = (s: string) => createHash('sha256').update(s).digest('hex')
+test('only the matching stable GitHub ARM64 release with a SHA-256 digest can be offered', () => {
+  const asset = {
+    name: 'Orbitail-1.2.0-3-arm64.apk',
+    state: 'uploaded',
+    size: 24000000,
+    digest: `sha256:${'a'.repeat(64)}`,
+    browser_download_url:
+      'https://github.com/ravhirizaldi/ops-center/releases/download/android-v1.2.0-3/Orbitail-1.2.0-3-arm64.apk',
+  }
+  const release = {
+    draft: false,
+    prerelease: false,
+    tag_name: 'android-v1.2.0-3',
+    body: 'Intro\n- Pager improvements',
+    assets: [asset],
+  }
+  expect(androidRelease(release)).toEqual({
+    versionName: '1.2.0',
+    versionCode: 3,
+    size: asset.size,
+    sha256: 'a'.repeat(64),
+    changes: ['Pager improvements'],
+  })
+  for (const change of [
+    { draft: true },
+    { prerelease: true },
+    { tag_name: 'android-v1.2.0-4' },
+    { assets: [{ ...asset, digest: null }] },
+    { assets: [{ ...asset, browser_download_url: 'https://example.org/app.apk' }] },
+  ])
+    expect(() => androidRelease({ ...release, ...change })).toThrow()
+})
 test('decodes DER Android application IDs and requires the release signer', () => {
   const identity = Uint8Array.from(
     Buffer.from(
@@ -36,6 +69,7 @@ test('requires hardware, locked verified boot, current patches and this challeng
   expect(check()).toBe(true)
   root.deviceLocked = false
   expect(check()).toBe(false)
+  expect(bootIssue(desc, '00'.repeat(32), new Date('2026-12-01'))).toBe('challenge')
   root.deviceLocked = true
   root.verifiedBootState = 1
   expect(check()).toBe(false)
@@ -56,7 +90,7 @@ test('native login issues no cookie, rejects untrusted attestation and consumes 
   expect((await request('android/login', input, 'POST', '')).status).toBe(401)
   expect((await request('android/pager')).status).toBe(403)
 })
-async function phone(user = admin) {
+async function phone(user = admin, restrictedPhone?: string) {
   const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
   const token = hash(crypto.randomUUID()),
     session = hash('android:' + token)
@@ -68,9 +102,16 @@ async function phone(user = admin) {
       publicKey.export({ type: 'spki', format: 'der' }).toString('base64'),
     )
     .run()
+  if (restrictedPhone)
+    await env.DB.prepare('UPDATE sessions SET phone=?,pagerOnly=1 WHERE hash=?')
+      .bind(restrictedPhone, session)
+      .run()
   const stamp = String(Date.now())
-  function call(path: string, body?: string, signedPath = path, method = body ? 'POST' : 'GET') {
+  function signature(signedPath: string, method: string, body = '') {
     const payload = [session, stamp, method, '/api/' + signedPath, hash(body ?? '')].join('\n')
+    return sign('sha256', Buffer.from(payload), privateKey).toString('base64')
+  }
+  function call(path: string, body?: string, signedPath = path, method = body ? 'POST' : 'GET') {
     return SELF.fetch('https://ops.test/api/' + path, {
       method,
       body,
@@ -79,12 +120,173 @@ async function phone(user = admin) {
         'X-Ops': '1',
         'X-Ops-Time': stamp,
         'Content-Type': 'application/json',
-        'X-Ops-Signature': sign('sha256', Buffer.from(payload), privateKey).toString('base64'),
+        'X-Ops-Signature': signature(signedPath, method, body),
+        ...(path === 'live' ? { Upgrade: 'websocket', Origin: 'https://ops.test' } : {}),
       },
     })
   }
-  return call
+  return Object.assign(call, { signature, stamp })
 }
+test('device approvals require another admin and grant only pager access until revoked', async () => {
+  const id = crypto.randomUUID(),
+    identity = crypto.randomUUID()
+  await env.DB.prepare(
+    "INSERT INTO phones(id,user,identity,state,issues) VALUES(?,?,?,'Pending','Root detected')",
+  )
+    .bind(id, member, identity)
+    .run()
+  const path = `admin/phones/${id}`,
+    approve = { action: 'Approve', version: 1, days: 1 }
+  expect((await request(path, approve, 'PUT', await login('member'))).status).toBe(403)
+  expect((await request(path, approve, 'PUT')).status).toBe(200)
+  expect((await request(path, approve, 'PUT')).status).toBe(409)
+  const call = await phone(member, id)
+  expect((await call('android/pager')).status).toBe(200)
+  for (const page of ['workspace', 'me', 'live', 'admin/phones'])
+    expect((await call(page)).status).toBe(403)
+  expect(await (await request('admin/phones')).text()).not.toContain(identity)
+  expect((await request(path, { version: 2, action: 'Revoke' }, 'PUT')).status).toBe(200)
+  expect((await call('android/pager')).status).toBe(401)
+  await env.DB.prepare(
+    "INSERT INTO phones(id,user,identity,state,issues) VALUES(?,?,?,'Pending','Root detected')",
+  )
+    .bind(id.replaceAll('-', ''), admin, identity)
+    .run()
+  expect((await request(`admin/phones/${id.replaceAll('-', '')}`, approve, 'PUT')).status).toBe(403)
+})
+test('signed phone updates reach the workspace and private read state only reaches the same member', async () => {
+  const task = await create('tasks', {
+    ...plan,
+    title: 'Inspect uplink',
+    assignee: member,
+    status: 'To Do',
+    checklist: [{ label: 'Measure', done: false }],
+  })
+  const call = await phone(member)
+  const sockets = await Promise.all(
+    [call, await phone(member), await phone(admin)].map(async (connect) => {
+      const ws = (await connect('live')).webSocket!
+      ws.accept()
+      return ws
+    }),
+  )
+  const [source, same, other] = sockets
+  const receive = (socket: WebSocket) =>
+    new Promise<string>((resolve) =>
+      socket.addEventListener('message', (e) => resolve(String(e.data)), { once: true }),
+    )
+  async function send(path: string, changes: object) {
+    const id = crypto.randomUUID()
+    const body = JSON.stringify(changes)
+    const frame = path.startsWith('tasks/')
+      ? { type: 'move', payload: { kind: 'tasks', record: task.id, changes: body } }
+      : { type: 'notice', record: 'all', payload: body }
+    const result = receive(source)
+    source.send(
+      JSON.stringify({ ...frame, id, time: call.stamp, signature: call.signature(path, 'PUT', body) }),
+    )
+    return JSON.parse(await result)
+  }
+  try {
+    const privateUpdate = receive(same),
+      workspaceUpdate = receive(other)
+    expect(await send('notifications/all', {})).toMatchObject({ result: { ok: true } })
+    expect(await privateUpdate).toMatch(/^notice:/)
+    const path = `tasks/${task.id}`
+    expect(await send(path, { version: 1, status: 'In Progress' })).toMatchObject({
+      result: { version: 2 },
+    })
+    const delta = {
+      kind: 'tasks',
+      id: task.id,
+      version: 2,
+      status: 'In Progress',
+      start: plan.start,
+      end: plan.end,
+      done: [false],
+    }
+    expect(JSON.parse((await workspaceUpdate).slice('move:'.length))).toEqual(delta)
+    const toggled = receive(other)
+    const checklist = [{ label: 'Measure', done: true }]
+    expect(await send(path, { version: 2, checklist })).toMatchObject({ result: { version: 3 } })
+    expect(JSON.parse((await toggled).slice('move:'.length))).toEqual({
+      ...delta,
+      version: 3,
+      done: [true],
+    })
+    expect(await send(path, { version: 3, checklist: [] })).toHaveProperty('error')
+    expect(await send(path, { version: 1, status: 'Done' })).toHaveProperty('error')
+    expect(await (await request(path)).json()).toMatchObject({
+      status: 'In Progress',
+      version: 3,
+      checklist,
+    })
+  } finally {
+    for (const socket of sockets) socket.close()
+  }
+})
+test('phone minutes preview receives web changes and rejects signed edits and replay', async () => {
+  const event = await create('schedules', {
+    title: 'Handover',
+    type: 'Meeting',
+    organizer: admin,
+    status: 'Scheduled',
+    start: '2026-02-01T00:00:00Z',
+    end: '2026-02-01T01:00:00Z',
+  })
+  const call = await phone(member)
+  const socket = (await call('live')).webSocket!
+  socket.accept()
+  const document = {
+    language: 'ID',
+    title: 'Handover',
+    company: 'Ops',
+    logo: '',
+    when: '',
+    location: '',
+    project: '',
+    task: '',
+    client: '',
+    parties: [],
+    discussion: '!md\n**Uplink** · 1 Gb/s',
+    sections: [],
+    actions: [],
+    signatures: false,
+  }
+  const body = JSON.stringify({ event: event.id, version: 0, action: 'save', document })
+  const signature = call.signature('minutes', 'PUT', body)
+  function send(payload: string) {
+    const id = crypto.randomUUID()
+    return new Promise((resolve) => {
+      socket.addEventListener('close', (e) => resolve(e.code), { once: true })
+      socket.addEventListener('message', (e) => {
+        if (!String(e.data).startsWith('{')) return
+        const reply = JSON.parse(String(e.data))
+        if (reply.id === id) resolve(reply)
+      })
+      socket.send(JSON.stringify({ id, type: 'minutes', time: call.stamp, signature, payload }))
+    })
+  }
+  try {
+    expect(await send(body)).toMatchObject({ error: 'Edit meeting minutes on the web.' })
+    expect(await send(body)).toMatchObject({ error: 'Duplicate request' })
+    expect((await call('minutes', body + ' ', 'minutes', 'PUT')).status).toBe(403)
+    const update = new Promise((resolve) =>
+      socket.addEventListener('message', (e) => resolve(e.data), { once: true }),
+    )
+    expect((await request('minutes', JSON.parse(body), 'PUT')).status).toBe(200)
+    expect(await update).toMatch(/^minutes:/)
+    expect(await (await call('minutes/' + event.id)).json()).toMatchObject({
+      record: { document, version: 1 },
+    })
+    expect(await send(body.replace('Uplink', 'Changed'))).toBe(1008)
+    expect(await (await request('minutes/' + event.id)).json()).toMatchObject({
+      record: { document, version: 1 },
+    })
+  } finally {
+    socket.close()
+  }
+})
 test('standby drills are isolated, targeted, time limited and acknowledged only by the assigned phone', async () => {
   const call = await phone(member)
   const other = await phone()
@@ -201,8 +403,15 @@ test('a routed page survives reading the inbox but stops on mute and web acknowl
   expect(await pages()).toEqual(current)
   const detail = `alerts/${current[0].id}`
   const { alert } = await (await request(detail)).json<{ alert: { version: number } }>()
+  const socket = (await call('live')).webSocket!
+  socket.accept()
+  const update = new Promise((resolve) =>
+    socket.addEventListener('message', (event) => resolve(event.data), { once: true }),
+  )
   expect((await request(detail, { version: alert.version, action: 'acknowledge' }, 'PUT')).status).toBe(
     200,
   )
+  expect(await update).toMatch(/^alerts:/)
+  socket.close()
   expect(await pages()).toEqual([])
 })

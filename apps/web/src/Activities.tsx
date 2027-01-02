@@ -1,13 +1,17 @@
 import { countText } from './Count'
+import { TeamInbox } from './TeamWork'
 import { TeamStrip } from './TeamStrip'
+import { ActivityBadges } from './ActivityBadges'
+import './workOrbit.css'
 import { useWorkSidebar } from './WorkSidebar'
-import { lazy, Suspense, useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode, type RefObject } from 'react'
 import { viewIcon } from './viewIcons'
-import { LabShortcut } from './LabShortcut'
+import { ActivityDetail } from './ActivityDetail'
 import { PhoneAdd, PhoneWeek } from './PhoneWeek'
 import { HomeTabs } from './PhoneNav'
-import { Popconfirm, Popover, Select } from './Pickers'
+import { Popover, Select } from './Pickers'
 import {
+  Avatar,
   Button,
   DatePicker,
   Drawer,
@@ -21,38 +25,26 @@ import {
   Tooltip,
   type TableColumnsType,
 } from 'antd'
-import { dailyStates, minutes, overlappingEvents, summarize } from '@ops/shared'
+import { dailyStates, minutes, overlappingEvents, people, summarize } from '@ops/shared'
 import {
-  BriefcaseBusiness,
-  Building2,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
   Clock,
-  Copy,
   CornerUpRight,
   Download,
-  FileText,
-  FolderKanban,
   Funnel,
-  Hash,
-  Inbox,
-  LayoutGrid,
-  ListChecks,
   MapPin,
   NotebookPen,
   Paperclip,
   Plus,
   Search,
   Link2,
-  Pencil,
-  Trash2,
 } from 'lucide-react'
 import { PreviewLink as Link } from './PreviewLink'
-import { Notes, plain } from './Notes'
-import { FileLabel } from './FileLabel'
-import { api, dayjs, options, projectGroups, useOps, useUI } from './store'
+import { plain } from './Notes'
+import { dayjs, options, projectGroups, useOps, useUI } from './store'
 import {
   chronological,
   assignedEvents,
@@ -69,24 +61,12 @@ import {
   useDaily,
   type Entry,
 } from './daily'
-import { Person, Status } from './Collection'
+import { MemberAvatar, Person, Status } from './Collection'
 import { usePageURL, useTableURL } from './navigation'
 import { DayPicker, SignDay, useDay } from './DayReports'
-import { EmptyWork, Loading, Retry, useFeedback } from './Feedback'
+import { drawerSize, EmptyWork, Loading, Retry, useFeedback } from './Feedback'
 import './activities.css'
 
-const Preview = lazy(() => import('./Preview'))
-const factIcons = {
-  Event: CalendarDays,
-  Project: FolderKanban,
-  Task: ListChecks,
-  Client: Building2,
-  Location: MapPin,
-  'Work mode': BriefcaseBusiness,
-  Category: LayoutGrid,
-  Source: Inbox,
-  Reference: Hash,
-}
 const titles = {
   daily: 'My Daily Activities',
   'team-activities': 'Team Activities',
@@ -105,232 +85,6 @@ type Filter =
   | 'location'
   | 'required'
 type Show = (r: Entry) => void
-export function Detail({ r, close }: { r: Entry; close: () => void }) {
-  const { logWork, me, admin, fmt, run, edit, data, mobile } = useOps()
-  const { file, preview } = usePageURL()
-  const doc = r.files.find((d) => d.id === file)
-  const writable = admin || r.member === me.id
-  const finished = r.status === 'Completed' || r.status === 'Cancelled'
-  const related = (path: string, label: string) => (
-    <Link to={path}>
-      {label}
-      {mobile && <ChevronRight aria-hidden />}
-    </Link>
-  )
-  return (
-    <Drawer
-      open
-      {...(mobile
-        ? {
-            rootClassName: 'activitySheet',
-            placement: 'bottom' as const,
-            size: 'auto',
-            push: false,
-            closable: { placement: 'end' as const },
-            onClose: close,
-          }
-        : { placement: 'right' as const, size: 640, onClose: close })}
-      className="activityDetail"
-      title="Daily activity"
-      footer={
-        <div className="activityActions">
-          <LabShortcut href={`/team-activities?date=${r.date}&activity=${r.id}`} />
-          {writable && (
-            <Popconfirm
-              danger
-              title="Remove activity and evidence?"
-              description="This entry will leave all activity reports."
-              okText="Remove"
-              onConfirm={async () => {
-                if (
-                  await run(
-                    () => api(`daily/${r.id}?version=${r.version}`, 'DELETE'),
-                    'Activity removed',
-                  ).catch(() => null)
-                )
-                  close()
-              }}
-            >
-              <Button danger type="text" aria-label="Remove" title="Remove activity" icon={<Trash2 />} />
-            </Popconfirm>
-          )}
-          <div className="spacer" />
-          <Button
-            icon={finished ? <Copy /> : <CornerUpRight />}
-            onClick={() => {
-              close()
-              logWork({ copy: r })
-            }}
-          >
-            {finished ? 'Duplicate' : 'Continue today'}
-          </Button>
-          {writable && (
-            <Button
-              type="primary"
-              icon={<Pencil />}
-              onClick={() => {
-                close()
-                logWork({ row: r })
-              }}
-            >
-              Edit activity
-            </Button>
-          )}
-        </div>
-      }
-    >
-      <div className="projectBrief activityStamp">
-        <header>
-          <img src="/orbi-logbook.svg" alt="" />
-          <time className="activityDate" dateTime={r.date}>
-            <CalendarDays aria-hidden />
-            {dayjs(r.date).format('dddd')}, {fmt(r.date)}
-          </time>
-          <h2>{r.title}</h2>
-        </header>
-        {r.startTime && (
-          <div className="activityInterval">
-            {!r.endTime && <Clock aria-hidden />}
-            <time dateTime={r.startTime}>{r.startTime}</time>
-            {r.endTime && (
-              <>
-                <span>{duration(minutes(r))}</span>
-                <time dateTime={r.endTime}>{r.endTime}</time>
-              </>
-            )}
-          </div>
-        )}
-      </div>
-      <div className="activityByline">
-        <Person id={r.member} />
-        <Status value={r.status} />
-        {r.required && <Tag color="orange">Follow-up required</Tag>}
-        {r.chargeable && <Tag color="blue">Chargeable</Tag>}
-      </div>
-      <dl className="activityFacts">
-        {Object.entries({
-          Event:
-            r.event &&
-            related(
-              '/schedules/' + r.event,
-              data.schedules.find((e) => e.id === r.event)?.title ?? 'View event',
-            ),
-          Project: r.project && related('/projects/' + r.project, r.projectName),
-          Task: r.task && related('/tasks/' + r.task, r.taskName),
-          Client: r.clientName,
-          Location: r.location,
-          'Work mode': r.workMode !== 'Unspecified' && r.workMode,
-          Category: r.category !== 'Other' && r.category,
-          Source: r.source !== 'Other' && r.source,
-          Reference: r.ticket,
-        }).map(([label, value]) => {
-          const Icon = factIcons[label as keyof typeof factIcons]
-          return (
-            value && (
-              <div key={label}>
-                <dt>
-                  <Icon aria-hidden />
-                  {label}
-                </dt>
-                <dd>{value}</dd>
-              </div>
-            )
-          )
-        })}
-      </dl>
-      {Object.entries({
-        Request: r.request,
-        'Work performed': r.performed,
-        'Result or remarks': r.result,
-        'Follow-up actions': r.followUp,
-      }).map(
-        ([key, v]) =>
-          v && (
-            <section key={key}>
-              <h3>{key}</h3>
-              <Notes text={v} />
-            </section>
-          ),
-      )}
-      {writable && !r.task && r.status !== 'Cancelled' && (
-        <Button
-          type="link"
-          className="activityFollowUp"
-          icon={<CornerUpRight />}
-          onClick={() => {
-            close()
-            edit(
-              'tasks',
-              undefined,
-              {
-                title: (plain(r.followUp) || r.title).slice(0, 150),
-                description: [r.title, plain(r.followUp), plain(r.result)]
-                  .filter(Boolean)
-                  .join('\n')
-                  .slice(0, 6000),
-                assignee: r.member,
-                project: r.project,
-                status: 'To Do',
-              },
-              { id: r.id, version: r.version },
-            )
-          }}
-        >
-          Create follow-up task
-        </Button>
-      )}
-      {!!r.evidence && (
-        <section className="evidenceFiles">
-          <h3>Evidence and references · {r.evidence}</h3>
-          {r.files.map((f) => (
-            <div className="row" key={f.id}>
-              <button className="record fileOpen" aria-label={f.name} onClick={() => preview(f.id)}>
-                {!f.mime.startsWith('image/') && <FileText />}
-                <FileLabel file={f} />
-              </button>
-              <Button
-                type="text"
-                href={'/api/files/' + f.id}
-                download={f.name}
-                aria-label={'Download ' + f.name}
-                icon={<Download />}
-              />
-              {writable && (
-                <Popconfirm
-                  danger
-                  title="Remove evidence?"
-                  description={f.name}
-                  onConfirm={() =>
-                    run(
-                      () => api(`files/${f.id}?version=${f.version}`, 'DELETE'),
-                      'Evidence removed',
-                    ).catch(() => null)
-                  }
-                >
-                  <Button danger type="text" aria-label={'Remove ' + f.name} icon={<Trash2 />} />
-                </Popconfirm>
-              )}
-            </div>
-          ))}
-          {r.links.map((url) => (
-            <div className="row" key={url}>
-              <Link2 />
-              <a href={url} target="_blank" rel="noreferrer">
-                {url}
-              </a>
-            </div>
-          ))}
-        </section>
-      )}
-      {doc && (
-        <Suspense fallback={<Loading />}>
-          <Preview doc={doc} close={() => preview(undefined)} gallery={r.files} />
-        </Suspense>
-      )}
-    </Drawer>
-  )
-}
-
 function Report({
   rows,
   show,
@@ -357,7 +111,7 @@ function Report({
     </small>
   )
   return (
-    <div className="surface reportBody">
+    <div className="reportBody">
       <div className="reportHero">
         <div className="reportIdentity">
           <div>
@@ -370,7 +124,7 @@ function Report({
           <div className="reportRate">
             <Progress
               type="circle"
-              size={78}
+              size={62}
               percent={totals.rate}
               strokeColor="var(--green)"
               railColor="var(--line)"
@@ -420,7 +174,7 @@ function Report({
           open
           title={`${monthly ? 'Week starting ' : ''}${fmt(focus)}`}
           onClose={() => inspect('')}
-          size={480}
+          size={drawerSize.preview}
         >
           {selected.map((r) => (
             <button key={r.id} className="listitem" onClick={() => show(r)}>
@@ -534,6 +288,7 @@ function Records({
   mine,
   journal,
   mobile,
+  scrollRoot,
 }: {
   overlaps: Set<string>
   inProject: boolean
@@ -544,6 +299,7 @@ function Records({
   mine: boolean
   journal: boolean
   mobile: boolean
+  scrollRoot?: RefObject<HTMLDivElement | null>
 }) {
   const { fmt } = useOps(),
     compact = useUI((s) => s.compact)
@@ -570,9 +326,7 @@ function Records({
               <span className="journalText">
                 <strong>{r.title}</strong>
                 {r.event && overlaps.has(r.event) && <Tag color="orange">Overlap</Tag>}
-                <small>
-                  {[r.category, r.projectName, r.taskName, r.location].filter(Boolean).join(' · ')}
-                </small>
+                <ActivityBadges entry={r} />
                 {r.result && <span className="journalResult">{plain(r.result)}</span>}
                 {r.required && (
                   <span className="actionNote">
@@ -599,11 +353,8 @@ function Records({
                 <strong>{r.title}</strong>
                 <Status value={r.status} />
               </span>
-              <small>
-                {[r.reporter, r.category, inProject ? r.taskName : r.projectName]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </small>
+              <small>{r.reporter}</small>
+              <ActivityBadges entry={r} inProject={inProject} />
               <span>
                 {fmt(r.date)} {r.startTime} {r.endTime && `– ${r.endTime}`}
                 <b>{r.endTime && duration(minutes(r))}</b>
@@ -647,8 +398,8 @@ function Records({
       render: (_, r) => (render ? render(r) : String(r[key] || '—')),
     })
   }
-  if (!mine && !report) add('Member', 'reporter', 175, (r) => <Person id={r.member} />)
-  add('Activity', 'title', 242, (r) => (
+  if (!mine && !report) add('Member', 'reporter', 156, (r) => <Person id={r.member} />)
+  add('Activity', 'title', report ? 242 : 185, (r) => (
     <>
       <button className="record" onClick={() => show(r)}>
         {r.title}
@@ -665,24 +416,24 @@ function Records({
       </small>
     </>
   ))
-  add('Date', 'date', 135, (r) => (
+  add('Date', 'date', 116, (r) => (
     <>
       {fmt(r.date)}
       <small>{r.startTime && `${r.startTime} – ${r.endTime || '…'}`}</small>
     </>
   ))
   if (report) add('Member', 'reporter', 160)
-  add('Status', 'status', 136, (r) => <Status value={r.status} />)
-  add('Duration', 'endTime', 116, (r) => (r.endTime ? duration(minutes(r)) : '—'))
+  add('Status', 'status', 126, (r) => <Status value={r.status} />)
+  add('Duration', 'endTime', 100, (r) => (r.endTime ? duration(minutes(r)) : '—'))
   if (!inProject)
-    add('Project', 'projectName', 206, (r) => (
+    add('Project', 'projectName', report ? 206 : 155, (r) => (
       <>
         {r.projectName}
         <small>{r.taskName}</small>
       </>
     ))
   if (!inProject)
-    add('Result / follow-up', 'result', 220, (r) => (
+    add('Result / follow-up', 'result', report ? 220 : 176, (r) => (
       <>
         {plain(r.result) || '—'}
         {r.required && <small className="actionNote">{plain(r.followUp) || 'Follow-up required'}</small>}
@@ -708,7 +459,7 @@ function Records({
       dataSource={rows}
       columns={columns}
       scroll={{ x: columns.reduce((n, c) => n + Number(c.width), 0) }}
-      sticky
+      sticky={scrollRoot ? { getContainer: () => scrollRoot.current ?? window } : true}
       onChange={table.onChange}
       pagination={{
         current: table.current,
@@ -777,20 +528,26 @@ export default function Activities({
               : [day, day]
   const daily = mine && period === 'Today'
   const phoneLog = phone && mine
+  const desk = !phone && (mine || team)
+  const scrollRoot = useRef<HTMLDivElement>(null)
   const [showTools, setTools] = useState(false)
   const planned = daily ? assignedEvents(data, me.id).filter(onDate(day, settings.timezone)) : []
   const overlaps = overlappingEvents(data.schedules, mine ? me.id : undefined)
   const reports = useDay(day, daily)
   const own = reports.data?.find((r) => r.member === me.id)
-  const query = useDaily({
-    from,
-    to,
-    member: mine ? me.id : undefined,
-    project,
-    task,
-    event,
-    required: period === 'Follow-ups' ? '1' : undefined,
-  })
+  const query = useDaily(
+    {
+      from,
+      to,
+      member: mine ? me.id : undefined,
+      project,
+      task,
+      event,
+      required: period === 'Follow-ups' ? '1' : undefined,
+    },
+    true,
+    team,
+  )
   const all = enrich(query.data ?? [], data)
   const available =
     daily && planned.length ? all.filter((a) => !a.event && a.status !== 'Cancelled') : []
@@ -873,6 +630,7 @@ export default function Activities({
   const rows =
     (team || mine) && filters.status ? scoped.filter((r) => r.status === filters.status) : scoped
   const overview = summarize(scoped)
+  const reporting = team ? `${countText(new Set(scoped.map((r) => r.member)).size)} reporting · ` : ''
   const summary = rows === scoped ? overview : summarize(rows)
   const batches = groups(rows, (r) =>
     journal
@@ -887,7 +645,7 @@ export default function Activities({
   )
   const active = keys.filter((k) => filters[k])
   const filterCount = active.length
-  const side = useWorkSidebar()
+  const side = useWorkSidebar(view)
   const unit = view === 'monthly' ? 'month' : 'week'
   const shift = (offset: number) =>
     url.update({ date: dayjs(date).add(offset, unit).format(dateKey), page: '' })
@@ -961,11 +719,17 @@ export default function Activities({
           ? 'page activityPage workDesk reportDesk'
           : phoneLog
             ? 'page activityPage phoneLog'
-            : 'page activityPage'
+            : desk
+              ? `page activityPage dailyDesk${team ? ' teamActivityDesk teamActivityPage' : ''}`
+              : `page activityPage${team ? ' teamActivityPage' : ''}`
       }
     >
       {!related && (
-        <div className={report ? 'workOrbit taskOrbit periodOrbit' : 'toolbar'}>
+        <div
+          className={
+            report ? 'workOrbit deskBanner periodOrbit' : desk ? 'workOrbit deskBanner' : 'toolbar'
+          }
+        >
           {report ? (
             <div className="orbitTitle">
               <img src={view === 'weekly' ? '/orbi-logbook.svg' : '/orbi-survey.svg'} alt="" />
@@ -973,6 +737,20 @@ export default function Activities({
                 <h1>{titles[view]}</h1>
                 <span>
                   {fmt(from)} – {fmt(to)}
+                </span>
+              </div>
+            </div>
+          ) : desk ? (
+            <div className="orbitTitle">
+              <img src="/orbi-logbook.svg" alt="" />
+              <div>
+                <h1>{titles[view]}</h1>
+                <span>
+                  {countText(scoped.length)} {scoped.length === 1 ? 'activity' : 'activities'} ·{' '}
+                  {reporting}
+                  {duration(overview.duration)}
+                  {!!overview.followUps && ` · ${countText(overview.followUps)} follow-ups`}
+                  {daily && !!own?.coverage && ` · ${duration(own.coverage)} standby`}
                 </span>
               </div>
             </div>
@@ -1011,6 +789,7 @@ export default function Activities({
                   onClick={() => setTools(!showTools)}
                 />
               )}
+              {daily && <TeamInbox />}
               {daily && own && !phoneLog && <SignDay row={own} />}
               {phoneLog ? (
                 <PhoneAdd date={daily ? day : today} />
@@ -1165,16 +944,13 @@ export default function Activities({
       {report &&
         side.sidebar(
           'Report filters',
-          <div className="projectFilters">
-            <h3>Report filters</h3>
-            {keys.map(select)}
-          </div>,
+          <div className="projectFilters">{keys.map(select)}</div>,
           <Button onClick={clear}>Clear filters</Button>,
         )}
       {daily && reports.error && <Retry error={reports.error} retry={reports.refetch} />}
       {query.isPending ? (
         <Loading />
-      ) : query.error ? (
+      ) : query.error && (!team || !query.data) ? (
         <Retry error={query.error} retry={query.refetch} />
       ) : (
         <>
@@ -1219,13 +995,18 @@ export default function Activities({
               )}
             </div>
           )}
-          <div className="scroll dailyScroll">
-            {(team || (mine && !phone)) && (
+          <div
+            className="scroll dailyScroll"
+            ref={scrollRoot}
+            aria-busy={team && query.isPlaceholderData}
+          >
+            {team && query.error && <Retry error={query.error} retry={query.refetch} />}
+            {((team && phone) || (desk && scoped.length > 0)) && (
               <TeamStrip
                 journal={team}
                 personal={mine}
                 title={`${countText(scoped.length)} ${scoped.length === 1 ? 'activity' : 'activities'}`}
-                caption={`${team ? countText(new Set(scoped.map((r) => r.member)).size) + ' reporting · ' : ''}${duration(overview.duration)} · ${countText(overview.followUps)} follow-ups${daily && own?.coverage ? ' · ' + duration(own.coverage) + ' standby' : ''}`}
+                caption={`${reporting}${duration(overview.duration)} · ${countText(overview.followUps)} follow-ups${daily && own?.coverage ? ' · ' + duration(own.coverage) + ' standby' : ''}`}
               >
                 {dailyStates.map((status) => (
                   <button
@@ -1247,31 +1028,64 @@ export default function Activities({
               </TeamStrip>
             )}
             {!!planned.length && (
-              <section className="surface plannedEvents">
-                <h3>Scheduled events · {countText(planned.length)}</h3>
+              <section className={desk ? 'plannedEvents' : 'surface plannedEvents'}>
+                <h3>
+                  {desk && <CalendarDays aria-hidden />} Scheduled events · {countText(planned.length)}
+                </h3>
                 {planned.map((e) => {
                   const logged = all.find((a) => a.event === e.id)
+                  const unconfirmed = !logged && e.start <= now && query.isSuccess
                   const collision = overlaps.has(e.id)
+                  const members = people(e)
+                    .map((id) => data.users.find((u) => u.id === id))
+                    .filter((u) => !!u)
+                  const names = members.map((u) => u.name).join(', ')
                   return (
                     <div className={collision ? 'plannedEvent overlapping' : 'plannedEvent'} key={e.id}>
                       <div>
                         <time>
                           {e.allDay ? 'All day' : `${fmt(e.start, 'time')} – ${fmt(e.end, 'time')}`}
                         </time>
-                        {collision && <Tag color="orange">Overlap</Tag>}
-                        <Link to={'/schedules/' + e.id}>{e.title}</Link>
-                        {e.location && <small>{e.location}</small>}
+                        <div className="plannedInfo">
+                          <div className="row plannedTitle">
+                            <Link to={'/schedules/' + e.id}>{e.title}</Link>
+                            {collision && <Tag color="orange">Overlap</Tag>}
+                            {unconfirmed && (
+                              <Tag color="gold" icon={<Clock aria-hidden />}>
+                                Unconfirmed
+                              </Tag>
+                            )}
+                            {!logged && e.start > now && <Tag color="blue">Upcoming</Tag>}
+                          </div>
+                          {!!members.length && (
+                            <Tooltip title={names} trigger={['hover', 'focus', 'click']}>
+                              <button
+                                className="plain plannedMembers"
+                                aria-label={`Participants: ${names}`}
+                              >
+                                <Avatar.Group size={26}>
+                                  {members.slice(0, 4).map((u) => (
+                                    <MemberAvatar key={u.id} user={u} size={26} />
+                                  ))}
+                                  {members.length > 4 && <Avatar>+{members.length - 4}</Avatar>}
+                                </Avatar.Group>
+                              </button>
+                            </Tooltip>
+                          )}
+                          {e.location && (
+                            <small>
+                              <MapPin aria-hidden /> {e.location}
+                            </small>
+                          )}
+                        </div>
                       </div>
                       {logged ? (
-                        <Button size="small" onClick={() => open(logged.id)}>
+                        <Button icon={<NotebookPen />} onClick={() => open(logged.id)}>
                           {logged.status === 'Cancelled' ? 'View cancelled log' : 'View activity'}
                         </Button>
-                      ) : e.start > now ? (
-                        <Tag>Upcoming</Tag>
                       ) : (
-                        query.isSuccess && (
+                        unconfirmed && (
                           <div className="row attendanceActions">
-                            <Tag>Unconfirmed</Tag>
                             {!!available.length && (
                               <Dropdown
                                 trigger={['click']}
@@ -1283,13 +1097,12 @@ export default function Activities({
                                   })),
                                 }}
                               >
-                                <Button size="small" type="link">
-                                  Link existing
-                                </Button>
+                                <Button icon={<Link2 />}>Link existing</Button>
                               </Dropdown>
                             )}
                             <Button
-                              size="small"
+                              type="primary"
+                              icon={<ClipboardCheck />}
                               onClick={() => logWork({ initial: eventFields(e, data, settings, day) })}
                             >
                               Confirm attendance
@@ -1319,6 +1132,7 @@ export default function Activities({
               (!planned.length || active.length > 0 || !!term) &&
               (daily && !active.length && !term ? (
                 <section className="blankJournal">
+                  {!phone && <img src="/orbi-rest.svg" alt="" />}
                   <time dateTime={day}>{dayjs(day).format('dddd, D MMMM')}</time>
                   <h2>No activities logged</h2>
                   <button className="plain link" onClick={() => logWork({ initial: { date: day } })}>
@@ -1355,13 +1169,14 @@ export default function Activities({
                   mine={mine}
                   journal={journal}
                   mobile={phone}
+                  scrollRoot={team && desk ? scrollRoot : undefined}
                 />
               </div>
             ))}
           </div>
         </>
       )}
-      {record && <Detail r={record} close={() => open('')} />}
+      {record && <ActivityDetail r={record} close={() => open('')} />}
     </section>
   )
 }

@@ -24,7 +24,7 @@ import { Loading, Retry } from './Feedback'
 import { ChangeDetails } from './ChangeDetails'
 import { z } from 'zod'
 import { activitySchema, inboxFilters, kinds, labels, type Activity, type Notice } from '@ops/shared'
-import { api, dayjs, titleOf, useDelay, useInbox, useOps } from './store'
+import { api, dayjs, liveWrite, titleOf, useDelay, useInbox, useOps } from './store'
 
 function Pager({ page, go, more }: { page: number; go: (n: number) => void; more?: boolean }) {
   return page > 1 || more ? (
@@ -52,7 +52,7 @@ function NoticeList({ items }: { items: Notice[] }) {
   const { fmt, run, open, today, settings, data } = useOps()
   const dates = items.map((n) => dayjs(n.createdAt).tz(settings.timezone))
   const yesterday = dayjs(today).subtract(1, 'day').format('YYYY-MM-DD')
-  const mark = (n: Notice) => run(() => api('notifications/' + n.id, 'PUT'), '').catch(() => null)
+  const mark = (n: Notice) => run(() => liveWrite('notice', {}, n.id), '', 'notices').catch(() => null)
   return items.map((n, i) => {
     const day = dates[i].format('YYYY-MM-DD')
     const actor = data.users.find((u) => u.id === n.actor)
@@ -137,7 +137,7 @@ export function Notifications() {
             aria-label="Mark all as read"
             icon={<CheckCheck />}
             onClick={() =>
-              run(() => api('notifications/all', 'PUT'), 'All read')
+              run(() => liveWrite('notice', {}, 'all'), 'All read', 'notices')
                 .then(() => go(1))
                 .catch(() => null)
             }
@@ -190,6 +190,7 @@ const auditKinds = [
   { value: 'alerts', label: 'Monitoring alert' },
   { value: 'labs', label: 'Engineering Labs' },
   { value: 'auth', label: 'Authentication' },
+  { value: 'phones', label: 'Android device' },
   { value: 'settings', label: 'Settings' },
   { value: 'users', label: labels.users },
   { value: 'teams', label: labels.teams },

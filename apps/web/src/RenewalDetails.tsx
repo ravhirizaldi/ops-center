@@ -15,16 +15,19 @@ import {
   Tabs,
   Tag,
   Timeline,
+  type MenuProps,
   type UploadFile,
 } from 'antd'
-import { PhoneSheet, Popconfirm, Select } from './Pickers'
+import { Dropdown, Popconfirm, Select } from './Pickers'
 import { PhoneDate, DrawerDate, DrawerRange } from './Clock'
 import {
   ArrowLeft,
+  Archive,
+  ArchiveRestore,
   ArrowRight,
-  CalendarClock,
   Download,
   Ellipsis,
+  Pencil,
   RefreshCw,
   Trash2,
   ReceiptText,
@@ -40,14 +43,14 @@ import {
   type Renewal,
 } from '@ops/shared'
 import { z } from 'zod'
-import { api, dayjs, options, projectGroups, useGuard, useOps } from './store'
-import { discardChanges, Loading, Retry, useFeedback } from './Feedback'
+import { api, dayjs, liveWrite, options, projectGroups, useGuard, useOps } from './store'
+import { discardChanges, drawerSize, Loading, Retry, SaveButton, useFeedback } from './Feedback'
 import { usePageURL } from './navigation'
 import { EmptyDocuments, FileDrop } from './FileDrop'
 import { Feed } from './Feed'
 import { Notes, TextBox } from './Notes'
 import { Person } from './Collection'
-import { LabShortcut } from './LabShortcut'
+import { LabShortcut, RecordMenu } from './LabShortcut'
 import './workOverview.css'
 
 const Preview = lazy(() => import('./Preview'))
@@ -171,7 +174,7 @@ export function RenewalEditor({ row, renew, close, saved }: EditorProps) {
       open
       title={title}
       push={!mobile}
-      size={mobile ? '100%' : 620}
+      size={mobile ? '100%' : drawerSize.editor}
       onClose={dismiss}
       footer={
         <div className="row">
@@ -179,9 +182,9 @@ export function RenewalEditor({ row, renew, close, saved }: EditorProps) {
           <Button disabled={busy} onClick={dismiss}>
             Cancel
           </Button>
-          <Button type="primary" loading={busy} onClick={() => form.submit()}>
+          <SaveButton loading={busy} onClick={() => form.submit()}>
             {renew ? 'Confirm renewal' : 'Save'}
-          </Button>
+          </SaveButton>
         </div>
       }
     >
@@ -369,6 +372,7 @@ export function RenewalEditor({ row, renew, close, saved }: EditorProps) {
 }
 
 export function RenewalDetails({ id }: { id: string }) {
+  const { modal } = App.useApp()
   const { me, admin, data, fmt, settings, name, project, today, run, mobile, phone } = useOps()
   const url = usePageURL(),
     navigate = useNavigate()
@@ -398,7 +402,9 @@ export function RenewalDetails({ id }: { id: string }) {
         },
       ]
   const change = (status: Renewal['status']) =>
-    run(() => api(path, 'PUT', { ...r, status })).catch(() => null)
+    run(() =>
+      liveWrite('move', { kind: 'renewals', record: r.id, changes: { version: r.version, status } }),
+    ).catch(() => null)
   const docList = (period?: number) =>
     files
       .filter((f) => !period || f.period === period)
@@ -489,47 +495,47 @@ export function RenewalDetails({ id }: { id: string }) {
       onFile={(f) => void run(() => upload(r, f), 'Document uploaded').catch(() => null)}
     />
   )
-  const adminActions = (close?: () => void) => (
-    <>
-      <Popconfirm
-        title={archived ? 'Restore this renewal?' : 'Archive this renewal?'}
-        description={r.name}
-        okText={archived ? 'Restore' : 'Archive'}
-        onConfirm={() => {
-          close?.()
-          return change(archived ? 'Active' : 'Archived')
-        }}
-      >
-        <Button type="text">{archived ? 'Restore' : 'Archive'}</Button>
-      </Popconfirm>
-      <Popconfirm
-        danger
-        title="Delete this renewal?"
-        okText="Delete"
-        description="This removes it from the tracker and stops alerts."
-        onConfirm={() =>
-          run(() => api(path, 'DELETE', { version: r.version }), 'Renewal deleted')
-            .then(() => navigate('/renewals'))
-            .catch(() => null)
-        }
-      >
-        <Button danger type={mobile ? 'text' : 'default'} icon={<Trash2 />} aria-label="Delete renewal">
-          {mobile && 'Delete renewal'}
-        </Button>
-      </Popconfirm>
-    </>
-  )
+  const archiveLabel = archived ? 'Restore' : 'Archive'
+  const adminActions: MenuProps['items'] = admin
+    ? [
+        {
+          key: 'archive',
+          label: archiveLabel,
+          icon: archived ? <ArchiveRestore /> : <Archive />,
+          onClick: () =>
+            modal.confirm({
+              title: `${archiveLabel} this renewal?`,
+              content: r.name,
+              okText: archiveLabel,
+              onOk: () => change(archived ? 'Active' : 'Archived'),
+            }),
+        },
+        {
+          key: 'delete',
+          label: 'Delete renewal',
+          danger: true,
+          icon: <Trash2 />,
+          onClick: () =>
+            modal.confirm({
+              title: 'Delete this renewal?',
+              okText: 'Delete',
+              okButtonProps: { danger: true },
+              content: 'This removes it from the tracker and stops alerts.',
+              onOk: () =>
+                run(() => api(path, 'DELETE', { version: r.version }), 'Renewal deleted')
+                  .then(() => navigate('/renewals'))
+                  .catch(() => null),
+            }),
+        },
+      ]
+    : []
   return (
-    <section className="page renewals workDetail projectDetail renewalDetail">
-      <div className={mobile ? 'phoneDetailHead' : 'toolbar'}>
+    <section className={`page renewals workDetail renewalDetail${mobile ? '' : ' recordDesk'}`}>
+      <div className={mobile ? 'phoneDetailHead' : 'workOrbit deskBanner recordBanner'}>
         {!mobile && (
           <Button aria-label="All renewals" icon={<ArrowLeft />} onClick={() => navigate('/renewals')} />
         )}
-        {!mobile && (
-          <span className="projectEmblem" data-service="true">
-            <CalendarClock />
-          </span>
-        )}
+        {!mobile && <img src="/orbi-renewal.svg" alt="" />}
         <div className="workTitle projectHeading">
           <div className="projectHeadline">
             <h1>{r.name}</h1>
@@ -550,8 +556,12 @@ export function RenewalDetails({ id }: { id: string }) {
           </Tag>
         </div>
         <div className={mobile ? 'phoneActions' : 'row projectTools'}>
-          <LabShortcut href={`/renewals/${r.id}`} />
-          {can && !archived && <Button onClick={() => edit({ row: r, renew: false })}>Edit</Button>}
+          {mobile && <LabShortcut href={`/renewals/${r.id}`} />}
+          {mobile && can && !archived && (
+            <Button icon={<Pencil />} onClick={() => edit({ row: r, renew: false })}>
+              Edit
+            </Button>
+          )}
           {can && open && r.status !== 'Renewal in Progress' && (
             <Button onClick={() => change('Renewal in Progress')}>Start renewal</Button>
           )}
@@ -560,17 +570,29 @@ export function RenewalDetails({ id }: { id: string }) {
               Renew
             </Button>
           )}
-          {admin &&
-            (mobile ? (
-              <PhoneSheet
-                title="Renewal actions"
-                trigger={<Button aria-label="More actions" icon={<Ellipsis />} />}
-              >
-                {(close) => <div className="phoneOptions">{adminActions(close)}</div>}
-              </PhoneSheet>
-            ) : (
-              adminActions()
-            ))}
+          {!mobile ? (
+            <RecordMenu
+              href={`/renewals/${r.id}`}
+              items={[
+                can && !archived
+                  ? {
+                      key: 'edit',
+                      label: 'Edit',
+                      icon: <Pencil />,
+                      onClick: () => edit({ row: r, renew: false }),
+                    }
+                  : null,
+                admin ? { type: 'divider' } : null,
+                ...adminActions,
+              ]}
+            />
+          ) : (
+            admin && (
+              <Dropdown sheetTitle="Renewal actions" menu={{ items: adminActions }}>
+                <Button aria-label="More actions" icon={<Ellipsis />} />
+              </Dropdown>
+            )
+          )}
         </div>
       </div>
       <Tabs
@@ -604,7 +626,7 @@ export function RenewalDetails({ id }: { id: string }) {
                       </time>
                     </div>
                   </div>
-                  <img src="/orbi-clock.svg" alt="" />
+                  {mobile && <img src="/orbi-clock.svg" alt="" />}
                 </header>
                 <section className="surface">
                   <h2>
@@ -727,7 +749,7 @@ export function RenewalDetails({ id }: { id: string }) {
         ]}
       />
       {preview && (
-        <Suspense fallback={<Loading />}>
+        <Suspense fallback={<Loading floating />}>
           <Preview
             doc={preview}
             gallery={files.filter((f) => f.period === preview.period)}

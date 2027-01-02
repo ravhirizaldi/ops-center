@@ -162,7 +162,10 @@ export async function cleanFiles(env: Env, now: number) {
   const db = env.DB
   const cursor = await env.CACHE.get('cleanup-position')
   const batch = await env.FILES.list({ limit: 200, cursor: cursor ?? undefined })
-  const keys = batch.objects.filter((o) => o.uploaded.getTime() < now - 86400000).map((o) => o.key)
+  // SSH recordings have their own retention and cleanup job.
+  const keys = batch.objects
+    .filter((o) => !o.key.startsWith('ssh-logs/') && o.uploaded.getTime() < now - 86400000)
+    .map((o) => o.key)
   if (keys.length) {
     const source = (key: string) => key.replace(/^thumb\//, '')
     const { results } = await db

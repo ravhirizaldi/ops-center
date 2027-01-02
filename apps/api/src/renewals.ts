@@ -73,12 +73,20 @@ const renewalAction = z.object({
   reference: z.string().trim().max(250).default(''),
   notes: z.string().trim().max(6000).default(''),
 })
-export async function saveRenewal(c: Ctx) {
+export async function saveRenewal(c: Ctx, statusOnly = false) {
   const db = c.env.DB,
     actor = c.var.me.id
   const id = c.req.param('id'),
     old = id ? await current(c, id, true) : undefined
-  const raw = await body(c)
+  const data = await body(c)
+  const raw = statusOnly
+    ? {
+        ...old,
+        ...z
+          .strictObject({ version: z.int().positive(), status: renewalInput.shape.status })
+          .parse(data),
+      }
+    : data
   if (old && old.version !== raw.version) fail(409, 'Renewal changed. Reopen it first.')
   const remove = c.req.method === 'DELETE',
     renew = c.req.path.endsWith('/renew')

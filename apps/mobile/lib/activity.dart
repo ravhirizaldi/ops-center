@@ -11,6 +11,7 @@ class ActivityForm extends StatefulWidget {
     required this.tasks,
     required this.events,
     this.task,
+    this.invitation,
     this.event,
     this.activity,
   });
@@ -18,7 +19,7 @@ class ActivityForm extends StatefulWidget {
   final bool admin;
   final RowData settings;
   final List<RowData> projects, tasks, events;
-  final RowData? task, event, activity;
+  final RowData? task, event, activity, invitation;
   @override
   State<ActivityForm> createState() => _ActivityFormState();
 }
@@ -28,8 +29,11 @@ class _ActivityFormState extends State<ActivityForm>
   late final row = widget.activity;
   late final key =
       'draft:${widget.member}:${widget.day}:${widget.task?['id'] ?? widget.event?['id'] ?? 'work'}';
-  String get _draftKey =>
-      row == null ? key : draftKey('activity', widget.member, row!['id']);
+  String get _draftKey => widget.invitation != null
+      ? '$key:${widget.invitation!['id']}'
+      : row == null
+      ? key
+      : draftKey('activity', widget.member, row!['id']);
   final text = {
     for (final k in [
       'title',
@@ -114,6 +118,7 @@ class _ActivityFormState extends State<ActivityForm>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if ((state == AppLifecycleState.paused ||
             state == AppLifecycleState.inactive) &&
+        !busy &&
         saved == null &&
         pending.isEmpty &&
         jsonEncode(fields) != initial) {
@@ -175,9 +180,16 @@ class _ActivityFormState extends State<ActivityForm>
         text['title']!.text = widget.task!['title'];
       }
       if (widget.event != null) fillEvent(widget.event!);
+      final invite = widget.invitation;
+      if (invite != null) {
+        text['title']!.text = invite['title'];
+        start = invite['startTime'];
+        end = invite['endTime'];
+        if (invite['onsite'] == 1) mode = 'Onsite';
+      }
       final raw = await readDraft(_draftKey);
       if (!mounted) return;
-      final draft = raw == null ? null : jsonDecode(raw) as RowData;
+      final draft = recordDraft(context, row, raw);
       final data = row == null
           ? draft
           : draft == null
@@ -255,7 +267,11 @@ class _ActivityFormState extends State<ActivityForm>
         saved ??= (await api(
           row == null ? 'daily' : 'daily/${row!['id']}',
           method: row == null ? 'POST' : 'PUT',
-          body: fields,
+          body: {
+            ...fields,
+            if (widget.invitation != null)
+              'invitation': widget.invitation!['id'],
+          },
         ))['id'];
         while (pending.isNotEmpty) {
           final photo = await pending.first.readAsBytes();

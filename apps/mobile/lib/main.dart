@@ -5,7 +5,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart' show CupertinoPicker;
-import 'package:flutter/foundation.dart' show SynchronousFuture, kDebugMode;
+import 'package:flutter/foundation.dart'
+    show SynchronousFuture, kDebugMode, kReleaseMode;
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -28,9 +31,12 @@ part 'calendar.dart';
 part 'incident.dart';
 part 'activity.dart';
 part 'event.dart';
+part 'minutes.dart';
 part 'signin.dart';
 part 'visuals.dart';
 part 'branding.dart';
+part 'updates.dart';
+part 'device_review.dart';
 part 'sheets.dart';
 part 'moment.dart';
 part 'alarm.dart';
@@ -42,6 +48,8 @@ const vault = FlutterSecureStorage();
 const times = TextStyle(fontFeatures: [FontFeature.tabularFigures()]);
 final sessionError = ValueNotifier<String?>(null);
 final refreshSignal = ValueNotifier((revision: 0, alertsOnly: false));
+final minutesSignal = ValueNotifier('');
+final inboxSignal = ValueNotifier(0);
 
 void refreshViews({bool alertsOnly = false}) {
   refreshSignal.value = (
@@ -66,6 +74,17 @@ void writeDraft(String key, String value) {
 
 void clearDraft(String key) {
   vault.delete(key: key).catchError((Object _) {});
+}
+
+RowData? recordDraft(BuildContext context, RowData? row, String? raw) {
+  if (raw == null) return null;
+  final draft = jsonDecode(raw) as RowData;
+  if (row == null || draft['version'] == row['version']) return draft;
+  notify(
+    context,
+    'This record changed. Your older local draft was not applied.',
+  );
+  return null;
 }
 
 String message(Object e) => e is PlatformException
@@ -100,6 +119,7 @@ Future<dynamic> api(
   String path, {
   String method = 'GET',
   RowData? body,
+  bool live = false,
   Uint8List? photo,
   String? name,
   String? mime,
@@ -108,6 +128,7 @@ Future<dynamic> api(
     final response = await native.invokeMethod<String>('request', {
       'path': path,
       'method': method,
+      'live': live,
       'body': body == null ? null : jsonEncode(body),
       'photo': photo,
       'name': name,
@@ -312,8 +333,39 @@ class Panel extends StatelessWidget {
   );
 }
 
+void installCrashReporting(String screen) {
+  if (!kReleaseMode) return;
+  // Never block the first alarm frame on Firebase or include exception payloads.
+  final ready = Firebase.initializeApp().then(
+    (_) => true,
+    onError: (Object _) => false,
+  );
+  Future<void> report(Object error, StackTrace? stack, bool fatal) async {
+    try {
+      if (await ready) {
+        await FirebaseCrashlytics.instance.recordError(
+          '$screen: ${error.runtimeType}',
+          stack,
+          fatal: fatal,
+          printDetails: false,
+        );
+      }
+    } catch (_) {
+      // A telemetry failure must not recursively report itself.
+    }
+  }
+
+  FlutterError.onError = (details) =>
+      unawaited(report(details.exception, details.stack, false));
+  WidgetsBinding.instance.platformDispatcher.onError = (error, stack) {
+    unawaited(report(error, stack, true));
+    return true;
+  };
+}
+
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  installCrashReporting('Workspace');
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   tz.initializeTimeZones();
   runApp(const OpsApp());
@@ -337,6 +389,8 @@ class _OpsAppState extends State<OpsApp> with WidgetsBindingObserver {
       workspaceLaunch = false;
   bool _resumeRefresh = false;
   Timer? _liveTimer;
+  Timer? _workTimer;
+  bool _workChanged = false;
   bool _alertsOnly = true;
 
   void _live(bool alertsOnly) {
@@ -363,6 +417,31 @@ class _OpsAppState extends State<OpsApp> with WidgetsBindingObserver {
   RowData? pagerAccess;
   bool workspaceOpened = false;
   final username = TextEditingController(), password = TextEditingController();
+  final reason = TextEditingController();
+  String? review, reviewDetails;
+  bool requesting = false;
+  void dismissReview(bool request) {
+    setState(() {
+      review = null;
+      error = null;
+      requesting = request;
+    });
+    if (blocked) check();
+  }
+
+  void deviceFailure(Object e) {
+    if (e is! PlatformException ||
+        !const ['blocked', 'review', 'pending'].contains(e.code)) {
+      return;
+    }
+    review = e.code;
+    reviewDetails = message(e);
+    blocked = e.code == 'blocked';
+    requesting = false;
+    password.clear();
+    reason.clear();
+  }
+
   bool locked = false,
       prompting = false,
       submitting = false,
@@ -375,7 +454,53 @@ class _OpsAppState extends State<OpsApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     sessionError.addListener(expired);
     native.setMethodCallHandler((call) async {
+      if (call.method == 'downloadProgress') {
+        _updates.progress(call.arguments as int);
+      }
+      if (call.method == 'releaseChecked' && connected && !locked) {
+        unawaited(_updates.check());
+      }
       if (call.method == 'live') _live(call.arguments == true);
+      if (call.method == 'workspaceChange' &&
+          connected &&
+          !locked &&
+          workspaceOpened) {
+        final change = call.arguments as String;
+        if (change.startsWith('minutes:')) {
+          minutesSignal.value = change;
+          return;
+        }
+        if (change.startsWith('move:{')) {
+          try {
+            final delta = jsonDecode(change.substring(5)) as RowData;
+            if (workspace.currentState?.applyMoveDelta(delta) != true) {
+              _workChanged = true;
+            }
+          } catch (_) {
+            _workChanged = true;
+          }
+        } else if (change == 'move') {
+          _workChanged = true;
+        }
+        _workTimer ??= Timer(const Duration(milliseconds: 180), () {
+          _workTimer = null;
+          final changed = _workChanged;
+          _workChanged = false;
+          if (!mounted ||
+              !connected ||
+              locked ||
+              !workspaceOpened ||
+              _resumeRefresh ||
+              WidgetsBinding.instance.lifecycleState !=
+                  AppLifecycleState.resumed) {
+            return;
+          }
+          if (changed) {
+            workspace.currentState?.load(silent: true, workOnly: true);
+          }
+          inboxSignal.value++;
+        });
+      }
       if (call.method == 'open' &&
           WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
         await check();
@@ -388,7 +513,9 @@ class _OpsAppState extends State<OpsApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     _liveTimer?.cancel();
+    _workTimer?.cancel();
     username.dispose();
+    reason.dispose();
     password.dispose();
     sessionError.removeListener(expired);
     WidgetsBinding.instance.removeObserver(this);
@@ -416,6 +543,9 @@ class _OpsAppState extends State<OpsApp> with WidgetsBindingObserver {
   }
 
   void reset(String? text) {
+    _workTimer?.cancel();
+    _workTimer = null;
+    _workChanged = false;
     _liveTimer?.cancel();
     _liveTimer = null;
     _alertsOnly = true;
@@ -460,7 +590,11 @@ class _OpsAppState extends State<OpsApp> with WidgetsBindingObserver {
         connected = signed;
         busy = false;
         blocked = false;
-        if (signed) error = null;
+        review = null;
+        if (signed) {
+          error = null;
+          requesting = false;
+        }
       });
       if (signed) {
         if (intent?['showingAlarm'] == true) return;
@@ -488,8 +622,10 @@ class _OpsAppState extends State<OpsApp> with WidgetsBindingObserver {
             workspaceLaunch = false;
           }
           if (ready) workspaceOpened = true;
+          if (ready && access['pagerOnly'] == true) workspaceLoaded = true;
         });
         if (!ready) return;
+        unawaited(_updates.check());
         if (_resumeRefresh && !locked) {
           _resumeRefresh = false;
           refreshViews();
@@ -512,7 +648,7 @@ class _OpsAppState extends State<OpsApp> with WidgetsBindingObserver {
     } catch (e) {
       if (!mounted) return;
       _resumeRefresh = false;
-      blocked = e is PlatformException && e.code == 'blocked';
+      deviceFailure(e);
       reset(message(e));
     } finally {
       checking = false;
@@ -540,6 +676,10 @@ class _OpsAppState extends State<OpsApp> with WidgetsBindingObserver {
   void togglePassword() => setState(() => showPassword = !showPassword);
   Future<void> login() async {
     if (submitting) return;
+    if (requesting && reason.text.trim().length < 8) {
+      setState(() => error = 'Enter a reason of at least 8 characters.');
+      return;
+    }
     if (username.text.trim().isEmpty || password.text.isEmpty) {
       setState(() => error = 'Enter your username and password.');
       return;
@@ -553,9 +693,11 @@ class _OpsAppState extends State<OpsApp> with WidgetsBindingObserver {
       await native.invokeMethod('login', {
         'username': username.text.trim(),
         'password': password.text,
+        if (requesting) 'reason': reason.text.trim(),
       });
       if (!mounted) return;
       password.clear();
+      reason.clear();
       setState(() {
         connected = true;
         locked = false;
@@ -565,7 +707,7 @@ class _OpsAppState extends State<OpsApp> with WidgetsBindingObserver {
     } catch (e) {
       if (mounted) {
         setState(() {
-          blocked = e is PlatformException && e.code == 'blocked';
+          deviceFailure(e);
           error = message(e);
         });
       }
@@ -631,6 +773,7 @@ class _OpsAppState extends State<OpsApp> with WidgetsBindingObserver {
             ),
             if (!locked && setup)
               _PagerSetup(info: pagerAccess!, refresh: check, logout: logout),
+            if (!busy && !connected && review != null) _DeviceReview(this),
             if (busy ||
                 locked ||
                 (connected && !setup && (!workspaceOpened || !workspaceLoaded)))
@@ -652,21 +795,23 @@ class _OpsAppState extends State<OpsApp> with WidgetsBindingObserver {
         ),
       ),
       home: workspaceOpened && connected
-          ? Workspace(
-              key: workspace,
-              logout: logout,
-              onLoaded: (ok) {
-                if (!mounted || !connected || !workspaceOpened) return;
-                setState(() {
-                  if (ok) {
-                    workspaceLaunch = true;
-                  } else {
-                    workspaceLoaded = true;
-                    workspaceLaunch = false;
-                  }
-                });
-              },
-            )
+          ? (pagerAccess?['pagerOnly'] == true)
+                ? _LimitedPager(logout)
+                : Workspace(
+                    key: workspace,
+                    logout: logout,
+                    onLoaded: (ok) {
+                      if (!mounted || !connected || !workspaceOpened) return;
+                      setState(() {
+                        if (ok) {
+                          workspaceLaunch = true;
+                        } else {
+                          workspaceLoaded = true;
+                          workspaceLaunch = false;
+                        }
+                      });
+                    },
+                  )
           : !busy && !connected
           ? _SignIn(state: this)
           : const SizedBox.shrink(),

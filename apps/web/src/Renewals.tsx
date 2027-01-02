@@ -22,14 +22,14 @@ import { renewalDays, renewalExpiry, renewalSchema, renewalStates, type Renewal 
 import { z } from 'zod'
 import { api, dayjs, options, projectGroups, useOps } from './store'
 import { usePageURL, useTableURL } from './navigation'
-import { EmptyWork, Loading, Retry } from './Feedback'
+import { drawerSize, EmptyWork, Loading, Retry } from './Feedback'
 import { Person, Status } from './Collection'
 import { RenewalEditor, RenewalDetails } from './RenewalDetails'
 import './renewals.css'
 
 const Calendar = lazy(() => import('./RenewalCalendar'))
 const views = ['Records', 'Calendar']
-const quickQueues = ['All', 'Within 30 days', 'Expired']
+const quickQueues = ['All', 'Within 7 days', 'Within 30 days', 'Expired']
 const legacyQueues: Record<string, string> = {
   Upcoming: 'Valid',
   Expired: 'Expired',
@@ -60,7 +60,7 @@ function Tracker() {
   const [view, setView] = url.field('view', 'Records', views)
   const calendar = view === 'Calendar'
   const [q, search] = url.field('q')
-  const side = useWorkSidebar()
+  const side = useWorkSidebar('renewals')
   if (query.error) return <Retry error={query.error} retry={query.refetch} />
   if (!query.data) return <Loading />
   const all = query.data
@@ -158,11 +158,25 @@ function Tracker() {
     { label: 'History', options: [choice('Previously renewed')] },
   ]
   const rows = matches.filter((r) => inQueue(r, status))
-  const soon = all.filter((r) => expiry(r) === 'Expiring Soon').length
-  const expired = all.filter((r) => expiry(r) === 'Expired').length
   const next = all.find((r) => eligible(r) && days(r) >= 0)
   const selectQueue = (value: string) =>
     url.update({ status: value === 'All' ? '' : value, queue: '', page: '' })
+  const counters = (
+    <div className="renewalQueues" role="group" aria-label="Renewal quick filters">
+      {quickQueues.map((key) => (
+        <button
+          type="button"
+          key={key}
+          data-queue={key}
+          aria-pressed={status === key}
+          onClick={() => selectQueue(key)}
+        >
+          {key === 'All' ? 'All renewals' : key}
+          <span>{countText(matches.filter((r) => inQueue(r, key)).length)}</span>
+        </button>
+      ))}
+    </div>
+  )
   const history = status === 'Previously renewed'
   function exportRows() {
     const values = [
@@ -302,7 +316,7 @@ function Tracker() {
           open
           title="Renewal"
           onClose={() => inspect(undefined)}
-          size={480}
+          size={drawerSize.preview}
           footer={
             <Button type="primary" onClick={() => navigate('/renewals/' + preview.id)}>
               Open full page
@@ -311,7 +325,6 @@ function Tracker() {
         >
           <div className="projectBrief" data-service="true">
             <header>
-              <img src="/orbi-service.svg" alt="" />
               <div className="tags">
                 <strong>{preview.category}</strong>
                 <Status value={preview.status} />
@@ -346,19 +359,12 @@ function Tracker() {
           </div>
         </Drawer>
       )}
-      <div className="workOrbit taskOrbit renewalOrbit">
+      <div className="workOrbit deskBanner renewalOrbit">
         <div className="orbitTitle">
-          <img src="/orbi-service.svg" alt="" />
+          <img src="/orbi-renewal.svg" alt="" />
           <div>
             <h1>Renewal Tracker</h1>
-            <span>
-              {soon
-                ? `${countText(soon)} expiring within 30 days`
-                : next
-                  ? `Next expiry · ${fmt(next.end)}`
-                  : 'No upcoming renewals'}
-              {expired > 0 && ` · ${countText(expired)} expired`}
-            </span>
+            <span>{next ? `Next expiry · ${fmt(next.end)}` : 'No upcoming renewals'}</span>
           </div>
         </div>
         <div className="spacer" />
@@ -447,6 +453,7 @@ function Tracker() {
         <Button onClick={() => navigate('/renewals?view=' + view)}>Clear filters</Button>,
       )}
       <div className={!calendar && !mobile ? 'surface flush recordTable' : 'collectionViews'}>
+        {counters}
         <ConfigProvider componentSize={mobile ? 'large' : 'middle'}>
           <div className="toolbar filters renewalTools">
             {side.trigger('Filter renewals', count + Number(!quickQueues.includes(status)))}
@@ -458,24 +465,11 @@ function Tracker() {
               value={q}
               onChange={(e) => search(e.target.value)}
             />
-            <div className="renewalQueues">
-              {quickQueues.map((key) => (
-                <button
-                  type="button"
-                  key={key}
-                  aria-pressed={status === key}
-                  onClick={() => selectQueue(key)}
-                >
-                  {key === 'Within 30 days' ? 'Expiring soon' : key}
-                  <span>{countText(matches.filter((r) => inQueue(r, key)).length)}</span>
-                </button>
-              ))}
-              {!quickQueues.includes(status) && (
-                <Tag closable onClose={() => selectQueue('All')}>
-                  {status}
-                </Tag>
-              )}
-            </div>
+            {!quickQueues.includes(status) && (
+              <Tag closable onClose={() => selectQueue('All')}>
+                {status}
+              </Tag>
+            )}
             <div className="spacer" />
             <Button
               icon={<Download />}

@@ -2,6 +2,7 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "ops-center",
   "main": "src/index.ts",
+  "vars": { "SSH_GATEWAY_HOST": "ssh-dev.avior.id" },
   "compatibility_date": "2026-12-22",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "observability": { "enabled": true, "traces": { "enabled": true } },
@@ -26,15 +27,49 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Workspace"] }],
   "triggers": { "crons": ["0 * * * *", "1-59 * * * *"] },
   "env": {
+    "demo": {
+      "name": "orbitail-demo",
+      "minify": true,
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [{ "pattern": "orbitail.codifiedtech.id", "custom_domain": true }],
+      "triggers": { "crons": [] },
+      "vars": { "TURNSTILE_SITEKEY": "0x4AAAAAAHI2EmxMEtoEaPJT" },
+      "secrets": { "required": ["TURNSTILE_SECRET"] },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "orbitail-demo",
+          "database_id": "c57f6651-917f-4d94-a2c0-631a687219b9",
+          "migrations_dir": "../../migrations",
+        },
+      ],
+      "r2_buckets": [{ "binding": "FILES", "bucket_name": "orbitail-demo-files" }],
+      "images": { "binding": "IMAGES" },
+      "kv_namespaces": [{ "binding": "CACHE", "id": "9dc5f768f7a243ccad2b0c0685ccb4d5" }],
+      "ratelimits": [
+        { "name": "API_BURST", "namespace_id": "612401", "simple": { "limit": 1200, "period": 10 } },
+        { "name": "MEMBER_LIMIT", "namespace_id": "612402", "simple": { "limit": 600, "period": 60 } },
+        { "name": "ACTION_LIMIT", "namespace_id": "612403", "simple": { "limit": 40, "period": 60 } },
+      ],
+      "durable_objects": { "bindings": [{ "name": "ROOM", "class_name": "Workspace" }] },
+    },
     "production": {
       "minify": true,
-      "vars": { "TURNSTILE_SITEKEY": "0x4AAAAAAG9ZmGhuDMXp6JIX" },
+      "vars": {
+        "TURNSTILE_SITEKEY": "0x4AAAAAAG9ZmGhuDMXp6JIX",
+        "SSH_GATEWAY_HOST": "ssh-gateway.avior.id",
+      },
       "secrets": {
         "required": [
           "TURNSTILE_SECRET",
           "TELEGRAM_BOT_TOKEN",
           "TELEGRAM_WEBHOOK_SECRET",
           "FCM_PRIVATE_KEY",
+          "SSH_VAULT_KEY",
+          "SSH_ACCESS_ID",
+          "SSH_ACCESS_SECRET",
+          "SSH_BRIDGE_SECRET",
         ],
       },
       "name": "ops-center",

@@ -2,7 +2,17 @@
 
 `apps/api/wrangler.jsonc` uses local emulation by default. The `production` environment binds the `ops-center` Worker at `https://office.codifiedtech.id` with workers.dev and preview URLs disabled. The remote migration, bootstrap and deploy scripts select that environment. Run through migration `0006` for the directories and project fields.
 
+## Android Enterprise releases
+
+Apply `0040_dapper_umar.sql` before the Worker, then install Android 1.2.0 (3) or later. The new pager request signature includes health metadata; older Workers cannot verify it. In **Administration → Devices**, review pending requests, choose 24 hours, 7 days or 30 days, and have the member sign in again. Self-approval is prohibited. Sign out ends the session; revoke blocks the enrollment until restored. Recheck and update checks are queued for the next pager read. A test drill targets all registered phones of that engineer. A missing signal for three minutes indicates an unreachable device, not proof it is powered off.
+
+Deploy the signed-session `/api/android/update` route before distributing the first updater-enabled APK. Existing 1.1.0 (2) phones need one manual signed upgrade. For an approved release, increment the Android build number in `apps/mobile/pubspec.yaml`, follow the [signing procedure](apps/mobile/README.md), and publish the verified ARM64 APK to `ravhirizaldi/ops-center`. For example, version `1.2.0+3` requires tag `android-v1.2.0-3` and asset `Orbitail-1.2.0-3-arm64.apk`. Use a draft until the asset is uploaded and GitHub's SHA-256 digest matches the local file. Use plain `- ` bullets for the in-app change list. Mark the stable Android release **Latest**. Do not reuse a build number or replace a published binary. No GitHub token or separate manifest is required.
+
+The Worker caches metadata for ten minutes in `CACHE` (`android:release:v1`). The optional `android:policy` KV value defaults to `{"paused":false,"recommended":false,"minimumVersionCode":0}`. Set `recommended` for a stronger notice. A higher minimum restricts ordinary workspace tabs on updater-aware devices below the minimum with an available upgrade; Alerts, pager and settings remain accessible. This is client guidance, not API access control. Keep the minimum at or below the available signed build. Set `paused` to stop offering downloads and installations after KV propagation. Manual checks pick up policy changes; automatic checks may take six hours or longer. Android installer dialogs already open are outside this control. Fix a faulty build with a higher version code.
+
 ## Web release checks
+
+For the next MoM release only, apply `0039_milky_doctor_spectrum.sql` before deploying the updated Worker, then update web and native clients. Verify two signed-in users editing the same event, stale-version rejection, and the version history of a finalized document. The current production baseline through `0038` does not need `0039` until that release.
 
 Apply migrations through `0038_daily_event_guard.sql` before releasing attendance confirmation. A duplicate event/member/day must return 409; open the existing activity to correct it.
 
@@ -34,7 +44,18 @@ With release approval, apply through `0036_http_confirmation.sql` before deployi
 
 ## Engineering Labs rollout
 
-Back up D1 and apply migrations through `0022` before deploying the Labs Worker and web assets. Workspace search also references the new visibility column. No additional bindings or seed data are required. Keep the additive schema if rolling back the Worker.
+Back up D1 and apply migrations through `0022` before deploying the calculators and Cookbook. Workspace search also references the visibility column. No additional bindings or seed data are required for those tools. Keep the additive schema if rolling back the Worker.
+
+### Desktop SSH Console
+
+**Local development:** `pnpm dev` applies local migrations and targets `ssh-dev.avior.id`. Use an independent AVIOR Service Auth application, token, bridge and vault key. Follow the setup below using `/srv/stacks/orbitail-ssh-dev` on Saruman, `SSH_GATEWAY_HOST=ssh-dev.avior.id` and tunnel origin `http://orbitail-ssh-dev:8080`. Compose uses the project directory name as the network alias. Store the four Worker secrets in ignored `apps/api/.dev.vars` (mode 0600), then restart `pnpm dev`. Preserve the local vault key across token rotations. Only host records and credentials are local; **Connect** opens a real SSH session from Saruman.
+
+**Production:**
+
+1. Use a separate AVIOR Access application for `ssh-gateway.avior.id`. Allow **Service Auth** with only a dedicated Orbitail service token. No browser or bypass policy. The existing OTP test site `terminal.avior.id` is not the Worker endpoint.
+2. Place `deploy/ssh-gateway` on Saruman at `/srv/stacks/orbitail-ssh`. Set `SSH_GATEWAY_HOST=ssh-gateway.avior.id`, `ACCESS_DOMAIN` (team hostname without scheme), `ACCESS_AUD`, `ACCESS_ID` (service client ID) and `SSH_BRIDGE_SECRET` in its private mode-0600 `.env`. Use independent random 32-byte base64 secrets for bridge and vault. `docker compose up -d --build` uses pnpm and the existing `cloudflare-ingress` network with no published ports. Configure the AVIOR tunnel for `http://orbitail-ssh:8080`, require Access validation for the same audience and preserve the hostname. Use one replica: tickets and leases are in memory.
+3. In the default production Worker set `SSH_ACCESS_ID`, `SSH_ACCESS_SECRET`, `SSH_BRIDGE_SECRET` (same as gateway) and `SSH_VAULT_KEY` (Worker only). Keep vault backup separate. Apply migrations `0042` through `0044` before deploying web/API. Keep `ROOM` alarms, private `FILES` and the hourly trigger enabled. Upgrade gateway and Worker together after draining active and detached sessions: the prepare protocol changed and restarting loses in-memory shells. Never use production secrets in demo or local development.
+4. Verify anonymous denial, then use a disposable authorized SSH profile to check first-use fingerprint verification, a second connection, view-only sharing and revocation. To disable sessions, stop this gateway and revoke its service token. Preserve the database and vault key.
 
 ## Renewal Tracker rollout
 
@@ -63,6 +84,16 @@ pnpm --filter api exec wrangler kv namespace create ops-center-cache
 4. For that new installation, update `env.production` with the returned D1 and KV IDs and intended hostname. Keep the existing binding names, migrations directory and bucket name. Keep R2 private with no public URL. Regenerate types and recheck local state.
 5. Run the checks in the README. Take a backup before a migration. Apply `pnpm db:migrate:remote`. On an **empty** production database only, run `pnpm bootstrap your.username --remote` from a private terminal. The script submits a salted password hash and displays a random credential once. Do not copy demo state or seed remotely.
 6. Run `pnpm deploy` only with approval. This builds assets and deploys the Worker, Durable Object migration and hourly trigger. Use HTTPS, enforce HTTPS at the edge, and configure the intended hostname. Verify `/api/health`, deep links, session cookie attributes, a password change, two-tab live updates, private upload/download and the scheduled-job logs. No `.dev.vars` is necessary. Use Wrangler Secrets for any future runtime credentials.
+
+## Orbitail demo
+
+`orbitail.codifiedtech.id` runs the `demo` Wrangler environment on the separate `orbitail-demo` Worker with its own D1, KV, R2, Durable Object, rate limits, and Turnstile widget. There are no scheduled jobs or production delivery credentials. Demo fixtures use Indonesian fictional organizations, no files, and disabled uploads and notifications.
+
+Use `wrangler d1 migrations apply DB --env demo --remote` from `apps/api` before deploying schema changes. `node scripts/seed.mjs demo` provisions fixtures only in that environment and stores the shared Member credentials in `apps/api/.wrangler/orbitail-demo-login.json` with owner-only permissions. Share the credentials privately. Password changes are blocked on the demo host so visitors cannot lock out the shared account.
+
+To backfill example alert timelines, discussions, and integrations in an existing demo without changing credentials, run `node scripts/seed.mjs demo-discussion`. Monitoring integrations are read-only on the demo host.
+
+Use `pnpm run deploy:demo` for demo and `pnpm run deploy` for production. Each builds first and includes hashed assets from up to three previous successful releases on this host so open tabs can still load lazy pages. Keep `apps/api/.wrangler/releases` between deployments; direct Wrangler deploys bypass retention. The demo Worker needs its own `TURNSTILE_SECRET`; use Wrangler Secrets rather than placing the value in Git.
 
 ## App branding
 

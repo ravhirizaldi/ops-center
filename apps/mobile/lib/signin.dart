@@ -271,13 +271,19 @@ class _SignInState extends State<_SignIn> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text(
-                            state.blocked ? 'Device check failed' : 'Sign in',
+                            state.blocked
+                                ? 'Device check failed'
+                                : state.requesting
+                                ? 'Request access'
+                                : 'Sign in',
                             style: _display(36),
                           ),
                           const SizedBox(height: 4),
                           Text(
                             state.blocked
                                 ? 'Use the signed app on a secure Android device with a screen lock.'
+                                : state.requesting
+                                ? 'Verify your account to request temporary pager access.'
                                 : 'Use your workspace account.',
                             style: TextStyle(
                               color: colors.onSurfaceVariant,
@@ -307,6 +313,25 @@ class _SignInState extends State<_SignIn> {
                               state.password,
                               secret: true,
                             ),
+                            if (state.requesting) ...[
+                              const SizedBox(height: 16),
+                              TextField(
+                                controller: state.reason,
+                                maxLength: 400,
+                                minLines: 2,
+                                maxLines: 4,
+                                decoration: const InputDecoration(
+                                  labelText: 'Reason for request',
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () => setState(() {
+                                  state.requesting = false;
+                                  state.reason.clear();
+                                }),
+                                child: const Text('Back to sign in'),
+                              ),
+                            ],
                           ],
                           if (state.error != null) ...[
                             const SizedBox(height: 16),
@@ -336,6 +361,8 @@ class _SignInState extends State<_SignIn> {
                                 ? 'Check again'
                                 : state.submitting
                                 ? 'Verifying phone…'
+                                : state.requesting
+                                ? 'Send request'
                                 : 'Sign in',
                             state.blocked
                                 ? state.check

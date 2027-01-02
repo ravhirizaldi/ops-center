@@ -75,7 +75,21 @@
   }
 }
 .activityDetail.ant-drawer-section {
-  --inset: 24px;
+  --inset: 16px;
+}
+.activityDetail .activityByline {
+  padding-block: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 8px;
+}
+@media (min-width: 700px) {
+  .activityDetail .activityByline .person {
+    min-height: 30px;
+    font-size: 14px;
+  }
+}
+.ant-drawer .activityDetail .ant-drawer-header .ant-drawer-title {
+  background-image: url('/orbi-logbook.svg');
 }
 .activityDetail .ant-drawer-body {
   padding: var(--inset) var(--inset) 20px;
@@ -183,9 +197,6 @@
 }
 .projectBrief.activityStamp {
   gap: 14px;
-}
-.activityStamp header img {
-  max-width: 115px;
 }
 .activityDate svg {
   flex: none;
@@ -487,7 +498,7 @@
   text-align: left;
   border-bottom: 1px solid var(--line);
 }
-.mobileActivity > span {
+.mobileActivity > span:not(.activityBadges) {
   display: flex;
   gap: 8px;
   justify-content: space-between;
@@ -554,11 +565,111 @@
   margin-bottom: 12px;
   overflow-wrap: anywhere;
 }
+.dailyDesk > .deskBanner {
+  position: sticky;
+  top: var(--nav-height);
+  z-index: 100;
+}
+:is(html, body, .shell):has(.main > .teamActivityDesk) {
+  height: 100dvh;
+  overflow: hidden;
+}
+.shell:has(.main > .teamActivityDesk) > .body,
+.main:has(> .teamActivityDesk),
+.main > .teamActivityDesk,
+.teamActivityDesk > .dailyScroll {
+  flex: 1 1 0;
+  min-height: 0;
+}
+.teamActivityDesk > :not(.dailyScroll, .loadingRows) {
+  flex-shrink: 0;
+}
+.teamActivityDesk > .dailyScroll {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.dailyDesk > .toolbar {
+  padding: 9px 16px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+}
+.dailyDesk .teamStrip {
+  display: block;
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+.dailyDesk .teamStrip .crewLead {
+  display: none;
+}
+.dailyDesk .crewStats {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 6px 12px;
+}
+.dailyDesk .crewStats button {
+  flex-direction: row;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+.dailyDesk .crewStats b {
+  font-size: 14px;
+}
+.dailyDesk .crewStats progress {
+  display: none;
+}
+:is(.dailyDesk, .reportDesk, .recordDesk) .dailyTable {
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: none;
+}
+.dailyDesk .dailyScroll:has(> .blankJournal) {
+  display: grid;
+  place-items: center;
+  padding: 32px 16px;
+}
+.dailyDesk .blankJournal {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  text-align: center;
+  background: none;
+  padding: 0;
+  border: 0;
+}
+.dailyDesk .blankJournal img {
+  width: 148px;
+  max-height: 140px;
+  margin-bottom: 8px;
+}
+.dailyDesk .blankJournal :is(time, h2) {
+  line-height: 1.3;
+}
+.dailyDesk .blankJournal .link {
+  margin-top: 10px;
+  padding: 0 16px;
+  border-radius: 20px;
+  background: var(--blue);
+  color: var(--paper);
+  font-weight: 600;
+}
+.dailyDesk .blankJournal .link:hover {
+  text-decoration: underline;
+}
 .dailyTable h3 {
   margin: 12px 16px;
 }
 .dailyTable .ant-table-cell {
   vertical-align: top;
+}
+.dailyTable .person {
+  max-width: 100%;
+  white-space: normal;
 }
 .dailyTable .ant-table-cell small {
   white-space: pre-wrap;
@@ -569,7 +680,7 @@
   flex: 1 1 0;
   overflow: clip;
 }
-.main > .page.reportDesk {
+.main > .page.workDesk.reportDesk {
   grid-template-rows: auto auto minmax(0, 1fr);
   flex: 1 1 0;
   min-height: 0;
@@ -577,6 +688,8 @@
 .reportDesk > .activityControls {
   grid-column: 1/-1;
   gap: 8px;
+  padding: 9px 16px;
+  border-bottom: 1px solid var(--line);
 }
 .reportDesk .workFilterToggle {
   color: var(--blue);
@@ -620,7 +733,17 @@
 }
 .reportDesk .dailyScroll {
   overscroll-behavior: contain;
-  padding-bottom: 14px;
+  min-width: 0;
+}
+.reportDesk .dailyScroll > h3,
+.reportBody > h3 {
+  margin: 0;
+  padding: 10px 16px;
+  font-size: 16px;
+}
+.reportBody > details {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
 }
 @container (max-width: 720px) {
   .periodOrbit .orbitTitle h1 {
@@ -660,19 +783,16 @@
 }
 .reportHero {
   display: grid;
-  grid-template-columns: minmax(260px, 32%) 1fr;
-  gap: 16px;
-  margin-bottom: 16px;
+  grid-template-columns: minmax(260px, 32%) minmax(0, 1fr);
 }
 .reportIdentity {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 24px;
-  padding: 22px;
-  border-radius: 18px;
+  gap: 12px;
+  padding: 16px;
   color: var(--ink);
-  background: linear-gradient(130deg, var(--soft), color-mix(in srgb, var(--green) 10%, var(--paper)));
+  background: var(--bg);
   overflow-wrap: anywhere;
 }
 .reportIdentity > div {
@@ -708,9 +828,8 @@
 }
 .reportPlot,
 .distributions section {
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  padding: 16px;
+  border-inline-start: 1px solid var(--line);
+  padding: 12px 16px;
   min-width: 0;
 }
 .reportPlot h3,
@@ -790,14 +909,13 @@
 .reportSummary {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 2px;
-  border-radius: 14px;
-  overflow: hidden;
-  margin-bottom: 10px;
+  gap: 1px;
+  background: var(--line);
+  border-block: 1px solid var(--line);
 }
 .reportSummary > div {
-  background: var(--soft);
-  padding: 12px 14px;
+  background: var(--paper);
+  padding: 8px 16px;
   font-size: 12px;
 }
 .reportSummary > div:nth-child(2) strong {
@@ -815,7 +933,6 @@
 @container (max-width:680px) {
   .reportHero {
     grid-template-columns: 1fr;
-    gap: 10px;
   }
   .reportIdentity {
     flex-direction: row;
@@ -830,6 +947,7 @@
     padding: 8px 10px;
   }
   .reportPlot {
+    border-inline-start: 0;
     padding: 12px 6px;
   }
   .reportBars button {
@@ -863,8 +981,7 @@
 .distributions {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(310px, 100%), 1fr));
-  gap: 12px;
-  margin-top: 16px;
+  border-bottom: 1px solid var(--line);
 }
 .distributions section {
   min-width: 0;
@@ -890,6 +1007,47 @@
 .plannedEvents {
   margin-bottom: 12px;
 }
+.dailyDesk .plannedEvents {
+  margin: 0;
+  border-bottom: 1px solid var(--line);
+}
+.dailyDesk .plannedEvents h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 18px;
+  background: var(--bg);
+  font-size: 13px;
+}
+.dailyDesk .plannedEvents h3 svg {
+  color: var(--blue);
+  width: 16px;
+  height: 16px;
+}
+.dailyDesk .plannedEvent {
+  margin: 0;
+  padding: 10px 18px;
+  border-top: 1px solid var(--line);
+}
+.dailyDesk .plannedEvent:not(.overlapping) {
+  border-inline-start: 0;
+}
+.dailyDesk .plannedEvent > div:first-child {
+  display: flex;
+  align-items: center;
+  flex: 1 1 280px;
+  gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dailyDesk .plannedEvent time {
+  flex: none;
+  min-width: 94px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
 .plannedEvent {
   display: flex;
   gap: 8px;
@@ -904,8 +1062,18 @@
   border-color: light-dark(#ab5400, #ffb85c);
   background: light-dark(#fff6e5, #392d20);
 }
+.plannedTitle,
 .attendanceActions {
   flex-wrap: wrap;
+  gap: 8px;
+}
+.plannedTitle .ant-tag svg {
+  width: 13px;
+  height: 13px;
+}
+.attendanceActions {
+  margin-inline-start: auto;
+  justify-content: flex-end;
 }
 .plannedEvent time {
   margin-inline-end: 10px;
@@ -915,4 +1083,34 @@
   display: block;
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+.plannedInfo {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+}
+.plannedInfo small {
+  color: var(--muted);
+}
+.plannedInfo small svg {
+  width: 14px;
+  height: 14px;
+  vertical-align: -2px;
+}
+.plannedMembers {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+}
+.plannedMembers .ant-avatar {
+  border-color: var(--paper);
+  color: var(--blue);
+  background: var(--soft);
+  font-size: 11px;
+  font-weight: 600;
+}
+.plannedMembers .ant-avatar + .ant-avatar {
+  margin-inline-start: -7px;
 }

@@ -1,6 +1,13 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { z } from 'zod'
-import { alertContact, alertPolicy, alertSource, people, type AlertSource } from '@ops/shared'
+import {
+  alertContact,
+  alertPolicy,
+  alertSource,
+  demoHostname,
+  people,
+  type AlertSource,
+} from '@ops/shared'
 import { admin, body, fail, log, uuid, type Ctx } from './core'
 import { read } from './records'
 import { emailTransport } from './alertDelivery'
@@ -19,6 +26,8 @@ export async function policyFor(db: D1Database, project: string) {
   return alertPolicy.parse(stored ? { ...JSON.parse(stored.policy), version: stored.version } : {})
 }
 export async function alertProject(c: Ctx, id: string, manage = false) {
+  if (manage && new URL(c.req.url).hostname === demoHostname)
+    fail(403, 'Monitoring integrations are read-only in the demo.')
   const project = await read(c.env.DB, 'projects', id)
   if (
     c.var.me.role !== 'Administrator' &&

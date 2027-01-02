@@ -1,0 +1,31 @@
+.activityBadges {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 4px;
+}
+.journalText .activityBadges {
+  margin-top: 6px;
+}
+.activityBadges .ant-tag {
+  display: flex;
+  align-items: flex-start;
+  max-width: 100%;
+  margin: 0;
+  padding: 2px 7px;
+  line-height: 17px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.activityBadges .ant-tag svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 1px;
+}
+.activityBadges .ant-tag b {
+  margin-inline-end: 6px;
+  padding-inline-end: 6px;
+  border-inline-end: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+}

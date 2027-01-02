@@ -9,6 +9,7 @@ import { Contract, ProjectWork, serviceUsage } from './ProjectSummary'
 import { Loading, Retry } from './Feedback'
 import { Notes } from './Notes'
 import { chronological, duration, enrich, useDaily } from './daily'
+import { milestonePath } from './navigation'
 import { live, pending, useOps } from './store'
 import './workOverview.css'
 
@@ -41,7 +42,11 @@ function Delivery({ row }: { row: Row }) {
         {upcoming.slice(0, 6).map((item) => {
           const task = 'assignee' in item
           return (
-            <Link key={item.id} className="listitem" to={`/${task ? 'tasks' : 'milestones'}/${item.id}`}>
+            <Link
+              key={item.id}
+              className="listitem"
+              to={task ? `/tasks/${item.id}` : milestonePath(item.project, item.id)}
+            >
               {task ? <ListChecks /> : <Flag />}
               <span className="grow">
                 {item.title}
@@ -60,7 +65,7 @@ function Delivery({ row }: { row: Row }) {
 }
 
 function TaskWork({ row }: { row: Row }) {
-  const { data, can, save, fmt } = useOps()
+  const { data, can, move, fmt } = useOps()
   const checklist = row.checklist ?? []
   const dependencies = data.tasks.filter((t) => row.dependencies?.includes(t.id))
   const events = data.schedules
@@ -76,9 +81,13 @@ function TaskWork({ row }: { row: Row }) {
         <section>
           <h2>Calendar events</h2>
           {events.map((e) => (
-            <p key={e.id}>
-              <Link to={'/schedules/' + e.id}>{e.title}</Link> · {fmt(e.start)} · {e.status}
-            </p>
+            <Link key={e.id} className="listitem" to={'/schedules/' + e.id}>
+              <span className="grow">
+                {e.title}
+                <small>{fmt(e.start)}</small>
+              </span>
+              <Status value={e.status} />
+            </Link>
           ))}
         </section>
       )}
@@ -96,8 +105,7 @@ function TaskWork({ row }: { row: Row }) {
               disabled={row.archived || !can('tasks', row)}
               checked={item.done}
               onChange={(e) =>
-                save('tasks', {
-                  ...row,
+                move('tasks', row, {
                   checklist: checklist.map((c, j) => (i === j ? { ...c, done: e.target.checked } : c)),
                 }).catch(() => null)
               }
@@ -129,7 +137,7 @@ function TaskWork({ row }: { row: Row }) {
         {query.error ? (
           <Retry error={query.error} retry={query.refetch} />
         ) : query.isPending ? (
-          <Loading rows={2} />
+          <Loading compact />
         ) : !recent.length ? (
           <span className="muted">No activities logged for this task yet.</span>
         ) : (

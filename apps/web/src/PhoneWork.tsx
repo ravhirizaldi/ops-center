@@ -25,7 +25,7 @@ import { AgendaItem } from './AgendaItem'
 import { EmptyWork } from './Feedback'
 import { currentStatus, dayjs, live, pending, titleOf, useOps } from './store'
 import { dateKey } from './daily'
-import { usePageURL } from './navigation'
+import { milestonePath, usePageURL } from './navigation'
 import { PhoneAdd, PhoneWeek } from './PhoneWeek'
 import { HomeTabs } from './PhoneNav'
 import { Select } from './Pickers'
@@ -84,7 +84,11 @@ export function PhoneRecords({
               : 'Inactive'
             : row.status
         return (
-          <Link className="phoneItem" key={row.id} to={`/${kind}/${row.id}`}>
+          <Link
+            className="phoneItem"
+            key={row.id}
+            to={kind === 'milestones' ? milestonePath(row.project, row.id) : `/${kind}/${row.id}`}
+          >
             {user && <MemberAvatar user={row} size={38} />}
             {row.logo && <CompanyLogo logo={row.logo} size={38} />}
             <div>

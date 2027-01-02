@@ -292,7 +292,6 @@ class _EventFormState extends State<EventForm> with WidgetsBindingObserver {
   late final links = TextEditingController(
     text: row?['meetingLinks']?.join('\n'),
   );
-  late final notes = TextEditingController(text: row?['minutes']);
   late String type = row?['type'] ?? 'Meeting',
       status = row?['status'] ?? 'Scheduled';
   late String organizer = row?['organizer'] ?? widget.me['id'];
@@ -340,12 +339,12 @@ class _EventFormState extends State<EventForm> with WidgetsBindingObserver {
     final raw = await readDraft(_draftKey);
     if (!mounted || raw == null) return;
     try {
-      if (raw == initial) return;
-      final data = jsonDecode(raw) as RowData;
+      if (raw == initial || jsonEncode(fields) != initial) return;
+      final data = recordDraft(context, row, raw);
+      if (data == null) return;
       title.text = data['title'] ?? title.text;
       description.text = data['description'] ?? description.text;
       location.text = data['location'] ?? location.text;
-      notes.text = data['minutes'] ?? notes.text;
       links.text = List<String>.from(data['meetingLinks'] ?? const [])
           .join('\n');
       type = data['type'] ?? type;
@@ -383,7 +382,7 @@ class _EventFormState extends State<EventForm> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    for (final c in [title, description, location, links, notes]) {
+    for (final c in [title, description, location, links]) {
       c.dispose();
     }
     super.dispose();
@@ -404,7 +403,7 @@ class _EventFormState extends State<EventForm> with WidgetsBindingObserver {
     'project': project,
     'task': task,
     'description': description.text,
-    'minutes': notes.text,
+    'minutes': row?['minutes'] ?? '',
     'location': location.text.trim(),
     'meetingLinks': _links(links.text),
     'allDay': allDay,
@@ -869,15 +868,6 @@ class _EventFormState extends State<EventForm> with WidgetsBindingObserver {
         controller: description,
         lines: 3,
       ),
-      if (row != null || status == 'Completed' || notes.text.isNotEmpty) ...[
-        const SizedBox(height: 16),
-        _WorkField(
-          label: 'Meeting notes',
-          hint: 'Decisions and next steps',
-          controller: notes,
-          lines: 3,
-        ),
-      ],
     ],
   );
 }

@@ -23,53 +23,10 @@ import {
 import { admin, member, other, password, cookie, login, request, create, plan } from './testWorkspace'
 import worker from './index'
 import { uuid } from './core'
-import { cleanFiles, runJobs, checkRenewals, eventTick } from './jobs'
+import { cleanFiles, runJobs, checkRenewals } from './jobs'
 import { sendPending } from './push'
 import { reminders } from './reports'
 import { createHash } from 'node:crypto'
-
-it('advances events once per boundary and respects a late organizer cancellation', async () => {
-  const start = Date.now() + 3600000
-  const end = start + 3600000
-  const event = await create('schedules', {
-    title: 'Review',
-    type: 'Meeting',
-    organizer: member,
-    participants: [other],
-    start: new Date(start).toISOString(),
-    end: new Date(end).toISOString(),
-    status: 'Scheduled',
-  })
-  const path = 'schedules/' + event.id
-  const read = async () => (await request(path)).json<Row>()
-  await eventTick(env, start - 1)
-  expect(await read()).toMatchObject({ status: 'Scheduled', version: 1 })
-  const confirmed = await create('schedules', {
-    ...event,
-    status: 'Confirmed',
-    start: new Date(start + 1000).toISOString(),
-  })
-  await eventTick(env, start)
-  await eventTick(env, start)
-  expect(await read()).toMatchObject({ status: 'In Progress', version: 2 })
-  await eventTick(env, end)
-  expect(await (await request('schedules/' + confirmed.id)).json<Row>()).toMatchObject({
-    status: 'Completed',
-    version: 2,
-  })
-  const completed = await read()
-  expect(completed).toMatchObject({ status: 'Completed', version: 3 })
-  const cancel = { ...completed, status: 'Cancelled' }
-  expect((await request(path, cancel, 'PUT', await login('other'))).status).toBe(403)
-  expect((await request(path, cancel, 'PUT', await login('member'))).status).toBe(200)
-  await eventTick(env, end + 60000)
-  expect(await read()).toMatchObject({ status: 'Cancelled', version: 4 })
-  expect(
-    await env.DB.prepare('SELECT count(*) FROM activity_logs WHERE entity=? AND actor IS NULL')
-      .bind(event.id)
-      .first('count(*)'),
-  ).toBe(2)
-})
 
 it('enforces private, team and workspace Labs visibility and author-only edits and history', async () => {
   const team = uuid()
@@ -561,45 +518,6 @@ it('reads English and Indonesian Zoom times without guessing invalid dates or zo
   expect(zoomInvitation('Waktu: 1 Okt 2026 12:00 AM WITA').start).toBe('2026-10-01T00:00')
   expect(zoomInvitation('Time: Feb 31, 2026 01:00 PM Jakarta').start).toBeUndefined()
   expect(zoomInvitation('Time: May 8, 2026 10:00 Unknown').start).toBeUndefined()
-})
-it('separates online rooms from meeting notes and redacts join URLs in history', async () => {
-  const zoom = 'https://company.zoom.us/j/123456789?pwd=a%2Bb'
-  const meet = 'https://meet.google.com/abc-defg-hij'
-  const teams = 'https://teams.microsoft.com/l/meetup-join/19%3ameeting_123/0?context=%7B%7D'
-  const event = await create('schedules', {
-    title: 'Review',
-    type: 'Meeting',
-    organizer: admin,
-    status: 'Scheduled',
-    start: '2026-02-01T00:00:00Z',
-    end: '2026-02-01T01:00:00Z',
-    description: `!md\n**Review** [agenda](https://example.org/docs)\n\n[${zoom}](${zoom})\n${meet}\n${teams}`,
-    location: meet,
-    meetingLinks: [zoom, zoom + '&mynotes=on'],
-  })
-  const path = 'schedules/' + event.id
-  expect(await (await request(path)).json()).toMatchObject({
-    description: '!md\n**Review** [agenda](https://example.org/docs)',
-    location: '',
-    meetingLinks: [zoom, meet, teams],
-  })
-  const history = await env.DB.prepare('SELECT after FROM activity_logs WHERE entity=?')
-    .bind(event.id)
-    .first<string>('after')
-  expect(history).toContain('Google Meet')
-  expect(history).not.toContain('pwd=')
-  expect(
-    (
-      await request(
-        path,
-        { ...event, meetingLinks: ['https://meet.google.com.example.org/abc-defg-hij'] },
-        'PUT',
-      )
-    ).status,
-  ).toBe(400)
-  expect(await (await request(path, { ...event, meetingLinks: [] }, 'PUT')).json()).toMatchObject({
-    meetingLinks: [],
-  })
 })
 describe('Renewal Tracker', () => {
   afterEach(async () => {

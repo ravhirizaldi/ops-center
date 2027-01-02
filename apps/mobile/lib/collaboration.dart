@@ -43,10 +43,12 @@ class _Attachment extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: _homeText(15),
       ),
-      subtitle: Text(
-        '${(file['size'] / 1024).ceil()} KB',
-        style: _homeText(12, color: c.onSurfaceVariant),
-      ),
+      subtitle: file['size'] == null
+          ? null
+          : Text(
+              '${(file['size'] / 1024).ceil()} KB',
+              style: _homeText(12, color: c.onSurfaceVariant),
+            ),
       trailing: IconButton(
         tooltip: 'Save file',
         color: c.primary,

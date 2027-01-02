@@ -10,7 +10,6 @@ import {
   ArrowRight,
   ArrowUpRight,
   BatteryCharging,
-  BookOpen,
   Building2,
   Calculator,
   Cable,
@@ -47,12 +46,14 @@ import {
   type LabEntry,
   type LabLink,
 } from '@ops/shared'
-import { labScopes, usePageURL } from './navigation'
-import { api, options, useOps } from './store'
-import { EmptyWork, Loading, Retry, useFeedback } from './Feedback'
+import { labApps, labScopes, usePageURL } from './navigation'
+import { api, liveWrite, options, useOps } from './store'
+import { DrawerLoader, drawerSize, EmptyWork, Loading, Retry, useFeedback } from './Feedback'
 import { Popconfirm, Select } from './Pickers'
 import { blankCommand, labNumber, loadLabs, referenceName, toolName, type EditorDraft } from './labStore'
 import { recipes } from './labRecipes'
+import Editor from './LabEditor'
+import './workOrbit.css'
 import './labs.css'
 
 const platformIcons = new Map<string, LucideIcon>([
@@ -64,7 +65,6 @@ const platformIcons = new Map<string, LucideIcon>([
   ['veeam powershell', DatabaseBackup],
 ])
 
-const Editor = lazy(() => import('./LabEditor'))
 const Sizing = lazy(() => import('./LabCalculator'))
 const Cookbook = lazy(() => import('./LabCommand'))
 const featured: CalculatorKey[] = ['raid', 'bandwidth', 'backup', 'virtualization']
@@ -73,7 +73,6 @@ const icons: Record<string, LucideIcon> = {
   backup: DatabaseBackup,
   bandwidth: Cable,
   virtualization: Server,
-  cookbook: BookOpen,
   'Storage & backup': HardDrive,
   Networking: Network,
   'Compute & virtualization': Cpu,
@@ -138,11 +137,11 @@ function Versions({
     gcTime: 0,
   })
   return (
-    <Drawer open size={mobile ? '100%' : 520} title="Version history" onClose={close}>
+    <Drawer open size={mobile ? '100%' : drawerSize.preview} title="Version history" onClose={close}>
       {versions.error ? (
         <Retry error={versions.error} retry={versions.refetch} />
       ) : !versions.data ? (
-        <Loading />
+        <DrawerLoader />
       ) : (
         versions.data.map((row) => (
           <details className="labRevision" key={row.version}>
@@ -229,7 +228,7 @@ export default function Labs() {
   const stars = new Set<string>(favorites.data)
   const toggle = useMutation({
     mutationFn: async (target: string) =>
-      z.array(labTarget).parse(await api('labs/stars', 'PUT', { target, starred: !stars.has(target) })),
+      z.array(labTarget).parse(await liveWrite('star', { target, starred: !stars.has(target) })),
     onSuccess: (result) => cache.setQueryData(starKey, result),
     onError: (e) => message.error(e.message),
   })
@@ -297,14 +296,14 @@ export default function Labs() {
       },
     })
   }
-  function toolCard(k: CalculatorKey | 'cookbook') {
+  function toolCard(k: CalculatorKey) {
     const title = toolName(k)
-    const spec = k === 'cookbook' ? null : calculators[k]
-    const Icon = icons[k] ?? icons[spec?.group ?? ''] ?? Calculator
+    const spec = calculators[k]
+    const Icon = icons[k] ?? icons[spec.group] ?? Calculator
     return (
-      <article key={k} className="labTool" data-group={spec?.group}>
+      <article key={k} className="labTool" data-group={spec.group}>
         <Link
-          to={withLink(k === 'cookbook' ? '/labs/cookbook' : `/labs/calculators/${k}`)}
+          to={withLink(`/labs/calculators/${k}`)}
           state={{ fromLabList: true }}
           onClick={(e) => {
             if (!scroll.current || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
@@ -324,7 +323,7 @@ export default function Labs() {
           <Icon aria-hidden />
           <span>
             <strong>{title}</strong>
-            <small>{spec?.hint ?? 'Reusable commands and runbooks'}</small>
+            <small>{spec.hint}</small>
           </span>
         </Link>
         {star(k, title)}
@@ -378,13 +377,21 @@ export default function Labs() {
           : []),
       ),
   )
-  const [category, changeCategory] = url.field('category', 'Quick picks', ['Quick picks', ...groups])
-  const picks = [...new Set([...calculatorKeys.filter((k) => stars.has(k)), ...featured])]
-  const quickTools =
-    category === 'Quick picks' ? picks : tools.filter((k) => calculators[k].group === category)
+  const categories = ['All', 'Quick picks', ...groups]
+  const [category, changeCategory] = url.field('category', 'All', categories)
+  const pinned = calculatorKeys.filter((k) => stars.has(k))
+  const picks = [...new Set([...pinned, ...featured])]
+  const destinations = labApps
+    .filter((app) => (!mobile || !app.desktopOnly) && matches(app.title, app.keywords))
+    .sort((a, b) => Number(stars.has(b.id)) - Number(stars.has(a.id)))
   const commands =
     entries.filter((r) => !r.archived && r.content.tool === 'cookbook').length +
     Object.keys(recipes).length
+  const summaries = {
+    cookbook: `${countText(commands)} commands · ${platforms.length} platforms`,
+    calculators: `${calculatorKeys.length} tools · ${groups.length} categories`,
+    ssh: 'Hosts, keys and terminal sessions',
+  }
   const starter = Object.entries(recipes).filter(([, r]) =>
     matches(r.title, r.command.platform, r.command.code),
   )
@@ -409,18 +416,31 @@ export default function Labs() {
           <Icon />
           <span>
             <strong>{r.title}</strong>
-            <small>
-              {r.content.tool === 'cookbook'
-                ? `${r.content.platform} · ${r.content.impact}`
-                : toolName(r.content.tool)}
-              {r.tags.length ? ' · ' + r.tags.join(', ') : ''}
-              {r.links.length ? ` · ${countText(r.links.length)} linked` : ''}
+            <small className="labAttributes">
+              {r.content.tool === 'cookbook' ? (
+                <>
+                  {r.content.platform}
+                  <Tag color={r.content.impact === 'Read-only' ? 'green' : 'orange'}>
+                    {r.content.impact}
+                  </Tag>
+                </>
+              ) : (
+                toolName(r.content.tool)
+              )}
+              {r.tags.map((tag) => (
+                <Tag key={tag}>{tag}</Tag>
+              ))}
+              {!!r.links.length && (
+                <span>
+                  <Link2 /> {countText(r.links.length)} linked
+                </span>
+              )}
             </small>
           </span>
           <span className="labByline">
             <Audience item={r} />
             <small>
-              {name(r.owner)} · {fmt(r.updatedAt, 'date')}
+              {name(r.owner)} <time dateTime={r.updatedAt}>{fmt(r.updatedAt, 'date')}</time>
             </small>
           </span>
         </Link>
@@ -586,9 +606,9 @@ export default function Labs() {
           <div className="row labButtons">
             {item.archived && <Tag>Archived</Tag>}
             <strong>{name(item.owner)}</strong>
-            <span>
-              <Audience item={item} /> · {fmt(item.updatedAt)} · v{item.version}
-            </span>
+            <Audience item={item} />
+            <time dateTime={item.updatedAt}>{fmt(item.updatedAt)}</time>
+            <Tag color="purple">v{item.version}</Tag>
             {item.tags.map((t) => (
               <Tag key={t}>{t}</Tag>
             ))}
@@ -597,7 +617,7 @@ export default function Labs() {
           <References links={item.links} entries={entries} />
         </div>
       )}
-      <Suspense fallback={<Loading />}>
+      <Suspense fallback={preview ? <DrawerLoader /> : <Loading />}>
         {content?.tool === 'cookbook' ? (
           <Cookbook
             key={id}
@@ -617,7 +637,11 @@ export default function Labs() {
         ) : (
           (preview || (!home && !book && !catalog)) &&
           (library.isPending ? (
-            <Loading />
+            preview ? (
+              <DrawerLoader />
+            ) : (
+              <Loading />
+            )
           ) : (
             <EmptyWork icon={LockKeyhole} title="Item unavailable">
               <Link to="/labs">Return to Engineering Labs</Link>
@@ -629,7 +653,7 @@ export default function Labs() {
   )
   return (
     <section className={book ? 'page labs cookbookPage' : home ? 'page labs labHome' : 'page labs'}>
-      <header className="toolbar">
+      <header className={mobile ? 'toolbar' : 'workOrbit deskBanner labBanner'}>
         {!home && (
           <Link
             to={withLink(book ? '/labs' : back)}
@@ -645,12 +669,15 @@ export default function Labs() {
             <ArrowLeft />
           </Link>
         )}
-        <h1>{book ? 'Command Cookbook' : home ? 'Engineering Labs' : heading}</h1>
+        <div className={mobile ? undefined : 'orbitTitle'}>
+          {!mobile && <img src={book ? '/orbi-logbook.svg' : '/orbi-survey.svg'} alt="" />}
+          <h1>{book ? 'Command Cookbook' : home ? 'Engineering Labs' : heading}</h1>
+        </div>
+        <div className="spacer" />
         {!preview && actions}
         {!preview && tool && !recipe && star(item?.id ?? tool, heading)}
         {book && star('cookbook', heading)}
-        <div className="spacer" />
-        {(home || book) && (
+        {book && (
           <Button type="primary" icon={<Plus />} onClick={() => start(blankCommand)}>
             New command
           </Button>
@@ -689,12 +716,6 @@ export default function Labs() {
               onChange={choose}
             />
           )}
-          {catalog && (
-            <Link to={withLink('/labs/cookbook')}>
-              <BookOpen />
-              Cookbook
-            </Link>
-          )}
         </div>
       )}
       <div className="labScroll" ref={scroll}>
@@ -720,7 +741,7 @@ export default function Labs() {
             open
             title="Link existing work"
             onClose={() => showLinks(false)}
-            size={mobile ? '100%' : 480}
+            size={mobile ? '100%' : drawerSize.preview}
           >
             <p>Select one of your items, then review its links and visibility before saving.</p>
             <div className="projectChoices">
@@ -744,60 +765,58 @@ export default function Labs() {
         )}
         {favorites.error && <Retry error={favorites.error} retry={favorites.refetch} />}
         {library.error && <Retry error={library.error} retry={library.refetch} />}
-        {home && !term && (
-          <>
-            <div className="labDestinations">
-              <article>
-                <Link to={withLink('/labs/cookbook')}>
-                  <img src="/lab-console.svg" alt="" />
+        {home && !!destinations.length && (
+          <nav className="labDestinations" aria-label="Engineering Labs tools">
+            {destinations.map((app) => (
+              <article key={app.id} data-app={app.id}>
+                <Link
+                  to={app.linkable ? withLink(`/labs/${app.id}`) : `/labs/${app.id}`}
+                  state={{ fromLabList: true }}
+                >
+                  <img src={`/${app.image}.svg`} alt="" />
                   <span>
-                    <strong>Command Cookbook</strong>
-                    <small>
-                      {countText(commands)} commands · {platforms.length} platforms
-                    </small>
+                    <strong>{app.title}</strong>
+                    <small>{summaries[app.id]}</small>
                   </span>
                   <ArrowRight />
                 </Link>
-                {star('cookbook', 'Command Cookbook')}
+                {star(app.id, app.title)}
               </article>
-              <article>
-                <Link to={withLink('/labs/calculators')}>
-                  <img src="/lab-tools.svg" alt="" />
-                  <span>
-                    <strong>Calculators</strong>
-                    <small>
-                      {calculatorKeys.length} tools · {groups.length} categories
-                    </small>
-                  </span>
-                  <ArrowRight />
-                </Link>
-              </article>
+            ))}
+          </nav>
+        )}
+        {home && !term && !!pinned.length && (
+          <section className="labCatalog">
+            <h2>Favorite calculators</h2>
+            <div className="labTools">{pinned.map(toolCard)}</div>
+          </section>
+        )}
+        {catalog && !term && (
+          <section className="labPicks">
+            <div className="labCategories">
+              {categories.map((label) => {
+                const Icon = icons[label] ?? (label === 'All' ? Calculator : Star)
+                return (
+                  <button
+                    type="button"
+                    key={label}
+                    aria-pressed={category === label}
+                    onClick={() => changeCategory(label)}
+                  >
+                    <Icon />
+                    {label}
+                  </button>
+                )
+              })}
             </div>
-            <section className="labPicks">
-              <div className="labCategories">
-                {['Quick picks', ...groups].map((label) => {
-                  const Icon = icons[label] ?? Star
-                  return (
-                    <button
-                      type="button"
-                      key={label}
-                      aria-pressed={category === label}
-                      onClick={() => changeCategory(label)}
-                    >
-                      <Icon />
-                      {label}
-                    </button>
-                  )
-                })}
-              </div>
-              <div className="labTools">{quickTools.map(toolCard)}</div>
-            </section>
-          </>
+            {category === 'Quick picks' && <div className="labTools">{picks.map(toolCard)}</div>}
+          </section>
         )}
         {(home || catalog || book) && (
           <>
             {(catalog || (home && term)) &&
               groups.map((group) => {
+                if (catalog && !term && category !== 'All' && category !== group) return null
                 const list = tools.filter((k) => calculators[k].group === group)
                 return list.length ? (
                   <section key={group} className="labCatalog">
@@ -806,12 +825,9 @@ export default function Labs() {
                   </section>
                 ) : null
               })}
-            {home && term && matches('Command Cookbook commands runbooks') && (
-              <div className="labTools">{toolCard('cookbook')}</div>
-            )}
             {book ? (
               library.isPending ? (
-                <Loading rows={3} />
+                <Loading compact />
               ) : (
                 <div className="recipeLibrary">
                   {!mobile && (
@@ -867,7 +883,7 @@ export default function Labs() {
                   )}
                 </div>
                 {library.isPending ? (
-                  <Loading rows={3} />
+                  <Loading compact />
                 ) : !filtered.length ? (
                   <EmptyWork
                     icon={scope === 'Team' ? Users : Calculator}
@@ -902,7 +918,7 @@ export default function Labs() {
               </section>
             )}
             {home && term && !!starter.length && (
-              <section>
+              <section className="labCatalog">
                 <h2>Starter commands</h2>
                 <div className="labTools">{starter.map(starterCard)}</div>
               </section>
@@ -914,7 +930,7 @@ export default function Labs() {
       {preview ? (
         <Drawer
           open
-          size={mobile ? '100%' : 600}
+          size={mobile ? '100%' : drawerSize.preview}
           title={heading}
           onClose={() => url.update({ command: undefined }, true)}
           extra={item && star(item.id, heading)}
@@ -925,28 +941,26 @@ export default function Labs() {
           </div>
         </Drawer>
       ) : null}
-      <Suspense fallback={<Loading />}>
-        {history && item && own && (
-          <Versions
-            item={item}
-            close={() => showHistory(false)}
-            copy={(row) => {
-              showHistory(false)
-              start(row.content, true, row)
-            }}
-          />
-        )}
-        {draft && (
-          <Editor
-            draft={draft}
-            entries={entries}
-            close={() => edit(undefined)}
-            onCreatedCommand={
-              home || book ? (id) => url.update({ command: 'items/' + id }, !!preview) : undefined
-            }
-          />
-        )}
-      </Suspense>
+      {history && item && own && (
+        <Versions
+          item={item}
+          close={() => showHistory(false)}
+          copy={(row) => {
+            showHistory(false)
+            start(row.content, true, row)
+          }}
+        />
+      )}
+      {draft && (
+        <Editor
+          draft={draft}
+          entries={entries}
+          close={() => edit(undefined)}
+          onCreatedCommand={
+            home || book ? (id) => url.update({ command: 'items/' + id }, !!preview) : undefined
+          }
+        />
+      )}
     </section>
   )
 }

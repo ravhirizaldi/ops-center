@@ -59,6 +59,49 @@ export const users = table(
   (t) => [index('user_team').on(t.team), index('user_name').on(t.name)],
 )
 const user = () => text().references(() => users.id)
+export const sshPreferences = table('ssh_preferences', {
+  owner: user().primaryKey(),
+  version: integer().notNull().default(1),
+  appearance: text().notNull(),
+})
+export const sshCredentials = table(
+  'ssh_credentials',
+  {
+    ...record(),
+    owner: user().notNull(),
+    project: text().references((): AnySQLiteColumn => projects.id),
+    name: text().notNull(),
+    kind: text().notNull(),
+    sealed: text().notNull(),
+  },
+  (t) => [index('ssh_credential_owner').on(t.owner)],
+)
+export const sshLogs = table(
+  'ssh_logs',
+  {
+    ...common(),
+    owner: user().notNull(),
+    title: text().notNull(),
+    created: integer().notNull(),
+    expires: integer().notNull(),
+    shared: bool(),
+  },
+  (t) => [index('ssh_log_expiry').on(t.expires), index('ssh_log_owner').on(t.owner, t.created)],
+)
+export const sshHosts = table(
+  'ssh_hosts',
+  {
+    ...record(),
+    owner: user().notNull(),
+    credential: text()
+      .notNull()
+      .references(() => sshCredentials.id),
+    via: text().references((): AnySQLiteColumn => sshHosts.id),
+    profile: text().notNull(),
+    fingerprint: text(),
+  },
+  (t) => [index('ssh_host_owner').on(t.owner)],
+)
 export const labEntries = table(
   'lab_entries',
   {
@@ -102,9 +145,37 @@ export const labStars = table(
   },
   (t) => [primaryKey({ columns: [t.user, t.target] })],
 )
+export const phones = table(
+  'phones',
+  {
+    ...common(),
+    user: user().notNull(),
+    identity: text().notNull(),
+    model: str(),
+    platform: str(),
+    patch: str(),
+    build: str(),
+    issues: str(),
+    reason: str(),
+    state: text().notNull(),
+    until: integer(),
+    createdAt: at(),
+    lastSeen: integer(),
+    health: text(),
+    command: text(),
+  },
+  (t) => [uniqueIndex('phone_owner').on(t.user, t.identity)],
+)
 export const sessions = table(
   'sessions',
-  { hash: id(), user: user().notNull(), expires: integer().notNull(), androidKey: text() },
+  {
+    hash: id(),
+    user: user().notNull(),
+    expires: integer().notNull(),
+    androidKey: text(),
+    phone: text().references(() => phones.id),
+    pagerOnly: bool(),
+  },
   (t) => [index('session_user').on(t.user), index('expiry').on(t.expires)],
 )
 export const androidPush = table('android_push', {
@@ -193,6 +264,26 @@ export const tasks = table(
   ],
 )
 const task = () => text().references(() => tasks.id)
+export const dutyTasks = table(
+  'duty_tasks',
+  { duty: text().notNull(), date: text().notNull(), task: task().notNull().unique() },
+  (t) => [primaryKey({ columns: [t.duty, t.date] })],
+)
+export const teamWork = table(
+  'team_work',
+  {
+    id: id(),
+    task: task().notNull(),
+    member: user().notNull(),
+    date: text().notNull(),
+    title: text().notNull(),
+    startTime: str(),
+    endTime: str(),
+    onsite: bool(),
+    sender: user().notNull(),
+  },
+  (t) => [uniqueIndex('team_work_day').on(t.task, t.member, t.date)],
+)
 export const milestones = table(
   'milestones',
   {
@@ -264,6 +355,20 @@ export const schedules = table(
   ],
 )
 const schedule = () => text().references(() => schedules.id)
+export const meetingMinutes = table(
+  'meeting_minutes',
+  {
+    event: schedule().notNull(),
+    revision: integer().notNull(),
+    version: integer().notNull(),
+    document: text().notNull(),
+    finalized: bool(),
+    author: user().notNull(),
+    updatedBy: user().notNull(),
+    updatedAt: at(),
+  },
+  (t) => [primaryKey({ columns: [t.event, t.revision] })],
+)
 export const members = table(
   'project_members',
   { project: project().notNull(), user: user().notNull() },

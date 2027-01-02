@@ -83,6 +83,7 @@ export async function drill(c: Ctx) {
     .object({ action: z.enum(['acknowledge', 'cancel']), version: z.int().positive() })
     .parse(await body(c))
   const ack = action === 'acknowledge'
+  if (c.var.pagerOnly && !ack) fail(403, 'Pager-only access')
   if (ack) {
     if (row.engineer !== actor || !c.var.androidKey) fail(403, 'Assigned phone required')
   } else admin(c)

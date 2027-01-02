@@ -1,0 +1,19 @@
+services:
+  ssh-gateway:
+    build: .
+    env_file: .env
+    networks:
+      cloudflare-ingress:
+        aliases: ['${COMPOSE_PROJECT_NAME}']
+    restart: unless-stopped
+    read_only: true
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    pids_limit: 64
+    mem_limit: 512m
+    cpus: 2
+    ulimits:
+      core: 0
+networks:
+  cloudflare-ingress:
+    external: true

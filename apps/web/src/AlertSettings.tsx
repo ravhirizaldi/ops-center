@@ -1,9 +1,35 @@
 import { renderAlertEmail } from '@ops/shared/alert-email'
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Alert, Button, Checkbox, Form, Input, InputNumber, Modal, Pagination, Typography } from 'antd'
-import { Plus, Plug, Mail, Search, ChevronRight, Folder, Repeat2, Users } from 'lucide-react'
+import {
+  Alert,
+  Button,
+  Checkbox,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Pagination,
+  Tag,
+  Typography,
+} from 'antd'
+import {
+  Plus,
+  Plug,
+  Mail,
+  Search,
+  ChevronRight,
+  ArrowLeft,
+  Folder,
+  Repeat2,
+  Users,
+  Route,
+  Sun,
+  Moon,
+  Timer,
+  ArrowUpRight,
+} from 'lucide-react'
 import { Count, countText } from './Count'
 import { usePageURL } from './navigation'
 import { ProviderIcon } from './AlertGuide'
@@ -13,6 +39,7 @@ import {
   alertPolicy,
   alertRecipients,
   checkUrl,
+  demoHostname,
   emailFields,
   httpFailureThreshold,
   people,
@@ -24,7 +51,7 @@ import {
   type Data,
 } from '@ops/shared'
 import { api, dayjs, options, useOps } from './store'
-import { EmptyWork, Loading, Retry } from './Feedback'
+import { EmptyWork, Loading, Retry, SaveButton } from './Feedback'
 import { Dropdown, Popconfirm, Select } from './Pickers'
 import { TextBox } from './Notes'
 
@@ -112,15 +139,33 @@ function Contacts() {
     </section>
   )
 }
-const pageSize = 6
 function Directory() {
   const { data: records, admin } = useOps()
   const { page, go, field } = usePageURL()
   const [query, search] = field('q')
+  const [pageSize, setPageSize] = useState(6)
+  const list = useRef<HTMLDivElement>(null)
   const { data, error, refetch } = useQuery<{ id: string; sources: number }[]>({
     queryKey: ['alert-projects'],
     queryFn: () => api('alerts?view=integrations'),
   })
+  useLayoutEffect(() => {
+    const queue = list.current
+    const viewport = queue?.closest('.alertIntegrationsScroll')
+    const header = queue?.querySelector('header')
+    const firstRow = queue?.querySelector('.alertProject')
+    if (!viewport || !header || !firstRow) return
+    const observer = new ResizeObserver(() => {
+      const rowHeight = firstRow.getBoundingClientRect().height
+      if (!rowHeight) return
+      const available = viewport.clientHeight - header.getBoundingClientRect().height
+      setPageSize(Math.max(1, Math.floor((available - 2) / rowHeight)))
+    })
+    observer.observe(viewport)
+    observer.observe(header)
+    observer.observe(firstRow)
+    return () => observer.disconnect()
+  }, [data, error, page, query, pageSize])
   if (error) return <Retry error={error} retry={refetch} />
   if (!data) return <Loading />
   const projects = new Map(records.projects.map((p) => [p.id, p]))
@@ -134,10 +179,11 @@ function Directory() {
   const start = (current - 1) * pageSize
   return (
     <div className="alertSetup alertDirectory">
-      <div className="surface alertQueue">
+      <div ref={list} className="surface alertQueue">
         <header>
           <h2>Projects & services</h2>
           <Input
+            size="small"
             allowClear
             prefix={<Search />}
             aria-label="Search integrations"
@@ -145,7 +191,7 @@ function Directory() {
             value={query}
             onChange={(e) => search(e.target.value)}
           />
-          {matches.length > pageSize && (
+          {matches.length > 0 && (
             <Pagination
               className="alertPages"
               size="small"
@@ -164,29 +210,40 @@ function Directory() {
         )}
         {matches.slice(start, start + pageSize).map(({ id, sources }) => {
           const project = projects.get(id)
-          const Icon = project?.deliveryModel === 'Recurring service' ? Repeat2 : Folder
+          const service = project?.deliveryModel === 'Recurring service'
+          const Icon = service ? Repeat2 : Folder
           return (
             project && (
               <Link
                 className="alertProject"
                 key={id}
-                to={`/projects/${id}?tab=alerts&view=integrations`}
+                to={
+                  location.hostname === demoHostname
+                    ? `/alerts?view=integrations&project=${id}`
+                    : `/projects/${id}?tab=alerts&view=integrations`
+                }
               >
-                <Icon aria-label={project.deliveryModel} />
-                <div>
-                  <strong>{project.name}</strong>
-                  <small>
-                    {project.code}
-                    {project.client && ` · ${project.client}`}
-                    {project.archived && ' · Archived'}
-                  </small>
+                <span className="alertProjectIcon" data-service={service} title={project.deliveryModel}>
+                  <Icon aria-label={project.deliveryModel} />
+                </span>
+                <div className="alertProjectText">
+                  <strong title={project.name}>{project.name}</strong>
+                  <div className="alertProjectMeta">
+                    {project.code && (
+                      <small className="alertProjectCode" title={project.code}>
+                        {project.code}
+                      </small>
+                    )}
+                    {project.client && <small title={project.client}>{project.client}</small>}
+                    {project.archived && <small>Archived</small>}
+                  </div>
                 </div>
                 {sources ? (
-                  <span className="alertBrand" title={sources.toLocaleString('en')}>
+                  <span className="alertBrand alertProjectStatus" title={sources.toLocaleString('en')}>
                     <Plug /> {countText(sources)} {sources === 1 ? 'integration' : 'integrations'}
                   </span>
                 ) : (
-                  <small>Not set up</small>
+                  <small className="alertProjectStatus">Not set up</small>
                 )}
                 <ChevronRight />
               </Link>
@@ -219,7 +276,12 @@ function Sources({ path, sources, manage }: { path: string; sources: AlertSource
   }
   return (
     <section className="surface stack">
-      <h2>Monitoring integrations</h2>
+      <h2 className="alertBrand">
+        <Plug /> Monitoring integrations
+        <span className="sectionCount">
+          <Count value={sources.length} />
+        </span>
+      </h2>
       {sources.map((source) => (
         <div className="stack alertSource" key={source.id}>
           <strong className="alertBrand">
@@ -461,7 +523,7 @@ function EmailTemplate({
             <Link
               target="_blank"
               rel="noopener"
-              to={`/projects/${project}?tab=alerts&view=documentation&guide=delivery`}
+              to={`/alerts?view=documentation&guide=delivery&project=${project}`}
             >
               Email setup guide
             </Link>
@@ -578,8 +640,10 @@ function Routing({
       .finally(() => setBusy(false))
   }
   return (
-    <section className="surface">
-      <h2>Routing & coverage</h2>
+    <section className="surface alertRouting">
+      <h2 className="alertBrand">
+        <Route /> Routing &amp; coverage
+      </h2>
       <div className="routingPreview">
         <h3>Who gets paged now?</h3>
         <p>
@@ -663,31 +727,43 @@ function Routing({
         initialValues={{ ...policy, muteUntil: mute }}
         onFinish={save}
       >
-        <h3 className="wide">During office hours</h3>
-        <Form.Item
-          className="wide"
-          label="First page recipients"
-          name="recipients"
-          extra={`${settings.hours.start}–${settings.hours.end} on workspace working days. Leave empty to page all active project members.`}
-        >
-          <Select
-            mode="multiple"
-            placeholder="All active project members"
-            options={members}
-            allowClear
-          />
-        </Form.Item>
-        <h3 className="wide">After hours</h3>
-        <Form.Item
-          label="Eligible standby category"
-          name="category"
-          extra="The latest eligible shift is paged first."
-        >
-          <Select
-            options={[{ value: '', label: 'Any project shift' }, ...options(settings.standbyCategories)]}
-          />
-        </Form.Item>
-        <h3 className="wide">Escalation</h3>
+        <div>
+          <h3 className="alertBrand">
+            <Sun /> During office hours
+          </h3>
+          <Form.Item
+            label="First page recipients"
+            name="recipients"
+            extra={`${settings.hours.start}–${settings.hours.end} on workspace working days. Leave empty to page all active project members.`}
+          >
+            <Select
+              mode="multiple"
+              placeholder="All active project members"
+              options={members}
+              allowClear
+            />
+          </Form.Item>
+        </div>
+        <div>
+          <h3 className="alertBrand">
+            <Moon /> After hours
+          </h3>
+          <Form.Item
+            label="Eligible standby category"
+            name="category"
+            extra="The latest eligible shift is paged first."
+          >
+            <Select
+              options={[
+                { value: '', label: 'Any project shift' },
+                ...options(settings.standbyCategories),
+              ]}
+            />
+          </Form.Item>
+        </div>
+        <h3 className="wide alertBrand">
+          <ArrowUpRight /> Escalation
+        </h3>
         <Form.Item
           label="Project backup"
           name="backup"
@@ -720,7 +796,9 @@ function Routing({
           <Input disabled={!admin || !manage} />
         </Form.Item>
         <EmailTemplate transport={emailTransport} project={project.id} />
-        <h3 className="wide">Acknowledgement targets</h3>
+        <h3 className="wide alertBrand">
+          <Timer /> Acknowledgement targets
+        </h3>
         {severities.map((key) => (
           <Form.Item
             key={key}
@@ -750,9 +828,9 @@ function Routing({
         </Form.Item>
         {manage && (
           <div className="wide">
-            <Button loading={busy} type="primary" htmlType="submit">
+            <SaveButton loading={busy} htmlType="submit">
               Save routing
-            </Button>
+            </SaveButton>
           </div>
         )}
       </Form>
@@ -770,10 +848,20 @@ export default function AlertSettings({ project }: { project?: Project }) {
   if (!project) return <Directory />
   if (error) return <Retry error={error} retry={refetch} />
   if (!data) return <Loading />
-  const manage = !project.archived && (admin || project.owner === me.id)
+  const demo = location.hostname === demoHostname
+  const manage = !demo && !project.archived && (admin || project.owner === me.id)
   return (
     <>
-      {!manage && (
+      {demo && (
+        <div className="toolbar demoIntegrationHeader">
+          <Link to="/alerts?view=integrations">
+            <ArrowLeft /> Projects & services
+          </Link>
+          <strong>{project.name}</strong>
+          <Tag color="purple">Read-only demo</Tag>
+        </div>
+      )}
+      {!demo && !manage && (
         <Alert
           type="info"
           title={
@@ -783,7 +871,7 @@ export default function AlertSettings({ project }: { project?: Project }) {
           }
         />
       )}
-      <div className="alertSetup">
+      <div className="alertSetup projectIntegrations">
         <Routing
           key={data.policy.version}
           project={project}

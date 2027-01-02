@@ -366,6 +366,10 @@ it('keeps collecting muted events while another integration pages normally', asy
   expect(rows.find((a) => a.integration === live.id)?.stage).toBeGreaterThan(0)
   expect(await count()).toBe(before + 1)
   expect(await projectCount()).toBe(1)
+  // The current second (bucket 24) and earlier minutes (bucket 23) share the last bar.
+  await env.DB.prepare('UPDATE alerts SET openedAt=? WHERE integration=?')
+    .bind(new Date(Date.now() - 60000).toISOString(), staging.id)
+    .run()
   const overview = await (
     await request(`alerts?view=overview&project=${project.id}`)
   ).json<{ open: unknown[]; hours: { opened: number }[] }>()

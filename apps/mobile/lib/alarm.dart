@@ -6,6 +6,7 @@ const _signal = Color(0xffff5364);
 @pragma('vm:entry-point')
 void alarmMain() {
   WidgetsFlutterBinding.ensureInitialized();
+  installCrashReporting('Pager');
   runApp(
     MaterialApp(
       debugShowCheckedModeBanner: false,

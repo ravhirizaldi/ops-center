@@ -1,9 +1,10 @@
 import { countText } from './Count'
-import { lazy, Suspense, useState } from 'react'
+import { ActivityBadges } from './ActivityBadges'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Button, DatePicker, Drawer, Empty, Input, Progress } from 'antd'
 import { Popconfirm, Select } from './Pickers'
-import { Loading, Retry } from './Feedback'
+import { DrawerLoader, drawerSize, Loading, Retry } from './Feedback'
 import {
   CheckCheck,
   ChevronLeft,
@@ -12,7 +13,9 @@ import {
   Clock3,
   FilePenLine,
   Headset,
+  ListChecks,
   Moon,
+  Paperclip,
   Search,
   Send,
   TreePalm,
@@ -27,7 +30,7 @@ import { useWorkSidebar } from './WorkSidebar'
 import { plain } from './Notes'
 import './submissions.css'
 
-const Detail = lazy(() => import('./Activities').then((m) => ({ default: m.Detail })))
+import { useActivityDetail } from './ActivityDetail'
 const path = (date: string) => 'day-reports?date=' + date
 export function useDay(date: string, enabled = true) {
   return useQuery({
@@ -147,66 +150,120 @@ function Review({ row, close }: { row: DayReport; close: () => void }) {
   const entries = enrich(query.data ?? [], data)
   const [id, select] = usePageURL().field('activity')
   const selected = entries.find((a) => a.id === id)
+  const detail = useActivityDetail(selected, () => select(''))
+  const reportBody = useRef<HTMLDivElement>(null)
+  const back = useRef<HTMLButtonElement>(null)
+  const listing = useRef<{ top: number; trigger: HTMLButtonElement }>(null)
+  const showingActivity = !!detail
+  useLayoutEffect(() => {
+    const body = reportBody.current?.closest('.ant-drawer-body')
+    if (!body) return
+    if (showingActivity) {
+      body.scrollTop = 0
+      back.current?.focus()
+    } else if (listing.current) {
+      body.scrollTop = listing.current.top
+      listing.current.trigger.focus({ preventScroll: true })
+    }
+  }, [showingActivity])
   const allowed = member !== me.id && (admin || superior === me.id)
   return (
     <Drawer
       open
-      onClose={close}
-      push={!mobile}
-      size={mobile ? '100%' : 620}
-      title={name(member) + ' · ' + fmt(date)}
-      extra={<Status value={row.status} />}
+      onClose={detail ? () => select('') : close}
+      push={false}
+      size={mobile ? '100%' : drawerSize.preview}
+      className={detail ? 'activityDetail' : undefined}
+      styles={detail ? undefined : { body: { padding: 0 } }}
+      closeIcon={detail ? false : undefined}
+      title={
+        detail ? (
+          <div className="row">
+            <Button ref={back} type="text" icon={<ChevronLeft />} onClick={() => select('')}>
+              Back
+            </Button>
+            Daily activity
+          </div>
+        ) : (
+          name(member) + ' · ' + fmt(date)
+        )
+      }
+      extra={!detail && <Status value={row.status} />}
       footer={
-        allowed &&
-        row.status === 'Submitted' &&
-        query.isSuccess &&
-        !query.isFetching &&
-        entries.length === row.count ? (
+        detail ? (
+          detail.footer
+        ) : allowed &&
+          row.status === 'Submitted' &&
+          query.isSuccess &&
+          !query.isFetching &&
+          entries.length === row.count ? (
           <SignDay row={row} review />
         ) : null
       }
     >
-      <div className="dayStats">
-        <strong>{duration(row.duration)} worked</strong>
-        <span>{duration(row.coverage)} standby</span>
+      <div ref={reportBody} hidden={showingActivity}>
+        <div className="dayStats">
+          <div>
+            <ListChecks /> Activities<strong>{row.count}</strong>
+          </div>
+          <div>
+            <Clock3 /> Worked<strong>{duration(row.duration)}</strong>
+          </div>
+          <div>
+            <Headset /> Standby<strong>{duration(row.coverage)}</strong>
+          </div>
+        </div>
+        <div className="reviewMeta">
+          {row.submittedAt && <span>Submitted {fmt(row.submittedAt)}</span>}
+          {!row.reviewedAt && superior && <span>Reviewer: {name(superior)}</span>}
+          {row.reviewedAt && (
+            <span>
+              Reviewed by {name(row.reviewer!)} · {fmt(row.reviewedAt)}
+            </span>
+          )}
+        </div>
+        {query.error ? (
+          <Retry error={query.error} retry={query.refetch} />
+        ) : query.isPending ? (
+          <DrawerLoader />
+        ) : !entries.length ? (
+          <p className="reviewMeta">No activities recorded.</p>
+        ) : (
+          entries.map((r) => (
+            <button
+              className="plain reviewEntry"
+              key={r.id}
+              onClick={(e) => {
+                listing.current = {
+                  top: e.currentTarget.closest('.ant-drawer-body')?.scrollTop ?? 0,
+                  trigger: e.currentTarget,
+                }
+                select(r.id)
+              }}
+            >
+              <span>
+                <strong>{r.title}</strong>
+                <ActivityBadges entry={r} />
+                {r.result && <span className="reviewResult">{plain(r.result)}</span>}
+                {r.required && <small className="reviewFollowUp">Follow-up required</small>}
+              </span>
+              <span>
+                <Status value={r.status} />
+                <small>
+                  {!!r.evidence && (
+                    <span>
+                      <Paperclip /> {r.evidence} evidence
+                    </span>
+                  )}
+                  {r.endTime && duration(minutes(r))}
+                </small>
+              </span>
+              <ChevronRight />
+            </button>
+          ))
+        )}
       </div>
-      {row.submittedAt && <p>Submitted {fmt(row.submittedAt)}</p>}
-      {!row.reviewedAt && superior && <p>Reviewer: {name(superior)}</p>}
-      {row.reviewedAt && (
-        <p>
-          Reviewed by {name(row.reviewer!)} · {fmt(row.reviewedAt)}
-        </p>
-      )}
-      {query.error ? (
-        <Retry error={query.error} retry={query.refetch} />
-      ) : query.isPending ? (
-        <Loading />
-      ) : !entries.length ? (
-        <p>No activities recorded.</p>
-      ) : (
-        entries.map((r) => (
-          <button className="listitem" key={r.id} onClick={() => select(r.id)}>
-            <div className="grow">
-              <strong>{r.title}</strong>
-              <small>
-                {r.projectName} · {r.category}
-              </small>
-              {plain(r.result)}
-              <small>
-                {r.required && 'Follow-up required · '}
-                {r.evidence} evidence
-              </small>
-            </div>
-            <Status value={r.status} />
-            <span>{r.endTime ? duration(minutes(r)) : '—'}</span>
-          </button>
-        ))
-      )}
-      {selected && (
-        <Suspense fallback={<Loading />}>
-          <Detail r={selected} close={() => select('')} />
-        </Suspense>
-      )}
+      {detail?.body}
     </Drawer>
   )
 }
@@ -230,7 +287,7 @@ const reportOrder = {
 export default function DayReports() {
   const { today, settings, data, name, open } = useOps()
   const url = usePageURL()
-  const side = useWorkSidebar()
+  const side = useWorkSidebar('submissions')
   const [text, find] = url.field('q'),
     [status, filter] = url.field('status', '', reportStates),
     [sort, order] = url.field('sort', '', Object.keys(reportOrder)),
@@ -309,20 +366,20 @@ export default function DayReports() {
   }
   return (
     <section className="page workDesk submissions">
-      <header className="workOrbit reportOrbit">
-        <div>
+      <header className="workOrbit deskBanner reportOrbit">
+        <div className="orbitTitle">
+          <img src="/orbi-lookout.svg" alt="" />
           <h1>Daily submissions</h1>
-          <DayPicker date={date} pick={(date) => url.update({ date })} />
         </div>
-        <img src="/orbi-lookout.svg" alt="" />
+        <DayPicker date={date} pick={(date) => url.update({ date })} />
         {query.isSuccess && (
           <div className="reportCompletion">
             {!!due.length && (
               <Progress
                 type="circle"
-                strokeColor="#8ef1d7"
-                railColor="#ffffff36"
-                size={82}
+                strokeColor="light-dark(#5941b1, #8ef1d7)"
+                railColor="light-dark(#d7d0f0, #ffffff36)"
+                size={52}
                 percent={Math.floor((100 * submitted) / due.length)}
                 format={(value) => <b>{value}%</b>}
               />

@@ -218,6 +218,36 @@ class _OrbitHome extends StatelessWidget {
           pose: layout == _HomeLayout.focus ? 'orbi' : null,
           planet: w.homeSky ? _HeaderPlanet(w, 0, 'date-planet') : null,
         ),
+        if (w.invitations.isNotEmpty)
+          OutlinedButton(
+            onPressed: () => workSheet<void>(
+              context,
+              'Confirm team work',
+              (c) => Column(
+                children: [
+                  for (final invite in w.invitations)
+                    ListTile(
+                      title: Text(invite['title']),
+                      subtitle: Text('${invite['date']} · ${invite['sender']}'),
+                      onTap: () {
+                        final task = w.projectTasks
+                            .where((t) => t['id'] == invite['task'])
+                            .firstOrNull;
+                        Navigator.pop(c);
+                        if (task == null) {
+                          return notify(
+                            context,
+                            'Refresh to check the current assignment.',
+                          );
+                        }
+                        w.add(task: task, invitation: invite);
+                      },
+                    ),
+                ],
+              ),
+            ),
+            child: Text('Confirm work (${w.invitations.length})'),
+          ),
         if (layout == _HomeLayout.focus)
           _DaySummary(w)
         else
@@ -304,14 +334,17 @@ extension _MemberPhotos on _WorkspaceState {
 }
 
 class _Crew extends StatelessWidget {
-  const _Crew(this.work, this.people);
+  const _Crew(this.work, this.people, {this.showSolo = false});
   final _WorkspaceState work;
   final Set<String> people;
+  final bool showSolo;
 
   @override
   Widget build(BuildContext context) {
     final visible = people.take(4).toList();
-    if (visible.length < 2) return const SizedBox.shrink();
+    if (visible.isEmpty || (!showSolo && visible.length == 1)) {
+      return const SizedBox.shrink();
+    }
     return Semantics(
       button: true,
       label: 'Members: ${people.map(work.name).join(', ')}',
@@ -330,7 +363,7 @@ class _Crew extends StatelessWidget {
         ),
         child: ExcludeSemantics(
           child: SizedBox(
-            width: 36 + 22.0 * (visible.length - 1),
+            width: math.max(48.0, 36 + 22.0 * (visible.length - 1)),
             height: 48,
             child: Stack(
               alignment: Alignment.centerLeft,
@@ -340,7 +373,7 @@ class _Crew extends StatelessWidget {
                     left: 22.0 * i,
                     child: CircleAvatar(
                       radius: 18,
-                      backgroundColor: Colors.white,
+                      backgroundColor: Theme.of(context).colorScheme.surface,
                       child: i == 3 && people.length > 4
                           ? CircleAvatar(
                               radius: 16,
@@ -388,6 +421,47 @@ const _categoryColors = {
 Color _categoryColor(List<RowData> rows) =>
     _categoryColors[rows.first['category'] ?? 'Other'] ??
     const Color(0xff46586f);
+
+Color _entryAccent(ColorScheme colors, RowData row, _Kind kind) {
+  final base = switch (kind) {
+    _Kind.activity => _categoryColor([row]),
+    _Kind.event => _categoryColors[row['type']] ?? _blue,
+    _ => kind.color,
+  };
+  return colors.brightness == Brightness.dark
+      ? Color.lerp(base, Colors.white, .47)!
+      : base;
+}
+
+// A striped edge distinguishes scheduled work from a confirmed log even without color.
+class _EntryEdge extends CustomPainter {
+  const _EntryEdge(this.color, this.scheduled);
+  final Color color;
+  final bool scheduled;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final width = scheduled ? 8.0 : 4.0;
+    final strip = Rect.fromLTWH(0, 0, width, size.height);
+    final paint = Paint()
+      ..color = scheduled ? color.withValues(alpha: .16) : color;
+    canvas.drawRect(strip, paint);
+    if (!scheduled) return;
+    canvas.save();
+    canvas.clipRect(strip);
+    paint
+      ..color = color
+      ..strokeWidth = 3;
+    for (double y = 0; y < size.height + width; y += 8) {
+      canvas.drawLine(Offset(0, y), Offset(width, y - width), paint);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_EntryEdge old) =>
+      color != old.color || scheduled != old.scheduled;
+}
 
 class _FocusStack extends StatefulWidget {
   const _FocusStack(this.work, this.groups, {super.key});
@@ -1165,12 +1239,15 @@ class _AgendaEntry extends StatelessWidget {
               ? ''
               : clock(row['end'])
         : row['endTime'] ?? '';
-    final accent = !event
-        ? _teal
-        : row['type'] == 'Onsite Visit'
-        ? _orange
-        : _blue;
-    final full = work.homeLayout == _HomeLayout.agenda;
+    final accent = _entryAccent(
+      c,
+      row,
+      !event
+          ? _Kind.activity
+          : row['type'] == 'Onsite Visit'
+          ? _Kind.onsite
+          : _Kind.event,
+    );
     final location = (row['location'] as String? ?? '').trim();
     final ticket = (row['ticket'] as String? ?? '').trim();
     final task = row['task'] == null
@@ -1186,21 +1263,20 @@ class _AgendaEntry extends StatelessWidget {
       if (location.isNotEmpty) location,
       if (ticket.isNotEmpty) ticket,
     ].whereType<String>().join(' · ');
-    final notes = _journalText(row['result']);
     final follow = _journalText(row['followUp']);
     final evidence =
         (row['files'] as List? ?? []).length +
         (row['links'] as List? ?? []).length;
     final (from, to) = timeRange(row, day);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 64,
+            width: 56,
             child: Padding(
-              padding: const EdgeInsets.only(top: 14, right: 8),
+              padding: const EdgeInsets.only(top: 9, right: 6),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1223,78 +1299,78 @@ class _AgendaEntry extends StatelessWidget {
           ),
           Expanded(
             child: Material(
-              color: c.surface,
-              elevation: 3,
-              shadowColor: const Color(0x29143161),
-              borderRadius: BorderRadius.circular(16),
+              color: Color.alphaBlend(
+                accent.withValues(alpha: .095),
+                c.surface,
+              ),
+              borderRadius: BorderRadius.circular(12),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
                 onTap: () => work.details(row, event: event, origin: context),
-                child: Container(
-                  decoration: BoxDecoration(
-                    border: Border(left: BorderSide(width: 5, color: accent)),
-                  ),
-                  padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(row['title'], style: _homeText(full ? 20 : 17)),
-                      const SizedBox(height: 6),
-                      Text(
-                        meta,
-                        style: _homeText(13, color: c.onSurfaceVariant),
-                      ),
-                      if (!event) ...[
-                        if (notes.isNotEmpty) ...[
-                          const SizedBox(height: 6),
-                          Text(
-                            notes,
-                            maxLines: 3,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: c.onSurfaceVariant,
-                              fontSize: 14,
-                              height: 1.4,
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 6),
-                        if (row['required'] == true) ...[
-                          Text(
-                            follow.isEmpty
-                                ? 'Follow-up required'
-                                : 'Follow-up: $follow',
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: _homeText(13, color: c.error),
-                          ),
-                          const SizedBox(height: 6),
-                        ],
-                        Wrap(
-                          spacing: 10,
-                          runSpacing: 4,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Text(
-                              [
-                                row['status'],
-                                if (to > from) _duration(to - from),
-                              ].whereType<String>().join(' · '),
-                              style: _homeText(13, color: c.onSurfaceVariant),
-                            ),
-                            if (evidence > 0)
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(Icons.attach_file, size: 14),
-                                  Text('$evidence', style: _homeText(13)),
-                                ],
-                              ),
-                          ],
+                child: CustomPaint(
+                  painter: _EntryEdge(accent, event),
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      event ? 18 : 14,
+                      9,
+                      10,
+                      event && attendees(row).length > 1 ? 2 : 9,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          row['title'],
+                          style: _homeText(15),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                         ),
+                        const SizedBox(height: 3),
+                        Text(
+                          meta,
+                          style: _homeText(12, color: c.onSurfaceVariant),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        if (!event) ...[
+                          const SizedBox(height: 3),
+                          if (row['required'] == true) ...[
+                            Text(
+                              follow.isEmpty
+                                  ? 'Follow-up required'
+                                  : 'Follow-up: $follow',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: _homeText(13, color: c.error),
+                            ),
+                            const SizedBox(height: 6),
+                          ],
+                          Wrap(
+                            spacing: 10,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                [
+                                  row['status'],
+                                  if (to > from) _duration(to - from),
+                                ].whereType<String>().join(' · '),
+                                style: _homeText(12, color: c.onSurfaceVariant),
+                              ),
+                              if (evidence > 0)
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(Icons.attach_file, size: 14),
+                                    Text('$evidence', style: _homeText(13)),
+                                  ],
+                                ),
+                            ],
+                          ),
+                        ],
+                        if (event) _Crew(work, attendees(row)),
                       ],
-                      if (event) _Crew(work, attendees(row)),
-                    ],
+                    ),
                   ),
                 ),
               ),

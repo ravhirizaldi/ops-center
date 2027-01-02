@@ -13,7 +13,7 @@ import {
 } from '@ops/shared'
 import { api, dayjs, options, projectGroups, refresh, useGuard, useOps, type DailyDraft } from './store'
 import { assignedEvents, eventFields, onDate, dateKey, duration, useDaily } from './daily'
-import { discardChanges, useFeedback } from './Feedback'
+import { discardChanges, drawerSize, SaveButton, useFeedback } from './Feedback'
 import { Clock, PhoneDate, DrawerDate } from './Clock'
 import { AutoComplete, Select } from './Pickers'
 import { TextBox } from './Notes'
@@ -27,7 +27,8 @@ export default function DailyEditor({ draft, close }: { draft: DailyDraft; close
   const { data: recent = [] } = useDaily({ member: me.id, recent: true })
   const [form] = Form.useForm(),
     [dirty, mark] = useState(false),
-    [busy, saving] = useState(false)
+    [action, saving] = useState<false | 'save' | 'another'>(false)
+  const busy = !!action
   const [files, setFiles] = useState<UploadFile[]>([]),
     [saved, remember] = useState<Daily>(),
     [taskVersion, observe] = useState<number>()
@@ -149,7 +150,7 @@ export default function DailyEditor({ draft, close }: { draft: DailyDraft; close
   }
   async function submit(another: boolean) {
     if (busy) return
-    saving(true)
+    saving(another ? 'another' : 'save')
     try {
       let activity = saved
       if (!activity) {
@@ -203,6 +204,7 @@ export default function DailyEditor({ draft, close }: { draft: DailyDraft; close
         }
         activity = (await api(row ? 'daily/' + row.id : 'daily', row ? 'PUT' : 'POST', {
           ...input.data,
+          invitation: draft.invitation,
           version: row?.version,
           eventVersion: eventVersion.current,
           taskStatus: values.taskStatus,
@@ -281,7 +283,7 @@ export default function DailyEditor({ draft, close }: { draft: DailyDraft; close
       open
       rootClassName="activityEditor"
       push={!mobile}
-      size={mobile ? '100%' : 620}
+      size={mobile ? '100%' : drawerSize.editor}
       onClose={cancel}
       title={
         eventId && eventId !== row?.event
@@ -295,18 +297,24 @@ export default function DailyEditor({ draft, close }: { draft: DailyDraft; close
       footer={
         <>
           <Space wrap>
-            <Button
-              type="primary"
+            <SaveButton
               aria-label={saved ? 'Finish uploads' : 'Save'}
-              loading={busy}
+              loading={action === 'save'}
+              disabled={action === 'another'}
               onClick={() => submit(false)}
             >
               {saved ? 'Finish uploads' : 'Save'}
-            </Button>
+            </SaveButton>
             {!row && !eventId && !saved && (
-              <Button aria-label="Save and add another" disabled={busy} onClick={() => submit(true)}>
+              <SaveButton
+                type="default"
+                aria-label="Save and add another"
+                disabled={action === 'save'}
+                loading={action === 'another'}
+                onClick={() => submit(true)}
+              >
                 {mobile ? 'Save + next' : 'Save and add another'}
-              </Button>
+              </SaveButton>
             )}
             <Button disabled={busy} onClick={cancel}>
               {saved ? 'Close' : 'Cancel'}

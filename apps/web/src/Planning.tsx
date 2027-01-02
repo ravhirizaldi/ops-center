@@ -1,6 +1,7 @@
-import { lazy, Suspense, useLayoutEffect } from 'react'
+import { useLayoutEffect, useState } from 'react'
+import { WorkGroup } from './WorkGroup'
 import { viewIcon } from './viewIcons'
-import { Button, DatePicker, Grid, Input, Modal, Segmented } from 'antd'
+import { Button, DatePicker, Drawer, Grid, Input, Segmented } from 'antd'
 import { Dropdown, Popover, Select } from './Pickers'
 import {
   CalendarDays,
@@ -28,13 +29,13 @@ import timeGrid from '@fullcalendar/timegrid'
 import list from '@fullcalendar/list'
 import interaction from '@fullcalendar/interaction'
 import { overlappingEvents, people, type Kind, type Row } from '@ops/shared'
-import { Loading, Retry } from './Feedback'
+import { drawerSize, Loading, Retry } from './Feedback'
 import { dayjs, live, pending, projectGroups, useOps } from './store'
 import { usePageURL } from './navigation'
 import { dateKey, enrich, monday, useDaily } from './daily'
 import './calendar.css'
 
-const Detail = lazy(() => import('./Activities').then((m) => ({ default: m.Detail })))
+import { ActivityDetail } from './ActivityDetail'
 const layers = {
   Visits: MapPin,
   Events: CalendarDays,
@@ -72,9 +73,22 @@ const modes = { dayGridMonth: 'Month', timeGridWeek: 'Week', timeGridDay: 'Day',
 type Props = { projectId?: string; tasks?: Row[] }
 export default function Planning({ projectId, tasks }: Props) {
   const unified = !tasks
-  const side = useWorkSidebar()
+  const side = useWorkSidebar('calendar')
   const { container, calendar } = useCalendarSize()
-  const { settings, open, save, edit, can, today, data, name, project, logWork, me, mobile } = useOps()
+  const {
+    settings,
+    open,
+    move: reschedule,
+    edit,
+    can,
+    today,
+    data,
+    name,
+    project,
+    logWork,
+    me,
+    mobile,
+  } = useOps()
   const url = usePageURL()
   const compact = Grid.useBreakpoint().md === false
   const [mode, setMode] = url.field(
@@ -105,6 +119,8 @@ export default function Planning({ projectId, tasks }: Props) {
     .format(dateKey)
   const daily = useDaily({ from, to }, unified && (layer === 'All' || layer === 'Activities'))
   const entries = enrich(daily.data ?? [], data)
+  const [groupId, setGroup] = useState('')
+  const contributions = new Map<string, typeof entries>()
   const selected = entries.find((a) => a.id === activity)
   const wall = (v: string) => dayjs(v).tz(settings.timezone).format('YYYY-MM-DDTHH:mm:ss')
   const iso = (v: string) => dayjs.tz(v.slice(0, 19), settings.timezone).toISOString()
@@ -222,7 +238,31 @@ export default function Planning({ projectId, tasks }: Props) {
         )
     for (const r of data.standby)
       if (inRange(r)) add('standby', r, 'On call', r.category, wall(r.start), wall(r.end), false)
-    for (const r of entries)
+    const parents = new Map(
+      events
+        .filter((e) => ['schedules', 'tasks'].includes(e.extendedProps.kind))
+        .map((e) => [e.extendedProps.record, e]),
+    )
+    for (const r of entries) {
+      const parent = [r.event, r.task]
+        .map((id) => id && parents.get(id))
+        .find(
+          (e) =>
+            e &&
+            e.start.slice(0, 10) <= r.date &&
+            (e.end ? e.end > r.date + 'T00:00:00' : e.start.slice(0, 10) === r.date),
+        )
+      if (
+        parent &&
+        (!person || person === r.member) &&
+        (!projectFilter || projectFilter === r.project)
+      ) {
+        const id = parent.extendedProps.record
+        const rows = contributions.get(id) ?? []
+        rows.push(r)
+        contributions.set(id, rows)
+        continue
+      }
       add(
         'daily',
         {
@@ -239,7 +279,14 @@ export default function Planning({ projectId, tasks }: Props) {
         r.endTime ? `${r.date}T${r.endTime}` : undefined,
         !r.startTime,
       )
+    }
+    for (const [id, rows] of contributions) {
+      const parent = parents.get(id)!
+      parent.title = `${parent.title} · ${rows.length} ${rows.length === 1 ? 'activity' : 'activities'}`
+    }
   }
+  const groupedEvent = data.schedules.find((r) => r.id === groupId)
+  const grouped = groupedEvent ?? data.tasks.find((r) => r.id === groupId)
   const visit = (when: string) => {
     const allDay = when.length === 10
     const start = iso(allDay ? `${when}T${settings.hours.start}` : when)
@@ -265,6 +312,7 @@ export default function Planning({ projectId, tasks }: Props) {
     : []
   function viewRecord(kind: Kind | 'daily', record: string) {
     if (kind === 'daily') select(record)
+    else if (contributions.has(record)) setGroup(record)
     else open(kind, record)
   }
   // FullCalendar opens its native popover even when a moreLinkClick handler returns void.
@@ -576,8 +624,7 @@ export default function Planning({ projectId, tasks }: Props) {
             const { row, kind } = event.extendedProps
             if (!event.endStr || (tasks && !event.allDay)) return revert()
             try {
-              await save(kind, {
-                ...row,
+              await reschedule(kind, row, {
                 ...(tasks
                   ? {
                       start: deadlines
@@ -595,11 +642,11 @@ export default function Planning({ projectId, tasks }: Props) {
           }}
         />
       </div>
-      <Modal
+      <Drawer
         open={!!agenda && !selected}
-        centered
-        width={560}
-        onCancel={() => url.update({ agenda: '' }, true)}
+        size={mobile ? '100%' : drawerSize.preview}
+        styles={{ body: { padding: 0 } }}
+        onClose={() => url.update({ agenda: '' }, true)}
         title={agenda && dayjs(agenda).format('dddd, D MMMM YYYY')}
         footer={
           <div className="row">
@@ -647,17 +694,21 @@ export default function Planning({ projectId, tasks }: Props) {
             },
           )}
           {daily.isFetching ? (
-            <Loading rows={2} />
+            <Loading compact />
           ) : (
             !dayItems.length && <p>No matching items for this day.</p>
           )}
         </div>
-      </Modal>
-      {selected && (
-        <Suspense fallback={<Loading />}>
-          <Detail r={selected} close={() => select('')} />
-        </Suspense>
+      </Drawer>
+      {grouped && (
+        <WorkGroup
+          kind={groupedEvent ? 'schedules' : 'tasks'}
+          row={grouped}
+          rows={contributions.get(groupId) ?? []}
+          close={() => setGroup('')}
+        />
       )}
+      {selected && <ActivityDetail r={selected} close={() => select('')} />}
     </section>
   )
 }

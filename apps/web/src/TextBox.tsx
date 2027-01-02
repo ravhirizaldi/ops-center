@@ -179,11 +179,13 @@ export default function TextBox({
   // Extracting a pasted URL can leave the field at its previous value (often empty).
   useEffect(() => {
     if (editor && value !== last.current) {
+      const selection = editor.isFocused ? editor.state.selection : null
       last.current = value
       editor.commands.setContent(content(value), {
         emitUpdate: false,
         contentType: value.startsWith(marker) ? 'markdown' : 'json',
       })
+      if (selection) editor.commands.setTextSelection({ from: selection.from, to: selection.to })
     }
   })
   useEffect(() => {

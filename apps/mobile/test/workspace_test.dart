@@ -368,14 +368,16 @@ void main() {
       final path = (call.arguments['path'] as String).split('?').first;
       if (path == 'notifications/notice') {
         expect(call.arguments['method'], 'PUT');
+        expect(call.arguments['live'], isTrue);
         read = true;
         return '{}';
       }
       if (path == 'tasks/new' && call.arguments['method'] == 'PUT') {
+        expect(call.arguments['live'], isTrue);
         final row = jsonDecode(call.arguments['body']) as RowData;
         expect(row['version'], writes.length);
         writes.add(row);
-        return jsonEncode({...row, 'version': writes.length});
+        return jsonEncode({'version': writes.length});
       }
       if (call.arguments['method'] == 'POST') {
         expect(path, 'tasks');
@@ -569,7 +571,9 @@ void main() {
     await tester.tap(find.text('In Review'));
     await tester.pumpAndSettle();
     expect(writes.last['status'], 'In Review');
-    expect(writes.last['checklist'].single['done'], isTrue);
+    expect(writes[1]['checklist'].single['done'], isTrue);
+    expect(writes.last.keys, unorderedEquals(['version', 'status']));
+    expect(find.text('1 of 1 done'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
   testWidgets(
@@ -765,12 +769,70 @@ void main() {
     },
   );
 
+  testWidgets(
+    'minutes remain read-only and refresh independently from alert traffic',
+    (tester) async {
+      final reads = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(native, (
+        call,
+      ) async {
+        if (call.method != 'request') return null;
+        reads.add("${call.arguments['method']} ${call.arguments['path']}");
+        return jsonEncode({
+          'record': {
+            'revision': 1,
+            'version': reads.length,
+            'finalized': reads.length > 1,
+            'document': {
+              'title': 'Uplink',
+              'company': 'Ops',
+              'language': 'ID',
+              'discussion': reads.length == 1 ? 'Before' : 'After',
+              'parties': [
+                {'role': 'Internal', 'company': 'Ops', 'people': 'Ada'},
+              ],
+              'tables': [
+                [
+                  ['Port', 'Speed'],
+                  ['1', '1 Gbps'],
+                ],
+              ],
+            },
+          },
+        });
+      });
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: opsTheme(Brightness.dark),
+          home: const MinutesPreview({'id': 'event'}),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Before'), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+      await tester.tap(find.text('Peserta'));
+      await tester.pumpAndSettle();
+      refreshViews(alertsOnly: true);
+      await tester.pumpAndSettle();
+      expect(reads, hasLength(1));
+      minutesSignal.value = 'minutes:other:2';
+      await tester.pumpAndSettle();
+      expect(reads, hasLength(1));
+      minutesSignal.value = 'minutes:event:2';
+      await tester.pumpAndSettle();
+      expect(reads, ['GET minutes/event', 'GET minutes/event']);
+      expect(find.text('After'), findsOneWidget);
+      expect(find.text('Ada'), findsOneWidget);
+      expect(find.text('Rev 1 · Final'), findsOneWidget);
+      expect(find.text('Edit discussion'), findsNothing);
+    },
+  );
   testWidgets('remote ACK during a live read removes the open claim action', (
     tester,
   ) async {
     const id = '12345678-1234-1234-1234-123456789012';
     final pending = Completer<String>();
-    var reads = 0;
+    final reads = <String>[];
     String details(bool claimed) => jsonEncode({
       'alert': {
         'id': id,
@@ -792,10 +854,9 @@ void main() {
       call,
     ) async {
       if (call.method != 'request') return null;
-      expect(call.arguments['method'], 'GET');
-      reads++;
-      if (reads == 2) return pending.future;
-      return details(reads > 2);
+      reads.add(call.arguments['method']);
+      if (reads.length == 2) return pending.future;
+      return details(reads.length > 2);
     });
     await tester.pumpWidget(
       MaterialApp(
@@ -810,6 +871,7 @@ void main() {
     refreshViews();
     pending.complete(details(false));
     await tester.pumpAndSettle();
+    expect(reads, ['GET', 'GET', 'GET']);
     expect(find.text('Acknowledge'), findsNothing);
     expect(find.text('Add note'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());

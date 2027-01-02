@@ -108,8 +108,8 @@ export function AlertGuide({ scope }: { scope?: string }) {
           </button>
         ))}
       </nav>
-      <article key={topic}>
-        <h2>
+      <article key={topic} tabIndex={0} aria-labelledby="alert-guide-topic">
+        <h2 id="alert-guide-topic">
           {current.icon}
           {current.label}
         </h2>

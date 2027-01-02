@@ -133,8 +133,8 @@ class _TimelineState extends State<_Timeline> {
 
   final horizontal = ScrollController(), vertical = ScrollController();
   final pointers = <int, Offset>{};
-  double scale = 104, distance = 0, drag = 0;
-  bool full = false;
+  double scale = 72, distance = 0, drag = 0;
+  bool full = false, agenda = true;
   @override
   void dispose() {
     horizontal.dispose();
@@ -178,26 +178,28 @@ class _TimelineState extends State<_Timeline> {
         builder: (context, update) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Record types', style: _display(18)),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final k in _Kind.values)
-                  ChoiceChip(
-                    label: Text(k.label),
-                    selected: types.contains(k.label),
-                    onSelected: (v) => update(() {
-                      if (v) {
-                        types.add(k.label);
-                      } else {
-                        types.remove(k.label);
-                      }
-                    }),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 16),
+            if (w.calendarScope != 'Onsite') ...[
+              Text('Record types', style: _display(18)),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final k in _Kind.values)
+                    ChoiceChip(
+                      label: Text(k.label),
+                      selected: types.contains(k.label),
+                      onSelected: (v) => update(() {
+                        if (v) {
+                          types.add(k.label);
+                        } else {
+                          types.remove(k.label);
+                        }
+                      }),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+            ],
             PickField(
               title: 'Project',
               icon: PhosphorIconsDuotone.folderOpen,
@@ -249,10 +251,14 @@ class _TimelineState extends State<_Timeline> {
     builder: (context, snapshot) {
       final day = widget.day, team = widget.team;
       final members = team ? w.timelineMembers : <String>{w.me['id']};
-      final types = w.timelineTypes;
+      final visitsOnly = w.calendarScope == 'Onsite';
+      final compact = agenda || visitsOnly;
+      final types = visitsOnly ? const <String>{} : w.timelineTypes;
       bool include(RowData r, _Kind kind) =>
           (w.calendarProject == null || w.calendarProject == r['project']) &&
-          (types.isEmpty || types.contains(kind.label)) &&
+          (visitsOnly
+              ? kind == _Kind.onsite
+              : types.isEmpty || types.contains(kind.label)) &&
           (members.isEmpty || _people(r, kind).any(members.contains));
       _Kind kind(RowData r) =>
           r['type'] == 'Onsite Visit' ? _Kind.onsite : _Kind.event;
@@ -261,10 +267,125 @@ class _TimelineState extends State<_Timeline> {
           .where((r) => r['status'] == 'Onsite' && include(r, _Kind.onsite))
           .toList();
       final shifts = w.roster.where((r) => include(r, _Kind.standby)).toList();
+      final logs = snapshot.connectionState == ConnectionState.done
+          ? (snapshot.data ?? const <RowData>[])
+                .where(
+                  (r) => visitsOnly
+                      ? r['event'] != null
+                      : include(r, _Kind.activity),
+                )
+                .toList()
+          : <RowData>[];
+      final parents = <String, RowData>{
+        if (compact || !w.columns)
+          for (final e in events)
+            if (onDay(e, day)) e['id']: e,
+      };
+      final tasks = <String, RowData>{
+        if (!visitsOnly && (compact || !w.columns))
+          for (final t in w.projectTasks) t['id']: t,
+      };
+      final contributions = <String, List<RowData>>{};
+      logs.removeWhere((r) {
+        final parent = parents[r['event']] ?? tasks[r['task']];
+        if (parent == null) return false;
+        (contributions[parent['id']] ??= []).add(r);
+        return true;
+      });
+      _Slot group(RowData parent, _Kind type, {bool task = false}) {
+        final rows = contributions[parent['id']] ?? [];
+        void open() {
+          if (task) {
+            w.previewTask(parent);
+          } else {
+            w.details(parent, event: true);
+          }
+        }
+
+        final linkedTasks = type == _Kind.onsite
+            ? w.projectTasks
+                  .where(
+                    (t) =>
+                        t['id'] == parent['task'] ||
+                        rows.any((r) => r['task'] == t['id']),
+                  )
+                  .toList()
+            : const <RowData>[];
+        if (rows.isEmpty && linkedTasks.isEmpty) {
+          return _Slot(parent, type, day, parent['title'], open);
+        }
+        final title = rows.isEmpty
+            ? parent['title'] as String
+            : '${parent['title']} · ${rows.length} ${rows.length == 1 ? 'activity' : 'activities'}';
+        if (task) {
+          rows.sort(
+            (a, b) => (a['startTime'] as String).compareTo(b['startTime']),
+          );
+        }
+        final slot = _Slot(
+          task
+              ? {
+                  ...rows.first,
+                  'startTime': compact ? rows.first['startTime'] : '',
+                  'endTime': compact && rows.length == 1
+                      ? rows.first['endTime']
+                      : '',
+                }
+              : parent,
+          type,
+          day,
+          title,
+          () {
+            workSheet<void>(
+              context,
+              title,
+              (c) => Column(
+                children: [
+                  TextButton(
+                    onPressed: () {
+                      Navigator.pop(c);
+                      open();
+                    },
+                    child: Text(task ? 'Open task' : 'Open event'),
+                  ),
+                  for (final linked in linkedTasks)
+                    ListTile(
+                      leading: const Icon(Icons.task_alt),
+                      title: Text(linked['title']),
+                      subtitle: Text('Task · ${linked['status']}'),
+                      onTap: () {
+                        Navigator.pop(c);
+                        w.previewTask(linked);
+                      },
+                    ),
+                  for (final r in rows)
+                    ListTile(
+                      title: Text('${w.name(r['member'])} · ${r['title']}'),
+                      subtitle: Text(
+                        [
+                          r['startTime'],
+                          r['endTime'],
+                        ].where((v) => v != '').join(' – '),
+                      ),
+                      onTap: () {
+                        Navigator.pop(c);
+                        w.details(r);
+                      },
+                    ),
+                ],
+              ),
+            );
+          },
+        );
+        if (type != _Kind.onsite) {
+          slot.people.addAll(rows.map<String>((r) => r['member']));
+        }
+        return slot;
+      }
+
       final slots = [
         for (final r in events)
-          if (onDay(r, day))
-            _Slot(r, kind(r), day, r['title'], () => w.details(r, event: true)),
+          if (onDay(r, day)) group(r, kind(r)),
         for (final r in onsite)
           if (onDay(r, day))
             _Slot(
@@ -276,10 +397,12 @@ class _TimelineState extends State<_Timeline> {
                   : r['location'],
               () => w.agendaSheet([r]),
             ),
-        if (snapshot.connectionState == ConnectionState.done)
-          for (final r in snapshot.data ?? const <RowData>[])
-            if (include(r, _Kind.activity))
-              _Slot(r, _Kind.activity, day, r['title'], () => w.details(r)),
+        for (final id in contributions.keys)
+          if (tasks.containsKey(id))
+            group(tasks[id]!, _Kind.activity, task: true),
+        if (!visitsOnly)
+          for (final r in logs)
+            _Slot(r, _Kind.activity, day, r['title'], () => w.details(r)),
         for (final r in shifts)
           if (onDay(r, day))
             _Slot(
@@ -290,12 +413,24 @@ class _TimelineState extends State<_Timeline> {
               () => w.shiftSheet(r),
             ),
       ];
+      if (compact) {
+        slots.sort((a, b) {
+          int order(_Slot s) => s.row['allDay'] == true
+              ? -1
+              : s.row['start'] == null && (s.row['startTime'] ?? '').isEmpty
+              ? 1440
+              : s.span.$1;
+          return order(a).compareTo(order(b));
+        });
+      }
       bool onGrid(_Slot s) => s.timed && (full || s.kind != _Kind.standby);
-      final timed = slots.where(onGrid).toList();
-      final other = slots.where((s) => !onGrid(s)).toList();
+      final timed = compact ? const <_Slot>[] : slots.where(onGrid).toList();
+      final other = compact
+          ? const <_Slot>[]
+          : slots.where((s) => !onGrid(s)).toList();
       final busy = {for (final s in slots) ...s.people};
       final ids = <String>{
-        if (w.columns) ...[
+        if (!compact && w.columns) ...[
           if (members.isNotEmpty)
             ...members
           else ...[
@@ -385,8 +520,25 @@ class _TimelineState extends State<_Timeline> {
                             ),
                             const SizedBox(width: 8),
                             Expanded(
-                              child: Text('Timeline', style: _homeText(26)),
+                              child: FittedBox(
+                                alignment: Alignment.centerLeft,
+                                fit: BoxFit.scaleDown,
+                                child: Text('Timeline', style: _homeText(24)),
+                              ),
                             ),
+                            if (!visitsOnly)
+                              IconButton(
+                                tooltip: agenda
+                                    ? 'Show hourly grid'
+                                    : 'Show compact agenda',
+                                icon: Icon(
+                                  agenda
+                                      ? Icons.calendar_view_day_outlined
+                                      : Icons.view_agenda_outlined,
+                                ),
+                                onPressed: () =>
+                                    setState(() => agenda = !agenda),
+                              ),
                             if (!today)
                               TextButton(
                                 onPressed: () => w.pickAgenda(now()),
@@ -438,11 +590,10 @@ class _TimelineState extends State<_Timeline> {
                       ),
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: _Segment(
-                          'Mine',
-                          'Workspace',
-                          team,
-                          (v) => w.timelineView(team: v),
+                        child: _Segment.tabs(
+                          const ['Mine', 'Workspace', 'Onsite'],
+                          w.calendarScope,
+                          (scope) => w.timelineView(scope: scope),
                         ),
                       ),
                       if (filtered)
@@ -489,7 +640,7 @@ class _TimelineState extends State<_Timeline> {
                             child: const Text('Retry'),
                           ),
                         ),
-                      if (other.isNotEmpty)
+                      if (!compact && other.isNotEmpty)
                         SingleChildScrollView(
                           scrollDirection: Axis.horizontal,
                           padding: const EdgeInsets.fromLTRB(16, 0, 8, 12),
@@ -542,245 +693,232 @@ class _TimelineState extends State<_Timeline> {
                     ],
                   ),
                 ),
-                pinnedToolbar(
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                    child: Material(
-                      color: c.surface,
-                      borderRadius: const BorderRadius.vertical(
-                        top: Radius.circular(20),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: Column(
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.only(left: 4),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: team
-                                      ? Tooltip(
-                                          message: w.columns
-                                              ? 'Combined view'
-                                              : 'Member columns',
-                                          child: TextButton.icon(
-                                            onPressed: () => w.timelineView(
-                                              members: !w.columns,
-                                            ),
-                                            style: TextButton.styleFrom(
-                                              alignment: Alignment.centerLeft,
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 8,
-                                                  ),
-                                            ),
-                                            icon: PhosphorIcon(
-                                              w.columns
-                                                  ? PhosphorIconsDuotone.columns
-                                                  : PhosphorIconsDuotone.rows,
-                                              size: 18,
-                                            ),
-                                            label: FittedBox(
-                                              fit: BoxFit.scaleDown,
-                                              child: Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
-                                                children: [
-                                                  Text(
-                                                    w.columns
-                                                        ? 'Members'
-                                                        : 'Combined',
-                                                    style: _homeText(15),
-                                                  ),
-                                                  Text(
-                                                    DateFormat('EEE, d MMM')
-                                                        .format(day),
-                                                    style: _homeText(
-                                                      12,
-                                                      color: c.onSurfaceVariant,
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          ),
-                                        )
-                                      : Padding(
-                                          padding: const EdgeInsets.only(
-                                            left: 12,
-                                          ),
-                                          child: Text(
-                                            DateFormat('EEE d MMM').format(day),
-                                            style: _homeText(15),
-                                          ),
-                                        ),
-                                ),
-                                TextButton(
-                                  onPressed: () => setState(() => full = !full),
-                                  child: Text(full ? 'Fit day' : '24 h'),
-                                ),
-                                IconButton(
-                                  tooltip: 'Zoom out',
-                                  onPressed: end > start && scale > 72
-                                      ? () => zoom(scale - 24)
-                                      : null,
-                                  icon: const PhosphorIcon(
-                                    PhosphorIconsBold.minus,
-                                    size: 18,
-                                  ),
-                                ),
-                                IconButton(
-                                  tooltip: 'Zoom in',
-                                  onPressed: end > start && scale < 216
-                                      ? () => zoom(scale + 24)
-                                      : null,
-                                  icon: const PhosphorIcon(
-                                    PhosphorIconsBold.plus,
-                                    size: 18,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (ids.isNotEmpty && end > start)
-                            Padding(
-                              padding: const EdgeInsets.only(
-                                left: 56,
-                                right: 8,
+                if (compact)
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 86),
+                    sliver: slots.isEmpty
+                        ? SliverToBoxAdapter(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 24),
+                              child: Text(
+                                snapshot.connectionState ==
+                                        ConnectionState.waiting
+                                    ? 'Loading…'
+                                    : visitsOnly
+                                    ? 'No onsite visits for this day.'
+                                    : 'No entries for this day.',
+                                textAlign: TextAlign.center,
                               ),
-                              child: SizedBox(
-                                height: 48,
-                                child: GestureDetector(
-                                  onHorizontalDragUpdate: (d) {
-                                    if (horizontal.hasClients) {
-                                      horizontal.jumpTo(
-                                        (horizontal.offset - d.delta.dx).clamp(
-                                          0.0,
-                                          horizontal.position.maxScrollExtent,
-                                        ),
-                                      );
-                                    }
-                                  },
-                                  child: AnimatedBuilder(
-                                    animation: horizontal,
-                                    builder: (_, child) => Stack(
-                                      children: [
-                                        Positioned(
-                                          left: -(horizontal.hasClients
-                                              ? math.min(
-                                                  horizontal.offset,
-                                                  math.max(
-                                                    0.0,
-                                                    gridWidth - width,
-                                                  ),
-                                                )
-                                              : 0.0),
-                                          width: gridWidth,
-                                          top: 0,
-                                          bottom: 0,
-                                          child: child!,
-                                        ),
-                                      ],
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        for (final (i, id) in ids.indexed)
-                                          SizedBox(
-                                            key: ValueKey(id),
-                                            width: widths[i],
-                                            child: TextButton(
+                            ),
+                          )
+                        : SliverList.builder(
+                            itemCount: slots.length,
+                            itemBuilder: (_, i) =>
+                                _AgendaSlot(slots[i], w, team),
+                          ),
+                  )
+                else ...[
+                  pinnedToolbar(
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                      child: Material(
+                        color: c.surface,
+                        borderRadius: const BorderRadius.vertical(
+                          top: Radius.circular(20),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: Column(
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(left: 4),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: team
+                                        ? Tooltip(
+                                            message: w.columns
+                                                ? 'Combined view'
+                                                : 'Member columns',
+                                            child: TextButton.icon(
+                                              onPressed: () => w.timelineView(
+                                                members: !w.columns,
+                                              ),
                                               style: TextButton.styleFrom(
-                                                foregroundColor: c.onSurface,
+                                                alignment: Alignment.centerLeft,
                                                 padding:
                                                     const EdgeInsets.symmetric(
                                                       horizontal: 8,
                                                     ),
                                               ),
-                                              onPressed: () => w.timelineView(
-                                                focus:
-                                                    members.length == 1 &&
-                                                        members.contains(id)
-                                                    ? ''
-                                                    : id,
+                                              icon: PhosphorIcon(
+                                                w.columns
+                                                    ? PhosphorIconsDuotone
+                                                          .columns
+                                                    : PhosphorIconsDuotone.rows,
+                                                size: 18,
                                               ),
-                                              child: Row(
-                                                children: [
-                                                  w.face(id),
-                                                  const SizedBox(width: 8),
-                                                  Expanded(
-                                                    child: Text(
-                                                      w.name(id),
-                                                      style: _homeText(14),
-                                                      overflow:
-                                                          TextOverflow.ellipsis,
+                                              label: FittedBox(
+                                                fit: BoxFit.scaleDown,
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    Text(
+                                                      w.columns
+                                                          ? 'Members'
+                                                          : 'Combined',
+                                                      style: _homeText(15),
                                                     ),
-                                                  ),
-                                                ],
+                                                    Text(
+                                                      DateFormat('EEE, d MMM')
+                                                          .format(day),
+                                                      style: _homeText(
+                                                        12,
+                                                        color:
+                                                            c.onSurfaceVariant,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
                                               ),
                                             ),
+                                          )
+                                        : Padding(
+                                            padding: const EdgeInsets.only(
+                                              left: 12,
+                                            ),
+                                            child: Text(
+                                              DateFormat('EEE d MMM')
+                                                  .format(day),
+                                              style: _homeText(15),
+                                            ),
                                           ),
-                                      ],
+                                  ),
+                                  TextButton(
+                                    onPressed: () =>
+                                        setState(() => full = !full),
+                                    child: Text(full ? 'Fit day' : '24 h'),
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Zoom out',
+                                    onPressed: end > start && scale > 72
+                                        ? () => zoom(scale - 24)
+                                        : null,
+                                    icon: const PhosphorIcon(
+                                      PhosphorIconsBold.minus,
+                                      size: 18,
+                                    ),
+                                  ),
+                                  IconButton(
+                                    tooltip: 'Zoom in',
+                                    onPressed: end > start && scale < 216
+                                        ? () => zoom(scale + 24)
+                                        : null,
+                                    icon: const PhosphorIcon(
+                                      PhosphorIconsBold.plus,
+                                      size: 18,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (ids.isNotEmpty && end > start)
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  left: 56,
+                                  right: 8,
+                                ),
+                                child: SizedBox(
+                                  height: 48,
+                                  child: GestureDetector(
+                                    onHorizontalDragUpdate: (d) {
+                                      if (horizontal.hasClients) {
+                                        horizontal.jumpTo(
+                                          (horizontal.offset - d.delta.dx)
+                                              .clamp(
+                                                0.0,
+                                                horizontal
+                                                    .position
+                                                    .maxScrollExtent,
+                                              ),
+                                        );
+                                      }
+                                    },
+                                    child: AnimatedBuilder(
+                                      animation: horizontal,
+                                      builder: (_, child) => Stack(
+                                        children: [
+                                          Positioned(
+                                            left: -(horizontal.hasClients
+                                                ? math.min(
+                                                    horizontal.offset,
+                                                    math.max(
+                                                      0.0,
+                                                      gridWidth - width,
+                                                    ),
+                                                  )
+                                                : 0.0),
+                                            width: gridWidth,
+                                            top: 0,
+                                            bottom: 0,
+                                            child: child!,
+                                          ),
+                                        ],
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          for (final (i, id) in ids.indexed)
+                                            SizedBox(
+                                              key: ValueKey(id),
+                                              width: widths[i],
+                                              child: TextButton(
+                                                style: TextButton.styleFrom(
+                                                  foregroundColor: c.onSurface,
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 8,
+                                                      ),
+                                                ),
+                                                onPressed: () => w.timelineView(
+                                                  focus:
+                                                      members.length == 1 &&
+                                                          members.contains(id)
+                                                      ? ''
+                                                      : id,
+                                                ),
+                                                child: Row(
+                                                  children: [
+                                                    w.face(id),
+                                                    const SizedBox(width: 8),
+                                                    Expanded(
+                                                      child: Text(
+                                                        w.name(id),
+                                                        style: _homeText(14),
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
+                            Divider(
+                              height: 1,
+                              color: c.onSurface.withValues(alpha: .09),
                             ),
-                          Divider(
-                            height: 1,
-                            color: c.onSurface.withValues(alpha: .09),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-                if (end == start)
-                  SliverToBoxAdapter(
-                    child: Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 16),
-                      decoration: BoxDecoration(
-                        color: c.surface,
-                        borderRadius: const BorderRadius.vertical(
-                          bottom: Radius.circular(20),
-                        ),
-                      ),
-                      padding: const EdgeInsets.all(24),
-                      child: Text(
-                        snapshot.connectionState == ConnectionState.waiting
-                            ? 'Loading activities…'
-                            : 'No timed entries. Tap + to plan an event.',
-                        textAlign: TextAlign.center,
-                        style: _homeText(15, color: c.onSurfaceVariant),
-                      ),
-                    ),
-                  )
-                else
-                  SliverToBoxAdapter(
-                    child: Listener(
-                      onPointerDown: (e) {
-                        pointers[e.pointer] = e.localPosition;
-                        distance = 0;
-                      },
-                      onPointerUp: (e) => pointers.remove(e.pointer),
-                      onPointerCancel: (e) => pointers.remove(e.pointer),
-                      onPointerMove: (e) {
-                        pointers[e.pointer] = e.localPosition;
-                        if (pointers.length != 2) return;
-                        final a = pointers.values.first,
-                            b = pointers.values.last;
-                        final d = (a - b).distance;
-                        if (distance > 12 && d > 12) {
-                          zoom(
-                            scale * d / distance,
-                            focal:
-                                e.position.dy -
-                                (context.findRenderObject() as RenderBox)
-                                    .localToGlobal(Offset.zero)
-                                    .dy,
-                          );
-                        }
-                        distance = d;
-                      },
+                  if (end == start)
+                    SliverToBoxAdapter(
                       child: Container(
                         margin: const EdgeInsets.symmetric(horizontal: 16),
                         decoration: BoxDecoration(
@@ -789,152 +927,199 @@ class _TimelineState extends State<_Timeline> {
                             bottom: Radius.circular(20),
                           ),
                         ),
-                        clipBehavior: Clip.antiAlias,
-                        height: gridHeight,
-                        child: Row(
-                          children: [
-                            SizedBox(
-                              width: 56,
-                              child: Stack(
-                                children: [
-                                  for (final minute in ticks)
+                        padding: const EdgeInsets.all(24),
+                        child: Text(
+                          snapshot.connectionState == ConnectionState.waiting
+                              ? 'Loading activities…'
+                              : 'No timed entries. Tap + to plan an event.',
+                          textAlign: TextAlign.center,
+                          style: _homeText(15, color: c.onSurfaceVariant),
+                        ),
+                      ),
+                    )
+                  else
+                    SliverToBoxAdapter(
+                      child: Listener(
+                        onPointerDown: (e) {
+                          pointers[e.pointer] = e.localPosition;
+                          distance = 0;
+                        },
+                        onPointerUp: (e) => pointers.remove(e.pointer),
+                        onPointerCancel: (e) => pointers.remove(e.pointer),
+                        onPointerMove: (e) {
+                          pointers[e.pointer] = e.localPosition;
+                          if (pointers.length != 2) return;
+                          final a = pointers.values.first,
+                              b = pointers.values.last;
+                          final d = (a - b).distance;
+                          if (distance > 12 && d > 12) {
+                            zoom(
+                              scale * d / distance,
+                              focal:
+                                  e.position.dy -
+                                  (context.findRenderObject() as RenderBox)
+                                      .localToGlobal(Offset.zero)
+                                      .dy,
+                            );
+                          }
+                          distance = d;
+                        },
+                        child: Container(
+                          margin: const EdgeInsets.symmetric(horizontal: 16),
+                          decoration: BoxDecoration(
+                            color: c.surface,
+                            borderRadius: const BorderRadius.vertical(
+                              bottom: Radius.circular(20),
+                            ),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          height: gridHeight,
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                width: 56,
+                                child: Stack(
+                                  children: [
+                                    for (final minute in ticks)
+                                      Positioned(
+                                        left: 0,
+                                        right: 0,
+                                        top: y(minute),
+                                        child: TextButton(
+                                          style: TextButton.styleFrom(
+                                            padding: EdgeInsets.zero,
+                                            foregroundColor: c.onSurfaceVariant,
+                                          ),
+                                          onPressed: () => create(minute),
+                                          child: Text(
+                                            _minuteLabel(minute),
+                                            style: times.copyWith(fontSize: 12),
+                                            semanticsLabel:
+                                                'Add event at ${_minuteLabel(minute)}',
+                                          ),
+                                        ),
+                                      ),
                                     Positioned(
                                       left: 0,
                                       right: 0,
-                                      top: y(minute),
-                                      child: TextButton(
-                                        style: TextButton.styleFrom(
-                                          padding: EdgeInsets.zero,
-                                          foregroundColor: c.onSurfaceVariant,
-                                        ),
-                                        onPressed: () => create(minute),
-                                        child: Text(
-                                          _minuteLabel(minute),
-                                          style: times.copyWith(fontSize: 12),
-                                          semanticsLabel:
-                                              'Add event at ${_minuteLabel(minute)}',
+                                      top: math.max(48.0, y(end) + 16),
+                                      child: Text(
+                                        _minuteLabel(end),
+                                        textAlign: TextAlign.center,
+                                        style: times.copyWith(
+                                          fontSize: 12,
+                                          color: c.onSurfaceVariant,
                                         ),
                                       ),
                                     ),
-                                  Positioned(
-                                    left: 0,
-                                    right: 0,
-                                    top: math.max(48.0, y(end) + 16),
-                                    child: Text(
-                                      _minuteLabel(end),
-                                      textAlign: TextAlign.center,
-                                      style: times.copyWith(
-                                        fontSize: 12,
-                                        color: c.onSurfaceVariant,
-                                      ),
-                                    ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
-                            ),
-                            Expanded(
-                              child: Padding(
-                                padding: const EdgeInsets.only(top: 24),
-                                child: SingleChildScrollView(
-                                  scrollDirection: Axis.horizontal,
-                                  controller: horizontal,
-                                  child: SizedBox(
-                                    width: gridWidth,
-                                    child: Stack(
-                                      children: [
-                                        Positioned.fill(
-                                          bottom: 48,
-                                          child: GestureDetector(
-                                            behavior: HitTestBehavior.opaque,
-                                            onTapUp: (d) {
-                                              final minute =
-                                                  start +
-                                                  d.localPosition.dy *
-                                                      60 /
-                                                      scale;
-                                              create(
-                                                math.max(
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.only(top: 24),
+                                  child: SingleChildScrollView(
+                                    scrollDirection: Axis.horizontal,
+                                    controller: horizontal,
+                                    child: SizedBox(
+                                      width: gridWidth,
+                                      child: Stack(
+                                        children: [
+                                          Positioned.fill(
+                                            bottom: 48,
+                                            child: GestureDetector(
+                                              behavior: HitTestBehavior.opaque,
+                                              onTapUp: (d) {
+                                                final minute =
+                                                    start +
+                                                    d.localPosition.dy *
+                                                        60 /
+                                                        scale;
+                                                create(
+                                                  math.max(
+                                                    start,
+                                                    minute ~/ 30 * 30,
+                                                  ),
+                                                );
+                                              },
+                                              child: CustomPaint(
+                                                painter: _Grid(
+                                                  scale,
                                                   start,
-                                                  minute ~/ 30 * 30,
-                                                ),
-                                              );
-                                            },
-                                            child: CustomPaint(
-                                              painter: _Grid(
-                                                scale,
-                                                start,
-                                                x,
-                                                c.onSurface.withValues(
-                                                  alpha: .1,
+                                                  x,
+                                                  c.onSurface.withValues(
+                                                    alpha: .1,
+                                                  ),
                                                 ),
                                               ),
                                             ),
                                           ),
-                                        ),
-                                        for (final (g, group) in groups.indexed)
-                                          for (final (i, s) in group.indexed)
-                                            Positioned(
-                                              key: ValueKey((
-                                                s.kind,
-                                                s.row['id'],
-                                                ids.isEmpty ? null : ids[g],
-                                              )),
-                                              left:
-                                                  2 +
-                                                  x[g] +
-                                                  widths[g] *
-                                                      lanes[g][i].lane /
-                                                      lanes[g][i].count,
-                                              width:
-                                                  widths[g] /
-                                                      lanes[g][i].count -
-                                                  4,
-                                              top: y(s.span.$1),
-                                              height: math.max(
-                                                48.0,
-                                                (s.span.$2 - s.span.$1) *
-                                                        scale /
-                                                        60 -
+                                          for (final (g, group)
+                                              in groups.indexed)
+                                            for (final (i, s) in group.indexed)
+                                              Positioned(
+                                                key: ValueKey((
+                                                  s.kind,
+                                                  s.row['id'],
+                                                  ids.isEmpty ? null : ids[g],
+                                                )),
+                                                left:
+                                                    2 +
+                                                    x[g] +
+                                                    widths[g] *
+                                                        lanes[g][i].lane /
+                                                        lanes[g][i].count,
+                                                width:
+                                                    widths[g] /
+                                                        lanes[g][i].count -
                                                     4,
+                                                top: y(s.span.$1),
+                                                height: math.max(
+                                                  48.0,
+                                                  (s.span.$2 - s.span.$1) *
+                                                          scale /
+                                                          60 -
+                                                      4,
+                                                ),
+                                                child: _TimeBlock(s, w, day),
                                               ),
-                                              child: _TimeBlock(s, w, day),
-                                            ),
-                                        if (today &&
-                                            minuteNow >= start &&
-                                            minuteNow < end)
-                                          Positioned(
-                                            top: y(minuteNow),
-                                            left: 0,
-                                            right: 0,
-                                            child: IgnorePointer(
-                                              child: Row(
-                                                children: [
-                                                  CircleAvatar(
-                                                    radius: 4,
-                                                    backgroundColor: c.error,
-                                                  ),
-                                                  Expanded(
-                                                    child: Container(
-                                                      height: 2,
-                                                      color: c.error,
+                                          if (today &&
+                                              minuteNow >= start &&
+                                              minuteNow < end)
+                                            Positioned(
+                                              top: y(minuteNow),
+                                              left: 0,
+                                              right: 0,
+                                              child: IgnorePointer(
+                                                child: Row(
+                                                  children: [
+                                                    CircleAvatar(
+                                                      radius: 4,
+                                                      backgroundColor: c.error,
                                                     ),
-                                                  ),
-                                                ],
+                                                    Expanded(
+                                                      child: Container(
+                                                        height: 2,
+                                                        color: c.error,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
                                               ),
                                             ),
-                                          ),
-                                      ],
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                          ],
+                              const SizedBox(width: 8),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
+                ],
                 const SliverToBoxAdapter(
                   child: SafeArea(top: false, child: SizedBox(height: 32)),
                 ),
@@ -1024,6 +1209,119 @@ class _Grid extends CustomPainter {
       old.color != color;
 }
 
+class _AgendaSlot extends StatelessWidget {
+  const _AgendaSlot(this.slot, this.work, this.team);
+  final _Slot slot;
+  final _WorkspaceState work;
+  final bool team;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final r = slot.row;
+    final onsite = slot.kind == _Kind.onsite;
+    final accent = _entryAccent(c, r, slot.kind);
+    final fields = onsite ? work.dutyFields(r) : <String>{};
+    if (fields.length > 1) fields.remove(r['type'] ?? r['status']);
+    final place = fields.firstOrNull;
+    final span = slot.timed
+        ? '${_minuteLabel(slot.span.$1)} – ${_minuteLabel(slot.span.$2)}'
+        : slot.when;
+    final phase = onsite ? work.dutyPhase([r], now()) : '';
+    final meta = <String>{
+      if (onsite) ...fields.skip(1),
+      if (!onsite && r['project'] != null) work.project(r['project']),
+      if (!onsite && slot.kind == _Kind.activity && r['category'] != null)
+        r['category'],
+    }..removeAll([slot.title, r['title'] ?? '']);
+    final showCrew = onsite || team && slot.people.isNotEmpty;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: Color.alphaBlend(accent.withValues(alpha: .085), c.surface),
+        borderRadius: BorderRadius.circular(14),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: slot.open,
+          child: CustomPaint(
+            painter: _EntryEdge(accent, onsite || slot.kind == _Kind.event),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(18, 10, 12, showCrew ? 2 : 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      PhosphorIcon(slot.kind.icon, size: 16, color: accent),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          '$span · ${onsite ? phase : slot.kind.label}',
+                          style: times.copyWith(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 12,
+                            color: accent,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        Icons.chevron_right,
+                        size: 18,
+                        color: c.onSurfaceVariant,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    place ?? slot.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: _homeText(16),
+                  ),
+                  if (onsite &&
+                      slot.title != place &&
+                      slot.title != r['type'] &&
+                      slot.title != r['status'])
+                    Text(
+                      slot.title,
+                      style: _homeText(13, color: c.onSurfaceVariant),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  if (meta.isNotEmpty)
+                    Text(
+                      meta.join(' · '),
+                      style: _homeText(12, color: c.onSurfaceVariant),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  if (showCrew)
+                    Row(
+                      children: [
+                        _Crew(work, slot.people, showSolo: true),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            slot.people.length == 1
+                                ? work.name(slot.people.first)
+                                : '${slot.people.length} ${onsite ? 'engineers' : 'members'}',
+                            style: _homeText(12, color: c.onSurfaceVariant),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _TimeBlock extends StatelessWidget {
   const _TimeBlock(this.slot, this.work, this.day);
   final _Slot slot;
@@ -1039,9 +1337,8 @@ class _TimeBlock extends StatelessWidget {
     final names = slot.people.map(work.name).toList();
     final c = Theme.of(context).colorScheme;
     final dark = c.brightness == Brightness.dark;
-    final accent = dark
-        ? Color.lerp(slot.kind.color, Colors.white, .63)!
-        : slot.kind.color;
+    final accent = _entryAccent(c, slot.row, slot.kind);
+    final scheduled = slot.kind == _Kind.event || slot.kind == _Kind.onsite;
     final tint = Color.alphaBlend(
       accent.withValues(
         alpha: past
@@ -1062,96 +1359,98 @@ class _TimeBlock extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: slot.open,
-          child: Container(
-            decoration: BoxDecoration(
-              border: Border(
-                left: BorderSide(
-                  width: 3,
-                  color: accent.withValues(alpha: past ? .55 : 1),
-                ),
-              ),
+          child: CustomPaint(
+            painter: _EntryEdge(
+              accent.withValues(alpha: past ? .65 : 1),
+              scheduled,
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-            child: LayoutBuilder(
-              builder: (context, b) {
-                final line = MediaQuery.textScalerOf(context).scale(15) * 1.2;
-                final showPeople =
-                    !work.columns &&
-                    work.teamCalendar &&
-                    names.isNotEmpty &&
-                    b.maxHeight >= line * 2 + 36;
-                final showTime = b.maxHeight >= line * 2;
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: b.maxHeight < line * 3
-                      ? MainAxisAlignment.center
-                      : MainAxisAlignment.start,
-                  children: [
-                    if (showTime) ...[
-                      Row(
-                        children: [
-                          PhosphorIcon(slot.kind.icon, color: accent, size: 14),
-                          const SizedBox(width: 4),
-                          Expanded(
-                            child: FittedBox(
-                              alignment: Alignment.centerLeft,
-                              fit: BoxFit.scaleDown,
-                              child: Text(
-                                b.maxWidth > 192
-                                    ? '${slot.kind.label} · ${slot.when}'
-                                    : slot.when,
-                                style: times.copyWith(
-                                  fontSize: 12,
-                                  height: 1.1,
-                                  fontWeight: FontWeight.w600,
-                                  color: accent,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(scheduled ? 12 : 9, 5, 6, 5),
+              child: LayoutBuilder(
+                builder: (context, b) {
+                  final line = MediaQuery.textScalerOf(context).scale(15) * 1.2;
+                  final showPeople =
+                      !work.columns &&
+                      work.teamCalendar &&
+                      names.isNotEmpty &&
+                      b.maxHeight >= line * 2 + 36;
+                  final showTime = b.maxHeight >= line * 2;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: b.maxHeight < line * 3
+                        ? MainAxisAlignment.center
+                        : MainAxisAlignment.start,
+                    children: [
+                      if (showTime) ...[
+                        Row(
+                          children: [
+                            PhosphorIcon(
+                              slot.kind.icon,
+                              color: accent,
+                              size: 14,
+                            ),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: FittedBox(
+                                alignment: Alignment.centerLeft,
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  b.maxWidth > 192
+                                      ? '${slot.kind.label} · ${slot.when}'
+                                      : slot.when,
+                                  style: times.copyWith(
+                                    fontSize: 12,
+                                    height: 1.1,
+                                    fontWeight: FontWeight.w600,
+                                    color: accent,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
+                        SizedBox(height: b.maxHeight >= line * 3 ? 6 : 2),
+                      ],
+                      Flexible(
+                        child: Text(
+                          slot.title,
+                          maxLines:
+                              b.maxHeight >= line * 3 + (showPeople ? 36 : 6)
+                              ? 2
+                              : 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: _homeText(
+                            15,
+                            color: c.onSurface,
+                          ).copyWith(fontWeight: FontWeight.w600),
+                        ),
                       ),
-                      SizedBox(height: b.maxHeight >= line * 3 ? 6 : 2),
-                    ],
-                    Flexible(
-                      child: Text(
-                        slot.title,
-                        maxLines:
-                            b.maxHeight >= line * 3 + (showPeople ? 36 : 6)
-                            ? 3
-                            : 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: _homeText(
-                          15,
-                          color: c.onSurface,
-                        ).copyWith(fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                    if (showPeople) ...[
-                      const SizedBox(height: 6),
-                      Row(
-                        children: [
-                          SizedBox.square(
-                            dimension: 22,
-                            child: work.face(slot.people.first),
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              names.length == 1
-                                  ? names.first
-                                  : '${names.first} +${names.length - 1}',
-                              style: _homeText(12, color: c.onSurfaceVariant),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                      if (showPeople) ...[
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            SizedBox.square(
+                              dimension: 22,
+                              child: work.face(slot.people.first),
                             ),
-                          ),
-                        ],
-                      ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                names.length == 1
+                                    ? names.first
+                                    : '${names.first} +${names.length - 1}',
+                                style: _homeText(12, color: c.onSurfaceVariant),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ],
-                  ],
-                );
-              },
+                  );
+                },
+              ),
             ),
           ),
         ),

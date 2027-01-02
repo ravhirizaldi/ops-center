@@ -243,7 +243,7 @@ export default function Board({
   allColumns,
   ...options
 }: Options & { rows: Row[]; allColumns: boolean }) {
-  const { me, data, save, admin } = useOps()
+  const { me, data, move: moveTask, admin } = useOps()
   const { boards, set } = useUI()
   const layout: NonNullable<typeof boards>[string] = boards?.[me.id] ?? {
     columns: [],
@@ -279,13 +279,6 @@ export default function Board({
   }
   async function move(row: Row, stage: Stage, before?: string) {
     if (!admin && stage === 'Cancelled') return
-    if (row.status !== stage) {
-      try {
-        await save('tasks', { ...row, status: stage })
-      } catch {
-        return
-      }
-    }
     const cards = data.tasks
       .filter((t) => t.id !== row.id)
       .sort((a, b) => rank(a) - rank(b))
@@ -297,6 +290,13 @@ export default function Board({
     const index = before ? cards.indexOf(before) : -1
     cards.splice(index < 0 ? cards.length : index, 0, row.id)
     update({ cards })
+    if (row.status === stage) return
+    try {
+      await moveTask('tasks', row, { status: stage })
+    } catch {
+      const latest = useUI.getState().boards?.[me.id]
+      if (latest?.cards === cards) update({ cards: layout.cards })
+    }
   }
   return (
     <DndContext

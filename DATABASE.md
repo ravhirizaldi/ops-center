@@ -4,6 +4,12 @@ The Drizzle schema lives in `apps/api/src/db/schema.ts`. SQL migrations and Driz
 
 ## Relations
 
+- `0044` adds versioned `ssh_preferences` keyed by account. Host-specific overrides, project ID, network settings and recording defaults live in the validated host profile.
+- `0043` adds an optional credential project FK and `ssh_logs` metadata with owner, version, expiry, title and explicit workspace sharing. Private R2 objects under `ssh-logs/<id>` use the vault key with owner and ID as associated data. Reads exclude expired rows immediately. Hourly cleanup removes expired objects then rows; general attachment cleanup excludes this prefix.
+- `0042` adds owner/version-scoped `ssh_credentials` (AES-256-GCM ciphertext, per-record random IV, owner and ID as associated data) and `ssh_hosts` (profile JSON, credential FK, optional jump FK and pinned SHA-256 host key). Both are outside the generic record and workspace projections. Selected access is a union of member IDs and live Directory team memberships. Archiving an unused credential clears its sealed value. Mutations and private audit entries are batched. Back up the vault key independently of D1; replacing it without re-encryption makes existing credentials unreadable.
+
+`0039_milky_doctor_spectrum.sql` adds `meeting_minutes` keyed by event and revision. The document stores meeting details, branding references, parties, notes, actions and signature layout. The latest draft is updated with an observed version guard. Finalization locks it; revision creation inserts a copy and continues the version sequence. Every save batches a metadata-only audit. Existing `schedules.minutes` remains the seed for events without a document. Document writes never update the event version or attendance.
+
 `schedules.status` uses UTC start-inclusive, end-exclusive intervals. Each minute the Worker advances active Scheduled/Confirmed rows to In Progress or directly to Completed if the end has passed. In Progress also closes at the end. One D1 transaction records the system audit and increments each changed version. Archived, Completed and Cancelled rows are skipped. No Daily entries or task changes are generated.
 
 - `0037` indexes `daily_activities(event, member, date)`. `0038` prevents a second unarchived log for that key on insert, relink or restore, without rewriting historical split logs. Archiving releases the slot. Task links remain many-to-one. Task resolution is projected from the latest transition to Done in `activity_logs`, only while Done.
@@ -60,7 +66,11 @@ Updates require the observed `version`. A stale concurrent update violates the n
 
 `app_settings` is the sole business configuration table. Keys, defaults and validation are defined in `packages/shared/src/index.ts`. Each row has JSON `value`, `data_type`, `category`, description, public flag and update metadata. Unset keys use their validated defaults. Only the app name and active dedicated branding logo are projected publicly. All other settings require sign-in. No secrets belong here. Use the administrator interface to preserve audit history and notify open clients.
 
-`timezone` defaults to `Asia/Jakarta`. Other settings cover branding, date/time format, business hours, working days, project defaults, priorities, reminder offsets, overlap policy, standby categories, notifications and uploads. Session duration is constrained to 1–72 hours and applies to new sessions. Files have a configurable 1–20 MB limit.
+`timezone` defaults to `Asia/Jakarta`. Other settings cover branding, date/time format, business hours, working days, project defaults, priorities, reminder offsets, overlap policy, standby categories, notifications and uploads. Web sessions last 1–72 hours. New Android sessions last seven days, capped by exception expiry. Files have a configurable 1–20 MB limit.
+
+`0040_dapper_umar.sql` links Android sessions to `phones` and adds `pagerOnly`. Each phone is a member-specific enrollment, not a permanent hardware identifier. Keep its verification key private. Health snapshots are replaced in place; receipt times, approvals, pending commands and audit history are distinct. Legacy sessions keep their expiry and are enrolled by existing key. Reinstallation with new keys creates a new enrollment.
+
+`0041_quick_millenium_guard.sql` maps each onsite assignment and workspace date to one task (`duty_tasks`). `team_work` stores shared invitations, unique per task, engineer and date. Only saving an actual Daily Activity consumes a matching invitation and contributes to reports. No historical backfill.
 
 ## Project and document migration
 

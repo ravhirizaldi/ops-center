@@ -250,6 +250,11 @@ Future<void> _aboutOrbitail(
         const SizedBox(height: 8),
         _WorkspaceIdentity(settings, logo, license: true),
         const Divider(height: 32),
+        OutlinedButton.icon(
+          onPressed: () => _showUpdate(c, refresh: true),
+          icon: const PhosphorIcon(PhosphorIconsBold.arrowsClockwise, size: 18),
+          label: const Text('Check for updates'),
+        ),
         Wrap(
           alignment: WrapAlignment.spaceBetween,
           crossAxisAlignment: WrapCrossAlignment.center,

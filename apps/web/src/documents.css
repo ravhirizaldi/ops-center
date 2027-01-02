@@ -4,6 +4,27 @@
 .documentLibrary > .toolbar {
   flex-wrap: wrap;
 }
+.main .recordDesk .documentLibrary .documentGrid {
+  gap: 0;
+  padding: 0;
+  scrollbar-gutter: auto;
+}
+.recordDesk .documentTile {
+  border-inline-end: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.recordDesk .documentTile .tileOpen {
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+}
+.recordDesk .documentTile .tileOpen:focus-visible {
+  outline-offset: -3px;
+}
+.recordDesk .documentTile .tileArt {
+  max-height: 128px;
+  width: 100%;
+}
 .documentLibrary > .toolbar .ant-input-affix-wrapper {
   flex: 1 1 210px;
   max-width: none;
@@ -419,9 +440,6 @@
   border-top: 1px solid var(--line);
   background: var(--paper);
 }
-.filePreview :is(.previewTitle, .ant-modal-footer) .ant-btn {
-  border-radius: 24px;
-}
 .filePreview .ant-modal-footer .ant-btn + .ant-btn {
   margin: 0;
 }
@@ -507,9 +525,9 @@
 }
 .previewInfo {
   order: 1;
-  flex: 0 0 300px;
+  flex: 0 0 var(--detail-panel-width);
   overflow: auto;
-  padding: 0 18px 18px;
+  padding: 0 16px 16px;
   background: var(--paper);
   color: var(--ink);
   border-left: 1px solid var(--line);

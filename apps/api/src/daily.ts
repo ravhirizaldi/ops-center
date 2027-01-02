@@ -88,7 +88,41 @@ export async function saveDaily(c: Ctx) {
     fail(400, 'Choose a configured request source')
   if (data.category !== old?.category && !config.activityCategories.includes(data.category))
     fail(400, 'Choose a configured activity category')
+  if (data.event && !data.task) {
+    const auto = await db
+      .prepare(
+        "SELECT d.task FROM duty_tasks d JOIN tasks t ON t.id=d.task WHERE duty=? AND date=? AND t.archived=0 AND t.status!='Cancelled'",
+      )
+      .bind(data.event, data.date)
+      .first<string>('task')
+    if (auto) data.task = auto
+  }
   const task = data.task ? await read(db, 'tasks', data.task) : null
+  const invitation = raw.invitation ? z.string().max(36).parse(raw.invitation) : null
+  if (
+    invitation &&
+    (old ||
+      !task ||
+      task.archived ||
+      task.status === 'Cancelled' ||
+      !people(task).includes(me.id) ||
+      !(await db
+        .prepare('SELECT 1 FROM team_work WHERE id=? AND member=? AND task=? AND date=?')
+        .bind(invitation, me.id, task.id, data.date)
+        .first()))
+  )
+    fail(409, 'Reopen the invitation and keep its task and date.')
+  if (invitation) {
+    const event = await db
+      .prepare(
+        "SELECT s.id FROM duty_tasks d JOIN schedules s ON s.id=d.duty WHERE d.task=? AND d.date=? AND s.archived=0 AND s.status!='Cancelled'",
+      )
+      .bind(data.task, data.date)
+      .first<string>('id')
+    if (event) data.event = event
+    if (dayBounds(data.date, config.timezone).start > new Date().toISOString())
+      fail(400, 'Wait until the work date.')
+  }
   if (task && (task.id !== old?.task || data.project !== old?.project)) {
     if (task.archived) fail(409, 'Archived task')
     if (data.project && data.project !== task.project) fail(400, 'Task does not belong to this project')
@@ -145,8 +179,20 @@ export async function saveDaily(c: Ctx) {
           )
           .bind(...values, old.version, id)
       : db
-          .prepare(`INSERT INTO daily_activities(id,member,${keys}) VALUES(?,?,${keys.map(() => '?')})`)
-          .bind(id, member, ...values),
+          .prepare(
+            `INSERT INTO daily_activities(id,member,${keys}) VALUES(?,CASE WHEN ? IS NULL OR EXISTS(SELECT 1 FROM team_work w JOIN tasks t ON t.id=w.task WHERE w.id=? AND w.member=? AND w.task=? AND w.date=? AND t.version=? AND NOT EXISTS(SELECT 1 FROM daily_activities a WHERE a.member=w.member AND a.task=w.task AND a.date=w.date AND a.archived=0)) THEN ? END,${keys.map(() => '?')})`,
+          )
+          .bind(
+            id,
+            invitation,
+            invitation,
+            member,
+            data.task ?? null,
+            data.date,
+            task?.version ?? null,
+            member,
+            ...values,
+          ),
     log(db, me.id, old ? 'Edited activity' : 'Logged work', 'daily', id, old, row),
     ...notify(
       c,
@@ -158,6 +204,12 @@ export async function saveDaily(c: Ctx) {
     ),
     reopen(db, row),
   ]
+  if (data.task)
+    writes.push(
+      db
+        .prepare('DELETE FROM team_work WHERE member=? AND task=? AND date=?')
+        .bind(member, data.task, data.date),
+    )
   if (old && old.date !== row.date) writes.push(reopen(db, old))
   if (old) writes.push(db.prepare('DELETE FROM daily_references WHERE activity=?').bind(id))
   if (links.length)

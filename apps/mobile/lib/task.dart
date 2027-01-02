@@ -570,6 +570,122 @@ class _TaskPreview extends StatefulWidget {
 }
 
 class _TaskPreviewState extends State<_TaskPreview> {
+  Future<void> teamLog() async {
+    final people = <String>{
+      task['assignee'],
+      ...List<String>.from(task['collaborators']),
+    };
+    final chosen = people.toSet();
+    var summary = task['title'] as String;
+    var day = now(),
+        start = now().subtract(const Duration(hours: 1)),
+        end = now();
+    var sending = false;
+    final time = DateFormat('HH:mm');
+    await workSheet<void>(
+      context,
+      'Log team activity',
+      (_) => StatefulBuilder(
+        builder: (c, update) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextFormField(
+              initialValue: summary,
+              maxLength: 150,
+              decoration: const InputDecoration(labelText: 'Work summary'),
+              onChanged: (v) => summary = v,
+            ),
+            for (final id in people)
+              CheckboxListTile(
+                title: Text(work.name(id)),
+                value: chosen.contains(id),
+                onChanged: sending
+                    ? null
+                    : (v) => update(() {
+                        if (v == true) {
+                          chosen.add(id);
+                        } else {
+                          chosen.remove(id);
+                        }
+                      }),
+              ),
+            Wrap(
+              children: [
+                for (final label in ['Date', 'Start', 'End'])
+                  TextButton(
+                    onPressed: sending
+                        ? null
+                        : () async {
+                            final result = await pickMoment(
+                              c,
+                              label,
+                              label == 'Date'
+                                  ? day
+                                  : label == 'Start'
+                                  ? start
+                                  : end,
+                              time: label != 'Date',
+                              latest: label == 'Date' ? now() : null,
+                            );
+                            if (result == null || !c.mounted) return;
+                            update(() {
+                              if (label == 'Date') {
+                                day = result;
+                              } else if (label == 'Start') {
+                                start = result;
+                              } else {
+                                end = result;
+                              }
+                            });
+                          },
+                    child: Text(
+                      '$label · ${label == 'Date' ? dateKey(day) : time.format(label == 'Start' ? start : end)}',
+                    ),
+                  ),
+              ],
+            ),
+            FilledButton(
+              onPressed: sending || chosen.isEmpty
+                  ? null
+                  : () async {
+                      update(() => sending = true);
+                      try {
+                        await api(
+                          'team-work',
+                          method: 'POST',
+                          body: {
+                            'task': task['id'],
+                            'version': task['version'],
+                            'members': chosen.toList(),
+                            'title': summary,
+                            'date': dateKey(day),
+                            'startTime': time.format(start),
+                            'endTime': time.format(end),
+                          },
+                        );
+                        if (c.mounted) Navigator.pop(c);
+                        if (mounted) {
+                          notify(
+                            context,
+                            'Sent for confirmation',
+                            kind: Notice.success,
+                          );
+                        }
+                      } catch (e) {
+                        if (c.mounted) {
+                          update(() => sending = false);
+                          notify(c, message(e));
+                        }
+                      }
+                    },
+              child: const Text('Send for confirmation'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   late final work = widget.work;
   late RowData task = widget.task;
   bool busy = false;
@@ -599,28 +715,37 @@ class _TaskPreviewState extends State<_TaskPreview> {
 
   Future<void> update(RowData changes) async {
     if (busy || !work.canEditTask(task)) return;
+    final previous = task;
+    var applied = false;
     setState(() {
+      task = {...previous, ...changes};
       busy = true;
       error = null;
     });
     try {
-      final saved = await api(
+      final ack = await api(
         'tasks/${task['id']}',
         method: 'PUT',
-        body: {...task, ...changes},
+        live: true,
+        body: {'version': previous['version'], ...changes},
       );
+      final saved = {...previous, ...changes, 'version': ack['version']};
+      applied = ack['id'] == previous['id'] && work.applyMoveDelta(ack);
       if (mounted && (saved['version'] ?? 0) >= (task['version'] ?? 0)) {
         setState(() => task = saved);
       }
-      if (work.mounted) work.load();
     } catch (e) {
       if (mounted) {
-        setState(() => error = message(e));
+        setState(() {
+          if (task['version'] == previous['version']) task = previous;
+          error = message(e);
+        });
       } else if (work.mounted) {
         notify(work.context, message(e), kind: Notice.error);
       }
     } finally {
       if (mounted) setState(() => busy = false);
+      if (!applied && work.mounted) work.load(silent: true, workOnly: true);
     }
   }
 
@@ -906,6 +1031,11 @@ class _TaskPreviewState extends State<_TaskPreview> {
     final footer = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (editable && task['status'] != 'Cancelled')
+          TextButton(
+            onPressed: busy ? null : teamLog,
+            child: const Text('Log team activity'),
+          ),
         if (error != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
@@ -1040,8 +1170,9 @@ class _TaskEditorState extends State<_TaskEditor> with WidgetsBindingObserver {
     final raw = await readDraft(_draftKey);
     if (!mounted || raw == null) return;
     try {
-      if (raw == initial) return;
-      final data = jsonDecode(raw) as RowData;
+      if (raw == initial || jsonEncode(fields) != initial) return;
+      final data = recordDraft(context, row, raw);
+      if (data == null) return;
       title.text = data['title'] ?? title.text;
       description.text = data['description'] ?? description.text;
       assignee = data['assignee'] ?? assignee;

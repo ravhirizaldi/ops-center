@@ -247,12 +247,14 @@ class _DiscoveryPageState extends State<_DiscoveryPage> {
   void initState() {
     super.initState();
     refreshSignal.addListener(_onRefresh);
+    if (inbox || search) inboxSignal.addListener(_onRefresh);
     if (!search) load();
   }
 
   @override
   void dispose() {
     refreshSignal.removeListener(_onRefresh);
+    inboxSignal.removeListener(_onRefresh);
     delay?.cancel();
     input.dispose();
     super.dispose();
@@ -644,6 +646,7 @@ class _DiscoveryPageState extends State<_DiscoveryPage> {
         await api(
           'notifications/${item?['notice'] ?? 'all'}',
           method: 'PUT',
+          live: true,
           body: {},
         );
         if (!mounted) return;

@@ -1,4 +1,5 @@
 import { useSearchParams } from 'react-router'
+import { demoHostname } from '@ops/shared'
 import { z } from 'zod'
 import type { TableProps } from 'antd'
 
@@ -6,8 +7,43 @@ type Changes = Record<string, string | number | undefined>
 
 // A phone can cross the tablet breakpoint in landscape.
 export const phoneDevice = /iPhone|iPod|Android.+Mobile/i.test(navigator.userAgent)
+export const desktopSSH =
+  !phoneDevice &&
+  !/iPad|Android/i.test(navigator.userAgent) &&
+  !(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) &&
+  location.hostname !== demoHostname
+export const labApps = (
+  [
+    {
+      id: 'cookbook',
+      title: 'Command Cookbook',
+      image: 'lab-console',
+      keywords: 'commands runbooks',
+      linkable: true,
+      desktopOnly: false,
+    },
+    {
+      id: 'calculators',
+      title: 'Calculators',
+      image: 'lab-tools',
+      keywords: 'engineering calculators tools',
+      linkable: true,
+      desktopOnly: false,
+    },
+    {
+      id: 'ssh',
+      title: 'SSH Console',
+      image: 'lab-ssh',
+      keywords: 'terminal hosts keys connections',
+      linkable: false,
+      desktopOnly: true,
+    },
+  ] as const
+).filter((app) => !app.desktopOnly || desktopSSH)
 export const directoryTabs = ['users', 'teams', 'clients', 'upstreams'] as const
 export const directoryPath = (tab = 'users') => `/directory?tab=${tab}`
+export const milestonePath = (project?: string | null, id?: string) =>
+  project ? `/projects/${project}?tab=milestones${id ? `&milestone=${id}` : ''}` : '/projects'
 export const labScopes = (team: boolean) => [
   'Mine',
   ...(team ? ['Team'] : []),

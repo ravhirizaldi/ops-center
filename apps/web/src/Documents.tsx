@@ -756,7 +756,7 @@ export default function Documents({ project }: { project: Row }) {
         />
       )}
       {selected && !error ? (
-        <Suspense fallback={<Loading />}>
+        <Suspense fallback={<Loading floating />}>
           <Preview
             doc={selected}
             gallery={gallery}

@@ -1,5 +1,12 @@
 import { calculatorKeys, calculators, kinds, labels, type Data, type Kind, type Row } from '@ops/shared'
-import { directoryTabs, directoryPath, settingsSections, labScopes } from './navigation'
+import {
+  labApps,
+  directoryTabs,
+  directoryPath,
+  milestonePath,
+  settingsSections,
+  labScopes,
+} from './navigation'
 import { recipes } from './labRecipes'
 import { api, titleOf, type Ops } from './store'
 import { z } from 'zod'
@@ -84,6 +91,7 @@ export function searchMenus(query: string, { admin, phone, me, data }: Ops) {
   )
   if (admin) {
     add('System', '/administration?tab=info', 'Administration')
+    add('Android devices & approvals', '/administration?tab=devices', 'Administration')
     add('Audit log', '/administration?tab=audit', 'Administration')
   }
   for (const [id, label] of Object.entries(settingsSections))
@@ -94,8 +102,7 @@ export function searchMenus(query: string, { admin, phone, me, data }: Ops) {
         'Settings',
         id === 'personal' ? 'Dark mode theme preferences' : '',
       )
-  add('Engineering calculators', '/labs/calculators', 'Engineering Labs', 'All calculators')
-  add('Command Cookbook', '/labs/cookbook', 'Engineering Labs', 'Commands runbooks')
+  for (const app of labApps) add(app.title, `/labs/${app.id}`, 'Engineering Labs', app.keywords)
   const team = data.teams.some((t) => t.id === me.team && !t.archived)
   for (const scope of labScopes(team))
     add(`${scope} · Saved work`, `/labs?scope=${scope}`, 'Engineering Labs', 'calculations commands')
@@ -166,7 +173,7 @@ export function searchRecords(data: Data, query: string, open: (kind: Kind, id: 
               ? 2
               : 3
       results.push({
-        path: `/${kind}/${r.id}`,
+        path: kind === 'milestones' ? milestonePath(r.project, r.id) : `/${kind}/${r.id}`,
         label,
         rank: rank + (r.archived ? 4 : 0),
         detail:

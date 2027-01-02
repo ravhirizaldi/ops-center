@@ -1,11 +1,28 @@
 .main .workOrbit {
+  --orbit-ink: white;
+  --orbit-muted: #f2edff;
+  --orbit-control: #28194e8c;
+  --orbit-hover: #ffffff24;
+  --orbit-focus: #ffc77e;
   position: relative;
   isolation: isolate;
   display: flex;
   align-items: center;
   gap: 12px;
-  color: white;
+  color: var(--orbit-ink);
   background: linear-gradient(110deg, #271b4f, #6042a3 60%, #422778);
+}
+.ant-app:not(.dark) .main .workOrbit:not(.renewalPeriod) {
+  --orbit-ink: var(--ink);
+  --orbit-muted: #554c74;
+  --orbit-control: #49309312;
+  --orbit-hover: #4930931a;
+  --orbit-focus: var(--blue);
+  background: linear-gradient(105deg, #f2efff, #e8e4fb 55%, #f0edff);
+  box-shadow: inset 0 -1px #49309314;
+}
+.ant-app:not(.dark) .workOrbit:not(.renewalPeriod)::before {
+  opacity: 0.62;
 }
 .workOrbit::before {
   content: '';
@@ -24,8 +41,8 @@
 }
 .main .workOrbit .ant-segmented {
   padding: 4px;
-  color: #f5f1ff;
-  background: #28194e8c;
+  color: light-dark(var(--orbit-muted), #f5f1ff);
+  background: var(--orbit-control);
   border-radius: 13px;
 }
 .main .workOrbit .ant-segmented-item-selected {
@@ -35,23 +52,39 @@
 }
 .main .workOrbit .ant-segmented-item:not(.ant-segmented-item-selected):hover,
 .workOrbit .ant-btn-text:not(:disabled):hover {
-  color: white;
-  background: #ffffff24;
+  color: var(--orbit-ink);
+  background: var(--orbit-hover);
 }
 .main .workOrbit .ant-btn-primary,
 .main .phoneOrbit .ant-btn-primary {
   background: #baf6e5;
   border-color: transparent;
   color: #241949;
-  font-weight: 650;
-  border-radius: 20px;
+  font-weight: 600;
 }
 .main .workOrbit .ant-btn-primary:hover {
   background: #ddfff5;
   color: #241949;
 }
+.ant-app:not(.dark) .main .workOrbit .ant-btn-primary:not(:disabled) {
+  background: var(--blue);
+  color: white;
+}
+.ant-app:not(.dark) .main .workOrbit .ant-btn-primary:not(:disabled):hover {
+  background: #493093;
+}
+.ant-app:not(.dark) .main .workOrbit .ant-btn-default {
+  color: var(--ink);
+  background: #ffffffa6;
+  border-color: #cfc8e8;
+}
+.ant-app:not(.dark) .main .workOrbit .ant-btn-default:not(:disabled):hover {
+  color: var(--blue);
+  background: white;
+  border-color: var(--blue);
+}
 .workOrbit :focus-visible {
-  outline: 2px solid #ffc77e;
+  outline: 2px solid var(--orbit-focus);
   outline-offset: 2px;
 }
 .main > .page.workDesk {
@@ -61,19 +94,12 @@
   container-type: inline-size;
 }
 .main > .workDesk:has(> .workSidebar) {
-  --sidebar-width: 210px;
+  --sidebar-width: var(--work-panel-width);
   grid-template-columns: 0px minmax(0, 1fr);
   overflow: clip;
 }
 .main > .workDesk:has(> .workSidebar:not([inert])) {
   grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
-}
-.main > .workDesk:not(.calendarDesk) {
-  padding-top: 16px;
-  gap: 12px 0;
-}
-.main > .workDesk:not(.calendarDesk):has(> .workSidebar:not([inert])) {
-  column-gap: 12px;
 }
 @media (prefers-reduced-motion: no-preference) {
   .main > .workDesk:has(> .workSidebar) {
@@ -103,14 +129,22 @@
   min-height: 0;
   overflow: hidden;
   background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 16px;
+  border-inline-end: 1px solid var(--line);
 }
 .workSidebar[inert] {
   visibility: hidden;
 }
+.filterHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px 8px 16px;
+  border-bottom: 1px solid var(--line);
+}
 .sideContent {
   flex: 1;
+  min-height: 0;
+  overscroll-behavior: contain;
   padding: 12px;
   overflow: auto;
 }
@@ -130,10 +164,6 @@
   margin-top: 16px;
   border-top: 1px solid var(--line);
 }
-.taskOrbit {
-  padding: 12px 20px;
-  border-radius: 20px;
-}
 .orbitTitle {
   display: flex;
   align-items: center;
@@ -148,7 +178,7 @@
   margin: 0 0 3px;
 }
 .orbitTitle span {
-  color: #f2edff;
+  color: var(--orbit-muted);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
@@ -156,6 +186,42 @@
   gap: 8px;
   flex: none;
   overflow: visible;
+}
+.shell .main:has(> .page > .deskBanner) {
+  padding: 0;
+}
+.main > .page:has(> .deskBanner) {
+  gap: 0;
+  background: var(--paper);
+}
+.main .deskBanner {
+  flex: none;
+  flex-wrap: wrap;
+  padding: 9px 16px;
+}
+.deskBanner .orbitTitle img {
+  width: 52px;
+  height: 48px;
+}
+.deskBanner .orbitTitle h1 {
+  font-size: 24px;
+}
+.deskBanner .orbitTitle > h1 {
+  margin: 0;
+}
+.deskBanner .teamReview {
+  color: var(--orbit-ink);
+  background: var(--orbit-control);
+  padding: 7px 12px;
+  border-radius: 9px;
+}
+.deskBanner .teamReview:hover {
+  background: var(--orbit-hover);
+}
+:is(.taskDesk, .directoryPage:not(.phoneCollection), .portfolio:not(.phoneCollection)) > .recordTable {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 .taskDesk .filters .ant-input-affix-wrapper {
   flex: 1 1 160px;
@@ -201,29 +267,29 @@
   font-weight: 600;
 }
 @container (max-width: 880px) {
-  .taskOrbit .orbitTitle img {
+  .renewalOrbit .orbitTitle img {
     width: 44px;
   }
   .taskDesk .filters .ant-input-affix-wrapper {
     max-width: none;
   }
-  .main .taskOrbit {
+  .main .renewalOrbit {
     padding: 10px 12px;
     gap: 8px;
     flex-wrap: wrap;
   }
-  .taskOrbit::before {
+  .renewalOrbit::before {
     display: none;
   }
-  .taskOrbit .ant-segmented-item-label {
+  .renewalOrbit .ant-segmented-item-label {
     padding-inline: 7px;
   }
 }
 @container (max-width: 760px) {
-  .taskOrbit .ant-segmented-item-icon {
+  .renewalOrbit .ant-segmented-item-icon {
     display: none;
   }
-  .taskOrbit .ant-segmented-item-icon + span {
+  .renewalOrbit .ant-segmented-item-icon + span {
     margin-inline-start: 0;
   }
 }

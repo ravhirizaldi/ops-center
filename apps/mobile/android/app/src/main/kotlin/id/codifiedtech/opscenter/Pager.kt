@@ -11,6 +11,8 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
 import android.os.Build
+import android.os.BatteryManager
+import android.util.Base64
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -54,11 +56,47 @@ class Pager : Service() {
         @Volatile var pageId: String? = null
         @Volatile var criticalPage: CriticalPage? = null
         @Volatile private var activeDrill: String? = null
+        @Volatile private var pendingPages = false
+        fun busyForUpdate() = pendingPages || activeDrill != null || criticalPage != null ||
+            pageId != null || System.currentTimeMillis() - tested in 0L..10000L
         @Volatile private var silenceUntil = 0L
         @Volatile private var silenced: String? = null
         @Volatile var foreground = false
         // Main thread only. Send an invalidation, never incident data.
         var onChange: ((Boolean) -> Unit)? = null
+        var onWorkspace: ((String) -> Unit)? = null
+        @Volatile private var liveSocket: WebSocket? = null
+        private val writes = mutableMapOf<String,(JSONObject) -> Unit>()
+        fun writeLive(request: okhttp3.Request, path: String, body: String, reply: (JSONObject) -> Unit) {
+            val ws = liveSocket
+            if (ws == null || !foreground ||
+                ws.request().header("Authorization") != request.header("Authorization")) {
+                reply(JSONObject().put("error","Reconnecting. Save again when connected."))
+                return
+            }
+            val id = java.util.UUID.randomUUID().toString()
+            val frame = JSONObject().put("id",id)
+                .put("time",request.header("X-Ops-Time")).put("signature",request.header("X-Ops-Signature"))
+            if (path.startsWith("notifications/")) frame.put("type","notice")
+                .put("record",path.substringAfter('/')).put("payload",body)
+            else frame.put("type","move").put("payload",JSONObject().put("kind","tasks")
+                .put("record",path.substringAfter('/')).put("changes",body))
+            if (!ws.send(frame.toString())) {
+                reply(JSONObject().put("error","Reconnecting. Save again when connected."))
+                return
+            }
+            writes[id] = reply
+            Handler(Looper.getMainLooper()).postDelayed({
+                writes.remove(id)?.invoke(JSONObject().put("error","Save timed out. Check the latest version."))
+            },12000L)
+        }
+        private fun disconnect(ws: WebSocket) {
+            if (liveSocket !== ws) return
+            liveSocket = null
+            val pending = writes.values.toList()
+            writes.clear()
+            pending.forEach { it(JSONObject().put("error","Connection lost. Check the latest version.")) }
+        }
         @Volatile var shown: CriticalPage? = null
             private set
         @Volatile var enabled = false
@@ -162,6 +200,29 @@ class Pager : Service() {
     private val expireSound = Runnable { stopSound() }
     private var servicePlayback = false
     private var checked = 0L
+    private var sampled = 0L
+    private var reported = 0L
+    private var previousHealth = ""
+    private var completed = ""
+    private var lastCommand = ""
+    private var lastLimitedPages = ""
+    private var nextSample = 60000L
+    private fun snapshot(now: Long): String? {
+        if (now-sampled < nextSample && completed.isEmpty()) return null
+        sampled = now
+        val battery = getSystemService(BatteryManager::class.java)
+        val level = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).takeIf { it in 0..100 } ?: -1
+        val charging = battery.isCharging
+        nextSample = if (level in 0..15 && !charging) 300000L else 60000L
+        val data = JSONObject(health(this).filterKeys { it in setOf("notifications","registered","channels",
+            "volume","maxVolume","dndOff","battery","fullScreen") })
+            .put("level",level).put("charging",charging).put("socket",liveSocket!=null)
+            .put("model","${Build.MANUFACTURER} ${Build.MODEL}".take(160)).put("platform",Build.VERSION.RELEASE)
+            .put("build","${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+        if (completed.isNotEmpty()) data.put("completed",completed)
+        val encoded = Base64.encodeToString(data.toString().toByteArray(),Base64.NO_WRAP)
+        return encoded.takeIf { it!=previousHealth || now-reported>=900000 }
+    }
     private var pending: ScheduledFuture<*>? = null
     private var retryDelay = 15000L
     private var socketRetry = 1000L
@@ -466,16 +527,38 @@ class Pager : Service() {
         mainExecutor.execute { if (!worker.isShutdown) onChange?.invoke(alertsOnly) }
     }
     private fun watch(device:Device) {
+        if (device.pagerOnly) return
         if(socket!=null) return
         socket = device.live.newWebSocket(device.request("live"), object: WebSocketListener() {
-            override fun onOpen(webSocket: WebSocket, response: Response) { wake(webSocket,false) }
-            override fun onMessage(webSocket: WebSocket, text: String) { wake(webSocket,false,text.startsWith("alerts:")) }
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                mainExecutor.execute {
+                    if (!worker.isShutdown && socket === webSocket) liveSocket = webSocket
+                }
+                wake(webSocket,false)
+            }
+            override fun onMessage(webSocket: WebSocket, text: String) {
+                if (text.startsWith("{")) {
+                    val reply = runCatching { JSONObject(text) }.getOrNull() ?: return
+                    mainExecutor.execute {
+                        if (liveSocket === webSocket) writes.remove(reply.optString("id"))?.invoke(reply)
+                    }
+                } else when (val scope = text.substringBefore(':')) {
+                    "star" -> return
+                    "minutes", "notice", "renewal", "move" -> mainExecutor.execute {
+                        if (socket === webSocket && foreground) {
+                            onWorkspace?.invoke(if (scope == "minutes" || text.startsWith("move:{")) text else scope)
+                        }
+                    }
+                    else -> wake(webSocket,false,text.startsWith("alerts:"))
+                }
+            }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) { wake(webSocket,true) }
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
                 webSocket.close(1000,null)
                 wake(webSocket,true)
             }
             private fun wake(ws: WebSocket, failed:Boolean, alertsOnly:Boolean=false) {
+                if (failed) mainExecutor.execute { disconnect(ws) }
                 runCatching { worker.execute {
                     if(socket==ws) {
                         if(failed) {
@@ -485,7 +568,7 @@ class Pager : Service() {
                         } else {
                             socketRetry=1000L
                             changed(alertsOnly)
-                            scheduleSync(300L)
+                            scheduleSync(if (alertsOnly) 0L else 300L)
                         }
                     }
                 } }
@@ -506,11 +589,29 @@ class Pager : Service() {
                 return
             }
             val session = device.prefs.getLong("expires",0)
-            val response = JSONObject(device.send(device.request("android/pager")))
+            val report = runCatching { snapshot(now) }.getOrNull()
+            val response = JSONObject(device.send(device.request("android/pager",health=report)))
             if(worker.isShutdown || session != device.prefs.getLong("expires",0)) return
+            if (report!=null) {
+                previousHealth=report
+                reported=now
+                completed=""
+            }
+            response.optJSONObject("command")?.let { command ->
+                val id=command.getString("id")
+                if (id!=lastCommand) {
+                    when (command.getString("action")) {
+                        "Recheck" -> { device.checkDevice(); checked=now }
+                        "Check update" -> runCatching { AppUpdates.requestCheck(applicationContext) }
+                    }
+                    lastCommand=id
+                }
+                completed=id
+            }
             enabled = response.getBoolean("enabled")
             lastSync = now
             val pages = response.getJSONArray("pages")
+            pendingPages = pages.length() > 0
             // Real incidents always take priority over a standby rehearsal.
             val drill=response.optJSONObject("drill")
             activeDrill=drill?.let { "drill:"+it.getString("id") }
@@ -520,6 +621,10 @@ class Pager : Service() {
                 pages.put(drill.put("id",activeDrill).put("severity","P1"))
             }
             val updates = response.getJSONArray("updates")
+            if (device.pagerOnly && lastLimitedPages != pages.toString()) {
+                lastLimitedPages = pages.toString()
+                changed(true)
+            }
             val current = mutableSetOf<String>()
             var urgent: String? = null
             var quiet = false
@@ -614,7 +719,7 @@ class Pager : Service() {
             scheduleSync(if (quiet) minOf(interval,(silenceUntil-System.currentTimeMillis()).coerceAtLeast(0L)) else interval)
         } catch(e:Exception) {
             if(worker.isShutdown) return
-            if(e is Expired || e is Denied) {
+            if(e is Expired || e is Denied || e is Review) {
                 nm.notify(104,Notification.Builder(this,"work").setSmallIcon(R.drawable.ic_ops)
                     .setContentTitle("Pager stopped").setContentText("Open Orbitail to reconnect")
                     .setContentIntent(open(this)).setAutoCancel(true).build())
@@ -627,6 +732,7 @@ class Pager : Service() {
         }
     }
     override fun onDestroy() {
+        socket?.let { disconnect(it) }
         worker.shutdownNow()
         claims.shutdownNow()
         unregisterReceiver(statusDismissed)
@@ -636,6 +742,7 @@ class Pager : Service() {
         pageId = null
         criticalPage = null
         activeDrill = null
+        pendingPages = false
         silenced = null
         silenceUntil = 0L
         running = false

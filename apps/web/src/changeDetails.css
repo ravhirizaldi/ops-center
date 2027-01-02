@@ -1,49 +1,15 @@
-.changeDetails .ant-modal-container {
-  padding: 0;
-  max-height: min(780px, 100dvh - 32px);
-  border-radius: 16px;
-  background: var(--paper);
-  color: var(--ink);
+.changeHeading {
+  margin: 0 0 8px;
+  font:
+    700 20px/1.25 Bricolage,
+    sans-serif;
+  overflow-wrap: anywhere;
 }
-.changeDetails .ant-modal-header,
-.changeDetails .ant-modal-footer {
-  margin: 0;
-  padding: 16px 22px;
-  background: var(--paper);
-}
-.changeDetails .ant-modal-footer {
-  padding-block: 12px;
-  border-top: 1px solid var(--line);
-}
-.changeDetails .ant-modal-body {
-  padding: 0 22px 20px;
-  scrollbar-gutter: stable;
-}
-.changeHeading,
 .changeByline,
 .changeByline > * {
   display: flex;
   align-items: center;
   gap: 12px;
-}
-.changeHeading > .lucide {
-  background: var(--soft);
-  color: var(--blue);
-  width: 42px;
-  height: 42px;
-  padding: 10px;
-  border-radius: 12px;
-}
-.changeHeading > div {
-  min-width: 0;
-}
-.changeHeading [title] {
-  font-size: 18px;
-  letter-spacing: -0.025em;
-  color: var(--ink);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .changeByline {
   flex-wrap: wrap;
@@ -60,11 +26,9 @@
   width: 15px;
   height: 15px;
 }
-.changeDetails table,
-.changeJson {
+.changeDetails table {
   width: 100%;
   border: 1px solid var(--line);
-  border-radius: 10px;
   border-spacing: 0;
   border-collapse: separate;
   overflow: clip;
@@ -72,9 +36,14 @@
   text-align: left;
   font-size: 13px;
 }
+.changeJson {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
 .changeDetails th,
 .changeDetails td {
-  padding: 10px 14px;
+  padding: 8px 10px;
   vertical-align: top;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
@@ -84,18 +53,11 @@
   color: var(--muted);
   background: var(--bg);
 }
-.changeDetails tr + tr > *,
-.changeDetails thead + tbody tr:first-child > * {
+.changeDetails tr + tr > * {
   border-top: 1px solid var(--line);
 }
 .changeFields th {
   width: 32%;
-}
-.changeCompare th:first-child {
-  width: 23%;
-}
-.changeCompare tbody th {
-  background: transparent;
 }
 .changeCompare td:first-of-type {
   color: var(--muted);
@@ -103,19 +65,18 @@
 .changeCompare tr > :last-child {
   background: color-mix(in srgb, var(--green) 6%, var(--paper));
 }
-.changeCompare thead th:last-child {
-  color: var(--green);
-}
 .changeJson > .row {
   padding: 7px 10px;
-  position: sticky;
-  top: 0;
-  z-index: 1;
+  flex: none;
   background: var(--bg);
   border-bottom: 1px solid var(--line);
 }
 .changeTree {
-  padding: 12px 6px;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  margin: 0;
+  padding: 12px;
   font:
     13px/1.75 ui-monospace,
     'SFMono-Regular',
@@ -153,17 +114,6 @@
   color: var(--muted);
 }
 @media (max-width: 560px), (max-height: 480px) {
-  .changeDetails .ant-modal-header,
-  .changeDetails .ant-modal-footer {
-    padding: 10px 14px;
-  }
-  .changeDetails .ant-modal-body {
-    padding: 0 14px 14px;
-  }
-  .changeDetails th,
-  .changeDetails td {
-    padding: 8px 10px;
-  }
   .changeDetails .ant-segmented-item-label {
     padding-inline: 6px;
   }
@@ -171,28 +121,26 @@
     font-size: 12px;
   }
 }
-@media (max-width: 560px) {
-  .changeCompare thead {
-    display: none;
-  }
-  .changeCompare tr {
-    display: grid;
-  }
-  .changeCompare tr th:first-child {
-    width: auto;
-    color: var(--ink);
-    font-weight: 600;
-    background: var(--bg);
-  }
-  .changeCompare td {
-    display: grid;
-    grid-template-columns: 54px minmax(0, 1fr);
-  }
-  .changeCompare td::before {
-    content: attr(data-label);
-    font-weight: 500;
-  }
-  .changeCompare td:last-child::before {
-    color: var(--green);
-  }
+.changeCompare thead {
+  display: none;
+}
+.changeCompare tr {
+  display: grid;
+}
+.changeCompare tr th:first-child {
+  width: auto;
+  color: var(--ink);
+  font-weight: 600;
+  background: var(--bg);
+}
+.changeCompare td {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr);
+}
+.changeCompare td::before {
+  content: attr(data-label);
+  font-weight: 500;
+}
+.changeCompare td:last-child::before {
+  color: var(--green);
 }

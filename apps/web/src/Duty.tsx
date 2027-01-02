@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  FolderKanban,
   MapPin,
   Plus,
   Search,
@@ -22,6 +23,7 @@ import { Actions, Person, Status } from './Collection'
 import { EmptyWork } from './Feedback'
 import { usePageURL } from './navigation'
 import { plain } from './Notes'
+import './workOrbit.css'
 
 export default function Duty() {
   const navigate = useNavigate()
@@ -134,8 +136,21 @@ export default function Duty() {
   }
   return (
     <section className="page duty">
-      <div className="toolbar">
-        <h1>{mobile ? 'On duty' : 'Onsite duty'}</h1>
+      <div className={mobile ? 'toolbar' : 'workOrbit deskBanner'}>
+        {mobile ? (
+          <h1>On duty</h1>
+        ) : (
+          <div className="orbitTitle">
+            <img src="/orbi-pilot.svg" alt="" />
+            <div>
+              <h1>Onsite duty</h1>
+              <span>
+                {countText(onsite.size)} onsite · {countText(office.length)} in office ·{' '}
+                {countText(new Set(away.map((a) => a.member)).size)} away
+              </span>
+            </div>
+          </div>
+        )}
         <div className="spacer" />
         <Button
           icon={<CalendarDays />}
@@ -213,35 +228,64 @@ export default function Duty() {
               </span>
             </EmptyWork>
           )}
-          {rows.map(({ row: r, kind }) => (
-            <article key={r.id} className="visit">
-              <time>
-                {mobile && <Clock aria-hidden />}
-                {time(r)}
-                {overlaps.has(r.id) && <Tag color="orange">Overlap</Tag>}
-              </time>
-              <div>
-                <button className="record" onClick={() => open(kind, r.id)}>
-                  {r.location || ('client' in r ? r.client : r.title) || 'Onsite visit'}
-                </button>
-                <small>
-                  {[client(r), r.project && project(r.project), 'title' in r && r.title]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </small>
-                <div className="tags">
-                  {people(r).map((id) => (
-                    <Person key={id} id={id} />
-                  ))}
+          {rows.map(({ row: r, kind }) => {
+            const customer = client(r)
+            const purpose = 'title' in r ? r.title : undefined
+            const heading = purpose || r.location || customer || 'Onsite visit'
+            return (
+              <article key={r.id} className="visit">
+                <time>
+                  {mobile && <Clock aria-hidden />}
+                  {time(r)}
+                  {overlaps.has(r.id) && <Tag color="orange">Overlap</Tag>}
+                </time>
+                <div>
+                  <button className="record" onClick={() => open(kind, r.id)}>
+                    {heading}
+                  </button>
+                  <dl className="visitFacts">
+                    {r.location && r.location !== heading && (
+                      <>
+                        <dt>
+                          <MapPin aria-hidden />
+                          Destination
+                        </dt>
+                        <dd>{r.location}</dd>
+                      </>
+                    )}
+                    {customer && customer !== heading && customer !== r.location && (
+                      <>
+                        <dt>
+                          <Building2 aria-hidden />
+                          Client
+                        </dt>
+                        <dd>{customer}</dd>
+                      </>
+                    )}
+                    {r.project && (
+                      <>
+                        <dt>
+                          <FolderKanban aria-hidden />
+                          Project
+                        </dt>
+                        <dd>{project(r.project)}</dd>
+                      </>
+                    )}
+                  </dl>
+                  <div className="tags">
+                    {people(r).map((id) => (
+                      <Person key={id} id={id} />
+                    ))}
+                  </div>
+                  {'notes' in r && r.notes && <div className="docExcerpt muted">{plain(r.notes)}</div>}
                 </div>
-                {'notes' in r && r.notes && <div className="docExcerpt muted">{plain(r.notes)}</div>}
-              </div>
-              <div className="visitActions">
-                <Actions kind={kind} row={r} compact={mobile} />
-                {nextVisit(r)}
-              </div>
-            </article>
-          ))}
+                <div className="visitActions">
+                  <Actions kind={kind} row={r} compact={mobile} />
+                  {nextVisit(r)}
+                </div>
+              </article>
+            )
+          })}
         </section>
         <aside className="surface dutyRoster">
           <Tabs

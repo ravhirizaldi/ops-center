@@ -85,7 +85,7 @@ const required = new Set([
   'weight',
   'password',
 ])
-import { discardChanges, useFeedback } from './Feedback'
+import { discardChanges, drawerSize, SaveButton, useFeedback } from './Feedback'
 export function EditDrawer({ kind, row, initial, followUpOf, close }: Editor & { close: () => void }) {
   const navigate = useNavigate()
   const { settings, me, data, admin, today, save, edit, mobile, fmt } = useOps()
@@ -95,7 +95,7 @@ export function EditDrawer({ kind, row, initial, followUpOf, close }: Editor & {
   const { modal } = App.useApp()
   const message = useFeedback()
   const [form] = Form.useForm(),
-    [busy, set] = useState(false),
+    [busy, set] = useState<false | 'save' | 'another'>(false),
     [dirty, mark] = useState(false)
   useGuard(dirty)
   const timed = ['schedules', 'availability', 'standby'].includes(kind)
@@ -290,9 +290,10 @@ export function EditDrawer({ kind, row, initial, followUpOf, close }: Editor & {
     )
   else if (kind === 'schedules') fields.splice(fields.indexOf('project'), 0, 'client')
   async function submit(input: Record<string, unknown>) {
+    if (busy) return
     const repeat = another.current
     another.current = false
-    set(true)
+    set(repeat ? 'another' : 'save')
     try {
       const out = { ...input, id: row?.id, version: row?.version } as Record<string, unknown>
       const logo = input.logo instanceof File ? input.logo : undefined
@@ -584,7 +585,7 @@ export function EditDrawer({ kind, row, initial, followUpOf, close }: Editor & {
       open
       rootClassName="recordEditor"
       push={!mobile}
-      size={mobile ? '100%' : 580}
+      size={mobile ? '100%' : drawerSize.editor}
       title={
         recurring
           ? origin && !row
@@ -601,28 +602,28 @@ export function EditDrawer({ kind, row, initial, followUpOf, close }: Editor & {
       onClose={cancel}
       footer={
         <Space wrap>
-          <Button
-            loading={busy}
-            type="primary"
+          <SaveButton
+            loading={busy === 'save'}
+            disabled={busy === 'another'}
             onClick={() => {
               another.current = false
               form.submit()
             }}
-          >
-            Save
-          </Button>
+          />
           {kind === 'projects' && !row && !origin && (
-            <Button
-              disabled={busy}
+            <SaveButton
+              type="default"
+              loading={busy === 'another'}
+              disabled={busy === 'save'}
               onClick={() => {
                 another.current = true
                 form.submit()
               }}
             >
               Save &amp; add another
-            </Button>
+            </SaveButton>
           )}
-          <Button disabled={busy} onClick={cancel}>
+          <Button disabled={!!busy} onClick={cancel}>
             Cancel
           </Button>
         </Space>

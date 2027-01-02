@@ -17,15 +17,16 @@ class _WorkspaceState extends State<Workspace>
   bool teamTasks = false,
       searchingTasks = false,
       teamDuty = true,
-      teamCalendar = true,
       columns = false;
+  String calendarScope = 'Workspace';
+  bool get teamCalendar => calendarScope != 'Mine';
   String? calendarProject, pendingAction;
   Set<String> timelineMembers = {}, timelineTypes = {};
-  void timelineView({bool? team, bool? members, String? focus}) {
+  void timelineView({String? scope, bool? members, String? focus}) {
     setState(() {
-      teamCalendar = team ?? teamCalendar;
+      calendarScope = scope ?? calendarScope;
       columns = members ?? columns;
-      if (!teamCalendar) columns = false;
+      if (calendarScope != 'Workspace') columns = false;
       if (focus != null) timelineMembers = focus.isEmpty ? {} : {focus};
     });
   }
@@ -67,6 +68,7 @@ class _WorkspaceState extends State<Workspace>
   RowData me = {}, settings = {}, report = {}, device = {};
   Future<Uint8List?>? workspaceLogo;
   List<RowData> activities = [],
+      invitations = [],
       alerts = [],
       tasks = [],
       projectTasks = [],
@@ -81,6 +83,71 @@ class _WorkspaceState extends State<Workspace>
       offline = false,
       _restoredTab = false;
   bool? _queuedAlertsOnly;
+  bool _queuedWorkOnly = true;
+  int _inboxRequest = 0;
+
+  bool applyMoveDelta(RowData delta) {
+    final kind = delta['kind'];
+    if (kind == 'milestones') return true;
+    if (!mounted || !ready || loading || _refreshing) return false;
+    final rows = switch (kind) {
+      'tasks' => projectTasks,
+      'projects' => projects,
+      'schedules' => schedule,
+      _ => null,
+    };
+    if (rows == null) return false;
+    final index = rows.indexWhere((t) => t['id'] == delta['id']);
+    if (index < 0) return false;
+    final current = rows[index];
+    final int version = delta['version'];
+    if (version <= current['version']) return true;
+    if (version != current['version'] + 1 || delta['status'] == 'Cancelled') {
+      return false;
+    }
+    final RowData next = {
+      ...current,
+      'version': version,
+      if (kind != 'projects') 'status': delta['status'] as String,
+      if (kind == 'schedules') 'allDay': delta['allDay'] as bool,
+      'start': delta['start'] as String,
+      'end': delta['end'] as String,
+    };
+    if (kind == 'tasks') {
+      final items = (current['checklist'] as List).cast<RowData>();
+      final done = (delta['done'] as List).cast<bool>();
+      if (items.length != done.length) return false;
+      next['checklist'] = [
+        for (var i = 0; i < items.length; i++) {...items[i], 'done': done[i]},
+      ];
+    }
+    setState(() {
+      rows[index] = next;
+      if (kind == 'schedules') schedule.sort(by('start'));
+      if (kind != 'tasks') return;
+      final mine = tasks.indexWhere((t) => t['id'] == next['id']);
+      if (mine >= 0) tasks[mine] = next;
+      if (current['end'] != next['end']) {
+        projectTasks.sort(by('end'));
+        tasks.sort(by('end'));
+      }
+    });
+    snapshotTime.value = now();
+    return true;
+  }
+
+  Future<void> _refreshInbox() async {
+    final token = ++_inboxRequest;
+    try {
+      final result = await api('notifications?view=count');
+      if (mounted && token == _inboxRequest) {
+        updateUnread(result['unread'] ?? 0);
+      }
+    } catch (_) {
+      // The next workspace refresh reconciles the badge.
+    }
+  }
+
   int _dayRequest = 0;
   _ScreenTimer? timer;
   Timer? quietTimer;
@@ -94,10 +161,12 @@ class _WorkspaceState extends State<Workspace>
     final only = _queuedAlertsOnly;
     if (only == null || loading || _refreshing) return;
     _queuedAlertsOnly = null;
+    final workOnly = _queuedWorkOnly;
+    _queuedWorkOnly = true;
     if (mounted &&
         ready &&
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
-      load(silent: true, onlyAlerts: only);
+      load(silent: true, onlyAlerts: only, workOnly: workOnly);
     }
   }
 
@@ -110,7 +179,9 @@ class _WorkspaceState extends State<Workspace>
   @override
   void initState() {
     super.initState();
+    _updates.restricted.addListener(_updatePolicy);
     refreshSignal.addListener(_onRefresh);
+    inboxSignal.addListener(_refreshInbox);
     _pageMorph.addStatusListener((status) {
       if (status == AnimationStatus.completed) _morphFrom = null;
     });
@@ -125,7 +196,9 @@ class _WorkspaceState extends State<Workspace>
 
   @override
   void dispose() {
+    _updates.restricted.removeListener(_updatePolicy);
     refreshSignal.removeListener(_onRefresh);
+    inboxSignal.removeListener(_refreshInbox);
     snapshotTime.dispose();
     _pageMorph.dispose();
     pages.dispose();
@@ -133,6 +206,9 @@ class _WorkspaceState extends State<Workspace>
     quietTimer?.cancel();
     super.dispose();
   }
+
+  void _updatePolicy() => setState(() {});
+  bool get needsUpdate => _updates.restricted.value;
 
   Future<void> health() async {
     if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
@@ -176,7 +252,11 @@ class _WorkspaceState extends State<Workspace>
     final day = dateKey(selected);
     final daily = await dailyRows(day, member: me['id']);
     final reports = await api('day-reports?date=$day') as List;
+    final pending = (await api('team-work') as List).cast<RowData>();
     if (request != _dayRequest) return;
+    invitations = pending
+        .where((r) => dateKey(now()).compareTo(r['date']) >= 0)
+        .toList();
     report = reports.firstWhere((x) => x['member'] == me['id']);
     date = day;
     activities = daily..sort(by('startTime'));
@@ -214,6 +294,7 @@ class _WorkspaceState extends State<Workspace>
   }
 
   Future<void> _readAlerts() async {
+    final token = ++_inboxRequest;
     final scope = (history, page, alertFilters);
     final filters = alertFilters.entries
         .map((e) => '&${e.key}=${Uri.encodeQueryComponent(e.value)}')
@@ -227,7 +308,7 @@ class _WorkspaceState extends State<Workspace>
     ]);
     if (!mounted) return;
     count = result[0]['count'];
-    unread = result[2]['unread'] ?? 0;
+    if (token == _inboxRequest) unread = result[2]['unread'] ?? 0;
     if (scope != (history, page, alertFilters)) return;
     alerts = (result[1]['items'] as List).cast<RowData>();
     more = result[1]['more'];
@@ -242,8 +323,14 @@ class _WorkspaceState extends State<Workspace>
     }
   }
 
-  Future<void> load({bool onlyAlerts = false, bool silent = false}) async {
+  Future<void> load({
+    bool onlyAlerts = false,
+    bool silent = false,
+    bool workOnly = false,
+  }) async {
+    workOnly = workOnly && ready && silent;
     if (loading || _refreshing) {
+      _queuedWorkOnly = _queuedWorkOnly && workOnly;
       _queuedAlertsOnly = (_queuedAlertsOnly ?? true) && onlyAlerts;
       return;
     }
@@ -257,36 +344,38 @@ class _WorkspaceState extends State<Workspace>
     }
     var ok = false;
     try {
-      if (silent) {
+      if (silent && !workOnly) {
         await _readAlerts();
         if (!mounted) return;
         if (!onlyAlerts) setState(() {});
       }
       if (!onlyAlerts || !ready) {
-        final session = await api('me');
-        me = session['me'];
-        if (!_restoredTab) {
-          _restoredTab = true;
-          final stored = int.tryParse(
-            await readDraft('last_tab:${me['id']}') ?? '',
-          );
-          // The lazy PageController starts on this tab when the workspace mounts.
-          if (stored != null && _dockOrder.contains(stored)) tab = stored;
+        if (!workOnly) {
+          final session = await api('me');
+          me = session['me'];
+          if (!_restoredTab) {
+            _restoredTab = true;
+            final stored = int.tryParse(
+              await readDraft('last_tab:${me['id']}') ?? '',
+            );
+            // The lazy PageController starts on this tab when the workspace mounts.
+            if (stored != null && _dockOrder.contains(stored)) tab = stored;
+          }
+          final RowData nextSettings = session['settings'];
+          final String? logo = nextSettings['logo'];
+          if (settings['logo'] != logo || workspaceLogo == null) {
+            workspaceLogo = logo == null || logo.isEmpty
+                ? null
+                : native
+                      .invokeMethod<Uint8List>('image', {'id': logo})
+                      .catchError((Object _) {
+                        if (settings['logo'] == logo) workspaceLogo = null;
+                        return null;
+                      });
+          }
+          settings = nextSettings;
+          tz.setLocalLocation(tz.getLocation(settings['timezone']));
         }
-        final RowData nextSettings = session['settings'];
-        final String? logo = nextSettings['logo'];
-        if (settings['logo'] != logo || workspaceLogo == null) {
-          workspaceLogo = logo == null || logo.isEmpty
-              ? null
-              : native
-                    .invokeMethod<Uint8List>('image', {'id': logo})
-                    .catchError((Object _) {
-                      if (settings['logo'] == logo) workspaceLogo = null;
-                      return null;
-                    });
-        }
-        settings = nextSettings;
-        tz.setLocalLocation(tz.getLocation(settings['timezone']));
         final RowData? snapshot = silent ? await api('workspace') : null;
         final results = await Future.wait(
           [
@@ -298,7 +387,7 @@ class _WorkspaceState extends State<Workspace>
             'availability',
           ].map((kind) => records(kind, snapshot?[kind])),
         );
-        if (!silent || !loading) await readDay(logDay ?? now());
+        if (!workOnly && (!silent || !loading)) await readDay(logDay ?? now());
         projects = results[0];
         users = results[1];
         portraits.removeWhere((id, _) => !users.any((u) => u['avatar'] == id));
@@ -372,6 +461,10 @@ class _WorkspaceState extends State<Workspace>
     pendingAction = null;
     if (ModalRoute.of(context)?.isCurrent != true) {
       notify(context, 'Finish the open screen before using a shortcut.');
+      return;
+    }
+    if (action == 'update' || (needsUpdate && action != 'pager')) {
+      _showUpdate(context);
       return;
     }
     switch (action) {
@@ -608,6 +701,7 @@ class _WorkspaceState extends State<Workspace>
 
   Future<void> add({
     RowData? task,
+    RowData? invitation,
     RowData? event,
     RowData? activity,
     bool today = false,
@@ -619,7 +713,8 @@ class _WorkspaceState extends State<Workspace>
       context,
       workPage<String>(
         ActivityForm(
-          day: activity?['date'] ?? dateKey(day),
+          day: invitation?['date'] ?? activity?['date'] ?? dateKey(day),
+          invitation: invitation,
           activity: activity,
           member: me['id'],
           admin: me['role'] == 'Administrator',
@@ -871,9 +966,22 @@ class _WorkspaceState extends State<Workspace>
     bool event = false,
     BuildContext? origin,
   }) async {
-    final editable =
-        admin || (event ? r['organizer'] : r['member']) == me['id'];
-    Widget note(String field, String label) {
+    WidgetBuilder live(Widget Function(BuildContext, RowData) build) {
+      if (!event) return (c) => build(c, r);
+      return (c) => ListenableBuilder(
+        listenable: snapshotTime,
+        builder: (context, _) {
+          final latest = schedule.where((e) => e['id'] == r['id']).firstOrNull;
+          if (latest == null ||
+              (latest['version'] ?? 0) < (r['version'] ?? 0)) {
+            return build(context, r);
+          }
+          return build(context, latest);
+        },
+      );
+    }
+
+    Widget note(RowData r, String field, String label) {
       final value = _journalText(r[field]?.toString());
       final required = field == 'followUp' && r['required'] == true;
       if (value.isEmpty && !required) return const SizedBox.shrink();
@@ -901,50 +1009,59 @@ class _WorkspaceState extends State<Workspace>
     await workSheet<void>(
       context,
       r['title'],
-      (c) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (event) _EventSummary(this, r) else _ActivitySummary(this, r),
-          note('result', 'Result'),
-          note('followUp', 'Follow-up'),
-          note('description', 'Description'),
-          note('ticket', 'Ticket or reference'),
-          note('request', 'Request'),
-          note('performed', 'Work performed'),
-          note('minutes', 'Meeting notes'),
-          for (final link in r['meetingLinks'] ?? [])
-            TextButton.icon(
-              onPressed: () async {
-                final uri = Uri.tryParse(link);
-                if (uri != null &&
-                    uri.scheme == 'https' &&
-                    await launchUrl(
-                      uri,
-                      mode: LaunchMode.externalApplication,
-                    )) {
-                  return;
-                }
-                if (c.mounted) notify(c, 'Could not open the meeting link.');
-              },
-              icon: const PhosphorIcon(PhosphorIconsDuotone.videoCamera),
-              label: const Text('Join meeting'),
-            ),
-          if ((r['links'] ?? []).isNotEmpty || (r['files'] ?? []).isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 16, bottom: 8),
-              child: Text('Attachments', style: _homeText(16)),
-            ),
-          for (final link in r['links'] ?? []) SelectableText(link),
-          for (final f in r['files'] ?? []) _Attachment(f),
-        ],
+      live(
+        (c, r) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (event) _EventSummary(this, r) else _ActivitySummary(this, r),
+            note(r, 'result', 'Result'),
+            note(r, 'followUp', 'Follow-up'),
+            note(r, 'description', 'Description'),
+            note(r, 'ticket', 'Ticket or reference'),
+            note(r, 'request', 'Request'),
+            note(r, 'performed', 'Work performed'),
+            if (event)
+              OutlinedButton.icon(
+                icon: const PhosphorIcon(PhosphorIconsDuotone.notebook),
+                label: const Text('Minutes of Meeting'),
+                onPressed: () =>
+                    Navigator.push(c, workPage<void>(MinutesPreview(r))),
+              ),
+            for (final link in r['meetingLinks'] ?? [])
+              TextButton.icon(
+                onPressed: () async {
+                  final uri = Uri.tryParse(link);
+                  if (uri != null &&
+                      uri.scheme == 'https' &&
+                      await launchUrl(
+                        uri,
+                        mode: LaunchMode.externalApplication,
+                      )) {
+                    return;
+                  }
+                  if (c.mounted) notify(c, 'Could not open the meeting link.');
+                },
+                icon: const PhosphorIcon(PhosphorIconsDuotone.videoCamera),
+                label: const Text('Join meeting'),
+              ),
+            if ((r['links'] ?? []).isNotEmpty || (r['files'] ?? []).isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 16, bottom: 8),
+                child: Text('Attachments', style: _homeText(16)),
+              ),
+            for (final link in r['links'] ?? []) SelectableText(link),
+            for (final f in r['files'] ?? []) _Attachment(f),
+          ],
+        ),
       ),
       icon: event
           ? PhosphorIconsDuotone.calendarDots
           : PhosphorIconsDuotone.notebook,
-      footer: !editable && !event
+      footer: !event && !admin && r['member'] != me['id']
           ? null
-          : (c) {
+          : live((c, r) {
+              final editable = admin || r['organizer'] == me['id'];
               if (!event) {
                 return SizedBox(
                   width: double.infinity,
@@ -1026,7 +1143,7 @@ class _WorkspaceState extends State<Workspace>
                   ),
                 ],
               );
-            },
+            }),
     );
   }
 
@@ -2437,6 +2554,34 @@ class _WorkspaceState extends State<Workspace>
     _ => const [],
   };
   Widget workspacePage(int index) {
+    if (needsUpdate && index != 1) {
+      return Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 90),
+          child: Column(
+            children: [
+              _art('orbi-service', height: 112),
+              const SizedBox(height: 12),
+              Text('Update required', style: _display(24)),
+              const SizedBox(height: 8),
+              const Text(
+                'Update Orbitail to continue working. Alerts and pager actions are still available.',
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: () => _showUpdate(context),
+                child: const Text('Review update'),
+              ),
+              TextButton(
+                onPressed: () => selectTab(1),
+                child: const Text('Open Alerts'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     if (index == 0 && !events) return _OrbitHome(this, DateTime.parse(date));
     if (index == 4) {
       return _Timeline(this, agendaDay ?? DateUtils.dateOnly(now()), synced);
@@ -2710,12 +2855,14 @@ class _WorkspaceState extends State<Workspace>
         ),
         IconButton(
           tooltip: 'Search workspace',
-          onPressed: ready ? () => discover('Search workspace') : null,
+          onPressed: ready && !needsUpdate
+              ? () => discover('Search workspace')
+              : null,
           icon: const PhosphorIcon(PhosphorIconsBold.magnifyingGlass, size: 21),
         ),
         IconButton(
           tooltip: 'Inbox',
-          onPressed: ready ? () => discover('Inbox') : null,
+          onPressed: ready && !needsUpdate ? () => discover('Inbox') : null,
           icon: Badge.count(
             count: unread,
             isLabelVisible: unread > 0,
@@ -2845,6 +2992,7 @@ class _WorkspaceState extends State<Workspace>
                     onTap: () => incident(silenced),
                   ),
                 ),
+              if (ready && (!needsUpdate || tab == 1)) const _UpdateBanner(),
               if (error != null)
                 ListTile(
                   title: Text(error!),
@@ -2885,7 +3033,7 @@ class _WorkspaceState extends State<Workspace>
             count: count,
             select: selectTab,
             creating: creating,
-            create: ready && !loading ? chooseAdd : null,
+            create: ready && !loading && !needsUpdate ? chooseAdd : null,
             jumpFrom: _morphFrom,
             jumpProgress: _pageMorph.value,
           ),

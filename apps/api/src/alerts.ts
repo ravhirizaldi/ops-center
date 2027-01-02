@@ -23,6 +23,7 @@ import { alertUrl, deliverAlerts, stamp, telegram, type AlertEnv } from './alert
 import { body, configuration, fail, log, page, uuid, type Ctx } from './core'
 import { read } from './records'
 import { httpStatus } from './httpCheck'
+import { pendingPages } from './android'
 
 dayjs.extend(utc)
 dayjs.extend(timezone)
@@ -69,7 +70,7 @@ async function overview(c: Ctx, filters: string[], args: (string | number)[]) {
     ['recovered', recovered],
   ] as const) {
     for (const row of result.results as { bucket: number; total: number }[])
-      hours[Math.min(23, row.bucket)][key] = row.total
+      hours[Math.min(23, row.bucket)][key] += row.total
   }
   return c.json({ asOf, open: active.results as AlertOverview['open'], hours } satisfies AlertOverview)
 }
@@ -166,15 +167,32 @@ async function findAlert(db: D1Database, id: string) {
   if (!alert) fail(404, 'Alert not found')
   return alert
 }
+async function checkPage(c: Ctx, alert: MonitoringAlert) {
+  const routed = await c.env.DB.prepare(`SELECT 1 FROM (${pendingPages}) WHERE id=?3`)
+    .bind(c.var.me.id, new Date().toISOString(), alert.id)
+    .first()
+  if (!c.var.config.notifications || !routed || alert.responder || alert.recoveredAt)
+    fail(403, 'Pending page required')
+}
 export async function alertDetails(c: Ctx) {
   const db = c.env.DB,
     alert = await findAlert(db, c.req.param('id')!)
   const project = await read(db, 'projects', alert.project)
+  if (c.var.pagerOnly) {
+    await checkPage(c, alert)
+    if (project.archived || !people(project).includes(c.var.me.id))
+      fail(403, 'Assigned engineer required')
+    return c.json({
+      alert: { id: alert.id, severity: alert.severity, version: alert.version },
+      assigned: true,
+      canClaim: true,
+    })
+  }
   const { page: n, limit } = page.parse(c.req.query())
   const rows = await db
     .prepare(
       `SELECT e.*,d.date activityDate,d.title activityTitle FROM alert_events e
-    LEFT JOIN daily_activities d ON d.id=e.activity WHERE e.alert=? ORDER BY e.rowid DESC LIMIT ? OFFSET ?`,
+    LEFT JOIN daily_activities d ON d.id=e.activity WHERE e.alert=? ORDER BY e.createdAt DESC,e.rowid DESC LIMIT ? OFFSET ?`,
     )
     .bind(alert.id, limit + 1, (n - 1) * limit)
     .all()
@@ -282,6 +300,11 @@ export async function changeAlert(c: Ctx) {
   const alert = await findAlert(c.env.DB, c.req.param('id')!)
   const project = await read(c.env.DB, 'projects', alert.project)
   const input = actionSchema.parse(await body(c))
+  if (c.var.pagerOnly) {
+    if (input.action !== 'acknowledge' || !people(project).includes(c.var.me.id))
+      fail(403, 'Pager-only access')
+    await checkPage(c, alert)
+  }
   if (project.archived || (input.action !== 'acknowledge' && !people(project).includes(c.var.me.id)))
     fail(403, 'Assigned engineer required')
   await act(c.env.DB, alert, c.var.me.id, input)
@@ -659,7 +682,7 @@ export async function telegramCallback(c: Ctx) {
         )
         text = 'Acknowledged'
         c.executionCtx.waitUntil(deliverAlerts(env))
-        c.executionCtx.waitUntil(env.ROOM.getByName('operations').broadcast(uuid()))
+        c.executionCtx.waitUntil(env.ROOM.getByName('operations').broadcast('alerts:' + uuid()))
       } catch (error) {
         if (!String(error).includes('NOT NULL constraint failed: alerts.version')) throw error
       }

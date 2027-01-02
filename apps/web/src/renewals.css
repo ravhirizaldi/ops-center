@@ -1,40 +1,65 @@
-.main > .renewals.workDesk:has(> .workSidebar) {
-  --sidebar-width: 276px;
-}
 .renewals .renewalTools {
   flex-wrap: wrap;
 }
+.main > .renewals > .collectionViews {
+  gap: 0;
+}
+.renewals .collectionViews > .renewalTools {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.renewals .surface.renewalCalendar {
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
 .renewalQueues {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  align-items: center;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  flex: none;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
 }
 .renewalQueues button {
+  --tone: var(--blue);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
   cursor: pointer;
   border: 0;
-  border-radius: 10px;
-  padding: 8px 10px;
+  padding: 10px 4px;
   background: transparent;
   color: var(--muted);
   font: inherit;
+  font-size: 13px;
   font-weight: 550;
+}
+.renewalQueues button + button {
+  border-inline-start: 1px solid var(--line);
+}
+.renewalQueues [data-queue='Within 7 days'] {
+  --tone: light-dark(#a05208, #ffbb73);
+}
+.renewalQueues [data-queue='Expired'] {
+  --tone: var(--red);
 }
 .renewalQueues button:hover,
 .renewalQueues button[aria-pressed='true'] {
-  background: var(--soft);
-  color: var(--blue);
+  background: color-mix(in srgb, var(--tone) 6%, var(--paper));
+  color: var(--tone);
+}
+.renewalQueues button[aria-pressed='true'] {
+  box-shadow: inset 0 -2px var(--tone);
 }
 .renewalQueues span {
-  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--tone) 10%, transparent);
+  color: var(--tone);
   font-weight: 650;
   font-variant-numeric: tabular-nums;
-}
-.renewalQueues button:nth-child(2) span {
-  color: light-dark(#a75600, #ffb859);
-}
-.renewalQueues button:nth-child(3) span {
-  color: var(--red);
 }
 .renewSoon {
   color: light-dark(#a75600, #ffb859);
@@ -147,10 +172,6 @@
   .renewalOrbit .orbitTitle span {
     font-size: 12px;
   }
-  .renewals .renewalQueues {
-    order: 1;
-    flex-basis: 100%;
-  }
 }
 @container (max-width: 620px) {
   .renewalOrbit .ant-segmented {
@@ -168,8 +189,11 @@
     display: none;
   }
   .renewalQueues button {
-    padding-inline: 6px;
-    font-size: 13px;
+    flex-direction: column-reverse;
+    justify-content: end;
+    gap: 4px;
+    font-size: 12px;
+    padding: 8px 2px;
   }
 }
 @media (max-width: 699px) {
@@ -209,9 +233,6 @@
     flex: 1;
   }
 }
-.renewalDetail .toolbar {
-  flex-wrap: wrap;
-}
 .renewalDetail .detailTabs {
   container-type: inline-size;
 }
@@ -243,6 +264,31 @@
   gap: clamp(16px, 4cqi, 54px);
   justify-content: space-between;
   --period: #9dedda;
+}
+.main .recordDesk .renewalPeriod {
+  border-radius: 0;
+  padding: 10px 16px;
+  background: var(--bg);
+  color: var(--ink);
+  --period: var(--green);
+}
+.recordDesk .renewalPeriod::before {
+  content: none;
+}
+.recordDesk .renewalPeriod span {
+  color: var(--muted);
+}
+.recordDesk .renewalPeriod h2 {
+  font-size: 19px;
+}
+.recordDesk .periodTrack {
+  background: var(--line);
+}
+.main .recordDesk .renewalPeriod[data-state='Expiring Soon'] {
+  --period: light-dark(#ab5400, #ffbf79);
+}
+.main .recordDesk .renewalPeriod[data-state='Expired'] {
+  --period: var(--red);
 }
 .renewalPeriod[data-state='Expiring Soon'] {
   --period: #ffbf79;
@@ -367,9 +413,9 @@
 .periodChange > div {
   display: grid;
   gap: 5px;
-  padding: 16px;
+  padding: 12px;
   background: var(--bg);
-  border-radius: 14px;
+  border-radius: 8px;
 }
 .periodChange > div:last-child {
   background: var(--soft);

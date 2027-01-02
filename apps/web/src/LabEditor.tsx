@@ -6,7 +6,7 @@ import { App, Button, Drawer, Form, Input } from 'antd'
 import { Link2, Plus, X } from 'lucide-react'
 import { labEntry, labInput, labLink, type LabEntry, type LabLink } from '@ops/shared'
 import { api, options, useDelay, useGuard, useOps } from './store'
-import { discardChanges, useFeedback } from './Feedback'
+import { discardChanges, drawerSize, SaveButton, useFeedback } from './Feedback'
 import { Select } from './Pickers'
 import { searchMenus, searchMore, searchRecords } from './workspaceSearch'
 import { referenceName, type EditorDraft } from './labStore'
@@ -191,7 +191,7 @@ export default function LabEditor({
   return (
     <Drawer
       open
-      size={mobile ? '100%' : 580}
+      size={mobile ? '100%' : drawerSize.editor}
       push={false}
       title={`${original ? 'Edit' : 'Save'} ${command ? 'command' : 'calculation'}`}
       onClose={cancel}
@@ -201,9 +201,7 @@ export default function LabEditor({
           <Button disabled={busy} onClick={cancel}>
             Cancel
           </Button>
-          <Button type="primary" loading={busy} onClick={() => form.submit()}>
-            Save
-          </Button>
+          <SaveButton loading={busy} onClick={() => form.submit()} />
         </div>
       }
     >

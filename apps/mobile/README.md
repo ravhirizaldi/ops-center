@@ -6,6 +6,20 @@ Keep the existing Android application ID, Firebase registration, signing identit
 
 Signed ARM64 sideload, Android 13 or newer. Enable a secure screen lock. Use a locked, verified factory OS with a security patch within the last 12 months and Google-trusted hardware key attestation. RootBeer, build, debugger and signing checks run locally. The server verifies attestation at sign-in. These are independent checks, not Play Integrity certification or a guarantee that all modifications are detectable.
 
+## Security review and pager health
+
+New sessions last seven days. The one-minute unlock rule, immediate session revocation and earlier exception deadlines still apply. Root findings, custom builds, unlocked or non-stock boot and old patches may request temporary pager-only access when Android can still prove hardware key ownership and the official app identity. The request includes a reason and account verification. Approval never unlocks the full workspace. Failed signer, missing secure lock, debugging, invalid attestation, revocation and unsupported Android versions cannot be approved.
+
+Health reports include app and device versions, model, battery, charging, notification and alarm settings, socket and push registration. The existing pager samples at most once a minute (five minutes on low battery off charger), reporting changes, requested checks and periodic reconciliation. Release builds enable Firebase Crashlytics for Android and report Flutter error types and stacks from both engines without adding account data or exception messages. Preserve the matching private symbol files for obfuscated builds.
+
+## In-app updates (Enterprise sideload)
+
+The first APK containing the updater must be installed manually. Once signed in, unlock the workspace to check for releases. Android schedules network-connected background checks about every six hours; battery restrictions may delay them. **Settings → About Orbitail → Check for updates** bypasses the phone's six-hour metadata cache. Each higher build gets one quiet notification and a workspace banner. Tapping a notice opens release details after unlock; an existing editor or incoming incident takes priority.
+
+Choose **Download update** to fetch the ARM64 APK from GitHub. The download runs separately from the pager. Reopen the sheet to see progress or install a verified download. **Install update** rechecks release availability, SHA-256, package ID, version, signer and pending pager work. Finish any pages or drills first. On first use allow **Install unknown apps → Orbitail** if enterprise policy permits, return and choose **Install update** again. Android asks for confirmation. Cancelling leaves the current installation intact. A new alarm can still arrive while Android owns the installer; cancel in that case.
+
+Package replacement restarts the process, clears the staged APK and requests pager reconnection and push re-registration. Open Orbitail and confirm the pager is connected after installation. If device policy prohibits installs from this source, use the signing-host installation procedure.
+
 ## Build on the signing host
 
 1. Download `google-services.json` for `id.codifiedtech.opscenter` from Firebase project `ops-center-codifiedtech` into `apps/mobile/android/app/`. Run `bash apps/mobile/build-sideload.sh` from the workspace root. `limited.sh` requires a Linux systemd user manager with cgroup v2. It caps the build at 2.5 GiB RAM, no swap and four CPUs. It stops if caps are unavailable and prevents concurrent builds under the same unit name. Direct Flutter commands do not enforce this process-tree cap.
@@ -22,6 +36,10 @@ For visual review, an authorized ADB host can allow screenshots and screen recor
 adb shell settings put secure orbitail_allow_screenshots 1
 adb shell settings delete secure orbitail_allow_screenshots
 ```
+
+## Meeting minutes
+
+Open an event and tap **Minutes of Meeting** for a read-only preview. Web edits refresh the matching document without interrupting the pager. Creation, editing, exports and revisions are web-only. Task status, checklist and Inbox read state use signed WebSocket commands. Consecutive task changes and Event or Project date moves update the local view directly. Missing versions trigger a signed workspace read. Alert signals bring the next pager read forward independently.
 
 ## Home preview with hot reload
 
@@ -51,13 +69,13 @@ Tap **+** beside the dock to create an **Activity**, **Task** or **Event**. The 
 
 In Activity, use **Camera** or select multiple photos from **Gallery** beside **Save activity**. Swipe the thumbnail row and tap **×** to remove a photo before saving. **Retry upload** sends only the remaining photos. Manage reference URLs on the web; editing on Android keeps existing links.
 
-**Home** shows personal Daily Activity entries, total logged time and report status. Swipe Focus Stack in either direction to cycle through categories, then tap a card for its entries. Built-in categories keep their colors across dates. Custom categories share a slate color. An empty day shows a **Ready when you are** card with Orbi and a **Log activity** shortcut; past dates use **A quiet day.** The journal shows times, titles, context, results, status, evidence counts and follow-ups. A task, project or ticket is optional. Scheduled events and onsite visits show overlapping photos for multiple participants; their time is only logged through an activity. Swipe the date strip by day or use the arrows to move by week. **All events** searches the full event list. Tasks due and upcoming deadlines appear when relevant.
+**Home** shows personal Daily Activity entries, total logged time and report status. Swipe Focus Stack in either direction to cycle through categories, then tap a card for its entries. Built-in categories keep their colors across dates. Custom categories share a slate color. An empty day shows a **Ready when you are** card with Orbi and a **Log activity** shortcut; past dates use **A quiet day.** The journal shows times, titles, context, status, evidence counts and follow-ups. A task, project or ticket is optional. Scheduled events and onsite visits have striped edges and show overlapping photos for multiple participants; their time is only logged through an activity. Swipe the date strip by day or use the arrows to move by week. **All events** searches the full event list. Tasks due and upcoming deadlines appear when relevant.
 
 Tap a **Work log** entry for its time, duration, result and follow-up. **Edit activity** opens the full editor. Tap an event under **Schedule** for dates, participants and discussion. Actions remain at the bottom while you scroll. **Submit day** beside the logged time opens a recap for the selected day. Review the date, time worked, follow-ups and any standby coverage before confirming. A report with standby alone can be submitted. Later changes reopen the report.
 
 Tap Orbi on Focus Stack or a picker for a flip. Pick a calendar day or use the keyboard icon to enter a date. Scroll the 24-hour clock and tap **Done**, use **Now**, or choose **Type time**. End times offer shortcuts from the start time when they fit on the same day.
 
-**Timeline** opens on the combined workspace day. Choose **Mine** for your records. In **Workspace**, tap **Combined** to switch to member columns. Swipe across columns and tap a name to isolate that member. The filter supports multiple members, record types and a project. Tap the calendar icon or pull down to expand the selected week into a month. Tap the rows icon or swipe up to fold it back. Swipe the week by day and use its arrows to move a week. Tap **Today** to return.
+**Timeline** opens on the compact workspace agenda. Choose **Mine** for your records or **Onsite** for field assignments on the selected date. Tap stacked avatars for the crew list and the card for visit details. In **Workspace**, switch to the hourly grid and tap **Combined** to switch to member columns. Swipe across columns and tap a name to isolate that member. The filter supports multiple members, record types and a project. Tap the calendar icon or pull down to expand the selected week into a month. Tap the rows icon or swipe up to fold it back. Swipe the week by day and use its arrows to move a week. Tap **Today** to return.
 
 **Fit day** shows the first start through the last end of visible activities, events and onsite visits in workspace time. Standby, all-day items and untimed activities sit above the grid. **24 h** shows the full day including timed shifts. Overlaps appear side by side; short entries retain a minimum touch target. Pinch or use the zoom buttons to change the time scale. Find deadlines in **Home** and **Tasks**.
 

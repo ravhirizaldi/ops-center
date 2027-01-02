@@ -5,7 +5,7 @@ import { people, type Data, type DayReport, type Row } from '@ops/shared'
 import { Due, MemberAvatar, Person, Status } from './Collection'
 import { countText } from './Count'
 import { duration } from './daily'
-import { Loading } from './Feedback'
+import { drawerSize, Loading } from './Feedback'
 import { usePageURL } from './navigation'
 import { Select } from './Pickers'
 import { currentStatus, includes, useOps } from './store'
@@ -125,7 +125,7 @@ export default function Workload({
         )}
       </div>
       {!workload && loading ? (
-        <Loading rows={3} />
+        <Loading compact />
       ) : !matches.length ? (
         <p className="rosterEmpty">No matching members</p>
       ) : (
@@ -236,7 +236,7 @@ export default function Workload({
         <Drawer
           open
           title={selected.user.name}
-          size={480}
+          size={drawerSize.preview}
           onClose={() => url.update({ member: '', taskPage: '' }, true)}
           footer={
             <Link to={'/tasks?person=' + selected.user.id}>

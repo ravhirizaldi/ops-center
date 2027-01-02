@@ -4,6 +4,7 @@ import { Navigate, useNavigate, useParams } from 'react-router'
 import { PreviewLink as Link } from './PreviewLink'
 import { Drawer } from 'antd'
 import { useQuery } from '@tanstack/react-query'
+import { TeamLog } from './TeamWork'
 import { countText } from './Count'
 import {
   Alert,
@@ -32,9 +33,14 @@ import {
 import './member.css'
 import { z } from 'zod'
 import { api, dayjs, includes, live, pending, titleOf, useGuard, useOps, currentStatus } from './store'
-import { Loading, Retry, useFeedback } from './Feedback'
+import { drawerSize, Loading, Retry, useFeedback } from './Feedback'
 import {
   ArrowLeft,
+  Building2,
+  CalendarCheck,
+  CalendarClock,
+  Repeat2,
+  SquareCheck,
   Siren,
   CalendarDays,
   Camera,
@@ -59,13 +65,12 @@ import {
   Paperclip,
   PanelsTopLeft,
   Plus,
-  Repeat2,
   Send,
   Trash2,
   Users,
   type LucideIcon,
 } from 'lucide-react'
-import { directoryPath, directoryTabs, usePageURL } from './navigation'
+import { directoryPath, directoryTabs, milestonePath, usePageURL } from './navigation'
 import { Notes, TextBox } from './Notes'
 import { FileLabel } from './FileLabel'
 import { LabShortcut } from './LabShortcut'
@@ -87,6 +92,7 @@ import { WorkOverview } from './WorkOverview'
 import { Contract, ProjectWork, serviceUsage } from './ProjectSummary'
 import { duration, eventFields, useDaily } from './daily'
 import './dutyBrief.css'
+import './workOrbit.css'
 import { EventOverview, EventWhen } from './EventOverview'
 import { MeetingRooms } from './MeetingRooms'
 import { PhoneSheet, Popconfirm } from './Pickers'
@@ -94,6 +100,7 @@ import { PhoneAdd } from './PhoneWeek'
 const tabIcons: Record<string, LucideIcon> = {
   Overview: PanelsTopLeft,
   Activities: NotebookPen,
+  MoM: NotebookPen,
   Tasks: ListChecks,
   Projects: FolderKanban,
   Timeline: ChartGantt,
@@ -278,7 +285,7 @@ function Thread({ kind, row, files = false }: { kind: Kind; row: Row; files?: bo
             />
           )}
           {cropSource && (
-            <Suspense fallback={<Loading rows={1} />}>
+            <Suspense fallback={<Loading floating />}>
               <ImageCrop
                 avatar
                 source={cropSource}
@@ -385,7 +392,7 @@ function Thread({ kind, row, files = false }: { kind: Kind; row: Row; files?: bo
             <Empty description="No files" image={Empty.PRESENTED_IMAGE_SIMPLE} />
           )}
           {selected && (
-            <Suspense fallback={<Loading rows={1} />}>
+            <Suspense fallback={<Loading floating />}>
               <Preview
                 doc={{
                   ...selected,
@@ -473,10 +480,10 @@ function memberWork(data: Data, id: string, now: string) {
 }
 
 function MemberHeader({ row, children }: { row: Row; children?: React.ReactNode }) {
-  const { data, now, settings, me, admin } = useOps()
+  const { data, now, settings, me, admin, mobile } = useOps()
   const url = usePageURL()
   const Title = children ? 'h1' : 'h2'
-  const avatar = <MemberAvatar user={row} size={78} />
+  const avatar = <MemberAvatar user={row} size={children && mobile ? 78 : 48} />
   const location = row.archived
     ? 'Deleted user'
     : row.active
@@ -484,7 +491,7 @@ function MemberHeader({ row, children }: { row: Row; children?: React.ReactNode 
       : 'Inactive'
   return (
     <header className="memberHeader">
-      <div className="memberSky">
+      <div className={children && !mobile ? 'memberSky workOrbit' : 'memberSky'}>
         <div className="memberPhoto">
           {children ? (
             <button
@@ -505,7 +512,7 @@ function MemberHeader({ row, children }: { row: Row; children?: React.ReactNode 
           <Title>{row.name}</Title>
           <span>{row.position || 'Position not set'}</span>
         </div>
-        <img className="memberPilot" src="/orbi-pilot.svg" alt="" />
+        {children && <img className="memberPilot" src="/orbi-pilot.svg" alt="" />}
       </div>
       <div className="memberStrip">
         <span>
@@ -625,86 +632,42 @@ function Profile({
     </div>
   )
 }
-export function RecordPreview({
-  kind,
-  id,
-  close,
-  dismiss,
-}: {
-  kind: Kind
-  id: string
-  close: () => void
-  dismiss: () => void
-}) {
+export function PreviewBody({ kind, row, dismiss }: { kind: Kind; row?: Row; dismiss: () => void }) {
   const { data, now } = useOps()
-  const navigate = useNavigate()
-  const row: Row | undefined = data[kind].find((r) => r.id === id)
-  return (
-    <Drawer
-      open
-      size={560}
-      title={
-        kind === 'projects'
-          ? row?.deliveryModel === 'Recurring service'
-            ? 'Service preview'
-            : 'Project preview'
-          : labels[kind]
-      }
-      onClose={close}
-      footer={
-        row && (
-          <div className="row">
-            <Actions compact kind={kind} row={row} />
-            <div className="spacer" />
-            <Button
-              type="primary"
-              icon={<PanelsTopLeft />}
-              onClick={() => {
-                dismiss()
-                navigate(`/${kind}/${id}`)
-              }}
-            >
-              Open full page
-            </Button>
-          </div>
-        )
-      }
-    >
-      {row && kind === 'users' ? (
-        <div className="memberPreview">
-          <MemberHeader row={row} />
-          <Profile row={row} work={memberWork(data, id, now)} dismiss={dismiss} />
-        </div>
-      ) : row && (kind === 'availability' || kind === 'standby') ? (
-        <DutyBrief row={row} />
-      ) : row && kind === 'projects' ? (
-        <ProjectPreview row={row} />
-      ) : row && kind === 'tasks' ? (
-        <TaskPreview row={row} />
-      ) : row && kind === 'schedules' ? (
-        <EventPreview row={row} dismiss={dismiss} />
-      ) : row ? (
-        <DirectoryPreview row={row} kind={kind} />
-      ) : (
-        <Result status="404" title="Record not found" />
-      )}
-    </Drawer>
+  return row && kind === 'users' ? (
+    <div className="memberPreview">
+      <MemberHeader row={row} />
+      <Profile row={row} work={memberWork(data, row.id, now)} dismiss={dismiss} />
+    </div>
+  ) : row && (kind === 'availability' || kind === 'standby') ? (
+    <DutyBrief row={row} />
+  ) : row && kind === 'projects' ? (
+    <ProjectPreview row={row} />
+  ) : row && kind === 'tasks' ? (
+    <TaskPreview row={row} />
+  ) : row && kind === 'schedules' ? (
+    <EventPreview row={row} dismiss={dismiss} />
+  ) : row ? (
+    <DirectoryPreview row={row} kind={kind} />
+  ) : (
+    <Result status="404" title="Record not found" />
   )
 }
 function EventPreview({ row, dismiss }: { row: Row; dismiss: () => void }) {
-  const { data, project, can } = useOps()
+  const { data } = useOps()
   const navigate = useNavigate()
-  const editable = !row.archived && can('schedules', row)
   const task = data.tasks.find((t) => t.id === row.task)
   const participants = people(row).filter((id) => id !== row.organizer)
   const dispatch = row.type === 'Onsite Visit' && !people(row).includes(row.organizer!)
   return (
     <div className="projectBrief">
       <header>
-        <img src="/orbi-clock.svg" alt="" />
-        <strong>{row.type}</strong>
+        <strong className="briefKind">
+          <CalendarDays />
+          {row.type}
+        </strong>
         <h2>{row.title}</h2>
-        {row.project && <Link to={'/projects/' + row.project}>{project(row.project)}</Link>}
+        {row.project && <ProjectReference id={row.project} />}
       </header>
       <section>
         <EventWhen event={row} />
@@ -712,10 +675,10 @@ function EventPreview({ row, dismiss }: { row: Row; dismiss: () => void }) {
           icon={<NotebookPen />}
           onClick={() => {
             dismiss()
-            navigate(`/schedules/${row.id}?tab=overview#minutes`)
+            navigate(`/schedules/${row.id}/minutes`, { state: { minutesFrom: 'preview' } })
           }}
         >
-          {editable ? (row.minutes ? 'Edit MoM' : 'Add MoM') : 'View MoM'}
+          Minutes of Meeting
         </Button>
         <MeetingRooms value={row.meetingLinks} />
         {task && (
@@ -747,33 +710,42 @@ function EventPreview({ row, dismiss }: { row: Row; dismiss: () => void }) {
           </div>
         )}
       </section>
-      {row.minutes && (
-        <section>
-          <h3>Meeting minutes</h3>
-          <Notes text={row.minutes} />
-        </section>
-      )}
     </div>
   )
 }
 
+function ProjectReference({ id }: { id: string }) {
+  const { data, project } = useOps()
+  const parent = data.projects.find((p) => p.id === id)
+  const service = parent?.deliveryModel === 'Recurring service'
+  return (
+    <Link className="briefParent" data-service={service} to={`/projects/${id}`}>
+      {service ? <Repeat2 /> : <FolderKanban />}
+      <span>
+        <small>
+          {service ? 'Service' : 'Project'}
+          {parent?.code && ` · ${parent.code}`}
+        </small>
+        {project(id)}
+      </span>
+      <ChevronRight />
+    </Link>
+  )
+}
+
 function DirectoryPreview({ row, kind }: { row: Row; kind: Kind }) {
-  const { data, project, fmt } = useOps()
+  const { data, fmt } = useOps()
   const members = kind === 'teams' ? data.users.filter((u) => u.team === row.id && u.active) : []
   return (
     <div className="projectBrief">
       <header>
-        {row.logo ? (
-          <CompanyLogo logo={row.logo} size={68} />
-        ) : (
-          <img src={kind === 'milestones' ? '/orbi-survey.svg' : '/orbi-pilot.svg'} alt="" />
-        )}
+        {row.logo && <CompanyLogo logo={row.logo} size={44} />}
         <div className="tags">
           <strong>{labels[kind]}</strong>
           {(row.archived || row.status) && <Status value={row.archived ? 'Archived' : row.status} />}
         </div>
         <h2>{titleOf(row)}</h2>
-        {row.project && <Link to={'/projects/' + row.project}>{project(row.project)}</Link>}
+        {row.project && <ProjectReference id={row.project} />}
       </header>
       {row.end && (
         <section>
@@ -818,42 +790,49 @@ function DirectoryPreview({ row, kind }: { row: Row; kind: Kind }) {
 }
 
 function TaskPreview({ row }: { row: Row }) {
-  const { fmt, project, open } = useOps()
+  const { fmt } = useOps()
   const steps = row.checklist ?? []
   return (
     <div className="projectBrief">
       <header>
-        <img src="/orbi-logbook.svg" alt="" />
         <div className="tags">
+          <strong className="briefKind">
+            <SquareCheck />
+            {row.project ? 'Task' : 'Independent task'}
+          </strong>
           {row.archived ? <Status value="Archived" /> : <TaskStatus row={row} />}
           <Priority row={row} />
         </div>
         <h2>{row.title}</h2>
-        {row.project && (
-          <button className="plain link" onClick={() => open('projects', row.project!)}>
-            {project(row.project)}
-          </button>
-        )}
+        {row.project && <ProjectReference id={row.project} />}
       </header>
       <section>
         <div className="briefDates">
           <div>
-            <small>Start</small>
+            <small>
+              <CalendarDays /> Start
+            </small>
             {fmt(row.start)}
           </div>
           <div>
-            <small>Due</small>
+            <small>
+              <CalendarClock /> Due
+            </small>
             <Due row={row} />
           </div>
           {row.actual && (
             <div>
-              <small>Completed</small>
+              <small>
+                <CalendarCheck /> Completed
+              </small>
               {fmt(row.actual)}
             </div>
           )}
           {!!steps.length && (
             <div>
-              <small>Checklist</small>
+              <small>
+                <ListChecks /> Checklist
+              </small>
               {steps.filter((s) => s.done).length} of {steps.length}
             </div>
           )}
@@ -861,7 +840,9 @@ function TaskPreview({ row }: { row: Row }) {
         {row.description && <Notes text={row.description} />}
       </section>
       <section>
-        <h3>Assignee</h3>
+        <h3 className="briefKind">
+          <UserRoundCheck /> Assignee
+        </h3>
         <Person id={row.assignee} />
         {!!row.collaborators?.length && (
           <>
@@ -909,13 +890,30 @@ function ProjectPreview({ row }: { row: Row }) {
   return (
     <div className="projectBrief" data-service={service}>
       <header>
-        <img src={service ? '/orbi-service.svg' : '/orbi-survey.svg'} alt="" />
         <div className="tags">
-          <strong>{row.code}</strong>
+          <strong className="briefKind">
+            {service ? <Repeat2 /> : <FolderKanban />}
+            {service ? 'Service' : 'Project'} · {row.code}
+          </strong>
           <Status value={row.archived ? 'Archived' : row.status} />
         </div>
         <h2>{titleOf(row)}</h2>
-        {client ? <Link to={'/clients/' + client.id}>{client.name}</Link> : row.client}
+        {client ? (
+          <Link className="briefParent" to={'/clients/' + client.id}>
+            <Building2 />
+            <span>
+              <small>Client</small>
+              {client.name}
+            </span>
+            <ChevronRight />
+          </Link>
+        ) : (
+          row.client && (
+            <span className="briefKind">
+              <Building2 /> Client · {row.client}
+            </span>
+          )
+        )}
       </header>
       <section>
         <div className="line">
@@ -979,8 +977,8 @@ function ProjectPreview({ row }: { row: Row }) {
           {upstream && <Link to={'/upstreams/' + upstream.id}>{upstream.name}</Link>}
         </div>
         <Notes text={row.description || row.notes} />
-        <details>
-          <summary>All fields</summary>
+        <details className="briefMetadata">
+          <summary>Contract & project details</summary>
           <Overview row={row} preview />
         </details>
       </section>
@@ -1083,7 +1081,27 @@ function Overview({ row: r, preview = false }: { row: Row; preview?: boolean }) 
     ([k, v]) =>
       v != null &&
       v !== '' &&
-      !(preview && ['name', 'title', 'usedMinutes'].includes(k)) &&
+      !(
+        preview &&
+        [
+          'name',
+          'title',
+          'usedMinutes',
+          'start',
+          'end',
+          'priority',
+          'code',
+          'status',
+          'contractStart',
+          'contractEnd',
+          'client',
+          'clientId',
+          'projectType',
+          'salesChannel',
+          'owner',
+        ].includes(k)
+      ) &&
+      !(preview && k === 'upstreamId' && data.upstreams.some((u) => u.id === r.upstreamId)) &&
       !(k === 'client' && r.clientId) &&
       ![
         'avatar',
@@ -1098,8 +1116,84 @@ function Overview({ row: r, preview = false }: { row: Row; preview?: boolean }) 
       ].includes(k) &&
       !Array.isArray(v),
   )
+  const items = fields.map(([key, v]) => ({
+    key,
+    label:
+      key === 'poNumber'
+        ? 'PO number'
+        : key === 'customerPic'
+          ? 'Customer PIC'
+          : key[0].toUpperCase() +
+            key
+              .slice(1)
+              .replace(/Id$/, '')
+              .replace(/[A-Z]/g, (c) => ' ' + c.toLowerCase()),
+    children:
+      typeof v === 'boolean' ? (
+        v ? (
+          'Yes'
+        ) : (
+          'No'
+        )
+      ) : typeof v !== 'string' ? (
+        String(v)
+      ) : personKeys.includes(key) ? (
+        <Person id={v} />
+      ) : key === 'clientId' ? (
+        <Link to={'/clients/' + v}>{data.clients.find((c) => c.id === v)?.name ?? '—'}</Link>
+      ) : key === 'upstreamId' ? (
+        <Link to={'/upstreams/' + v}>{data.upstreams.find((c) => c.id === v)?.name ?? '—'}</Link>
+      ) : key === 'originProject' ? (
+        project(v)
+      ) : key === 'team' ? (
+        data.teams.find((t) => t.id === v)?.name
+      ) : key === 'project' ? (
+        <button className="plain link" onClick={() => open('projects', v)}>
+          {project(v)}
+        </button>
+      ) : key === 'task' ? (
+        <button className="plain link" onClick={() => open('tasks', v)}>
+          {data.tasks.find((t) => t.id === v)?.title}
+        </button>
+      ) : ['start', 'end', 'actual', 'contractStart', 'contractEnd'].includes(key) ? (
+        fmt(v)
+      ) : ['status', 'priority'].includes(key) ? (
+        <Status value={v} />
+      ) : (
+        v
+      ),
+  }))
+  if (preview) {
+    const commercial = ['quotationNumber', 'poNumber', 'customerPic', 'upstreamId']
+    const service = ['coverage', 'serviceHours', 'frequency', 'allocatedHours']
+    if (r.coverage?.length)
+      items.push({ key: 'coverage', label: 'Coverage', children: r.coverage.join(', ') })
+    return [
+      { label: 'Commercial', items: items.filter(({ key }) => commercial.includes(key)) },
+      { label: 'Service terms', items: items.filter(({ key }) => service.includes(key)) },
+      {
+        label: 'Record',
+        items: items.filter(({ key }) => !commercial.includes(key) && !service.includes(key)),
+      },
+    ].map(
+      ({ label, items }) =>
+        items.length > 0 && (
+          <div className="briefMetadataGroup" key={label}>
+            <h4>{label}</h4>
+            <dl>
+              {items.map(({ key, label, children }) => (
+                <div key={key}>
+                  <dt>{label}</dt>
+                  <dd>{children}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        ),
+    )
+  }
   return (
-    <div className={preview ? undefined : 'scroll surface'}>
+    <div className="scroll surface">
       {r.archived && (
         <Alert
           type="warning"
@@ -1108,51 +1202,9 @@ function Overview({ row: r, preview = false }: { row: Row; preview?: boolean }) 
       )}
       <Descriptions
         size="small"
-        bordered={!preview}
-        column={preview ? 1 : { xs: 1, sm: 1, md: 2, lg: 2, xl: 3, xxl: 3 }}
-        items={fields.map(([key, v]) => ({
-          key,
-          label:
-            key[0].toUpperCase() +
-            key
-              .slice(1)
-              .replace(/Id$/, '')
-              .replace(/[A-Z]/g, (c) => ' ' + c.toLowerCase()),
-          children:
-            typeof v === 'boolean' ? (
-              v ? (
-                'Yes'
-              ) : (
-                'No'
-              )
-            ) : typeof v !== 'string' ? (
-              String(v)
-            ) : personKeys.includes(key) ? (
-              <Person id={v} />
-            ) : key === 'clientId' ? (
-              <Link to={'/clients/' + v}>{data.clients.find((c) => c.id === v)?.name ?? '—'}</Link>
-            ) : key === 'upstreamId' ? (
-              <Link to={'/upstreams/' + v}>{data.upstreams.find((c) => c.id === v)?.name ?? '—'}</Link>
-            ) : key === 'originProject' ? (
-              project(v)
-            ) : key === 'team' ? (
-              data.teams.find((t) => t.id === v)?.name
-            ) : key === 'project' ? (
-              <button className="plain link" onClick={() => open('projects', v)}>
-                {project(v)}
-              </button>
-            ) : key === 'task' ? (
-              <button className="plain link" onClick={() => open('tasks', v)}>
-                {data.tasks.find((t) => t.id === v)?.title}
-              </button>
-            ) : ['start', 'end', 'actual', 'contractStart', 'contractEnd'].includes(key) ? (
-              fmt(v)
-            ) : ['status', 'priority'].includes(key) ? (
-              <Status value={v} />
-            ) : (
-              v
-            ),
-        }))}
+        bordered
+        column={{ xs: 1, sm: 1, md: 2, lg: 2, xl: 3, xxl: 3 }}
+        items={items}
       />
       <Notes text={r.description || r.notes} />
       {(r.members || r.participants || r.collaborators) && (
@@ -1169,8 +1221,8 @@ export default function Details() {
   const url = usePageURL()
   const params = useParams(),
     navigate = useNavigate(),
-    { data, me, admin, now, logWork, settings, today, edit, can, mobile, phone } = useOps()
-  const k = kinds.find((k) => k === params.kind),
+    { data, me, admin, now, logWork, settings, today, edit, can, mobile, phone, fmt } = useOps()
+  const k = kinds.find((k) => k === (params.projectId ? 'milestones' : params.kind)),
     r: Row | undefined = k && data[k].find((v) => v.id === params.id)
   const [reset, show] = useState(false)
   const event = k === 'schedules' && data.schedules.find((e) => e.id === r?.id)
@@ -1189,7 +1241,7 @@ export default function Details() {
   )
   const initialTab = 'Overview'
   const projectTab = k === 'projects' ? url.params.get('tab') : null
-  const { data: counts } = useQuery<Record<string, number>>({
+  const { data: projectCounts } = useQuery<Record<string, number>>({
     queryKey: ['project-counts', k, r?.id],
     enabled: k === 'projects' && !!r,
     queryFn: () => api(`projects/${r?.id}/counts`),
@@ -1200,9 +1252,31 @@ export default function Details() {
       url.update({ tab: 'schedule', visits: 1 }, true)
     else if (k === 'users' && url.params.get('tab') === 'avatar')
       url.update({ tab: 'overview', photo: url.page, page: '' }, true)
-    else if (r && !url.params.has('tab')) url.update({ tab: initialTab.toLowerCase() }, true)
+    else if (r && k !== 'milestones' && !url.params.has('tab'))
+      url.update({ tab: initialTab.toLowerCase() }, true)
   }, [initialTab, r?.id])
+  const relatedMinutes = k === 'projects' || k === 'tasks' || k === 'clients'
+  const documents = useQuery<string[]>({
+    queryKey: ['minutes', 'index'],
+    queryFn: () => api('minutes'),
+    enabled: relatedMinutes,
+  })
   if (!k || !r) return <Result status="404" title="Record not found" />
+  if (k === 'milestones') return <Navigate replace to={milestonePath(r.project, r.id)} />
+  const ids = new Set(documents.data)
+  const meetings = relatedMinutes
+    ? data.schedules
+        .filter((e) => {
+          if (e.archived || !(e.minutes || ids.has(e.id))) return false
+          if (k === 'tasks') return e.task === r.id
+          const project = e.project ?? data.tasks.find((t) => t.id === e.task)?.project
+          return k === 'projects'
+            ? project === r.id
+            : data.projects.some((p) => p.id === project && p.clientId === r.id)
+        })
+        .sort((a, b) => b.start.localeCompare(a.start))
+    : []
+  const counts = relatedMinutes ? { ...projectCounts, MoM: meetings.length } : projectCounts
   if (phone && projectTab === 'alerts') {
     const filters = new URLSearchParams(url.params)
     filters.delete('tab')
@@ -1217,14 +1291,19 @@ export default function Details() {
     return <Navigate replace to={`/schedules?${filters}`} />
   }
   const [query, search] = url.field('q')
-  const personal = (key: Kind, rows: Row[]) => {
+  const personal = (key: Kind, rows: Row[], filter?: React.ReactNode) => {
     const term = query.trim().toLowerCase()
     const filtered =
       k === 'users' && term
         ? rows.filter((v) =>
-            [titleOf(v), v.code, v.status, v.location, v.client].some((value) =>
-              value?.toLowerCase().includes(term),
-            ),
+            [
+              titleOf(v),
+              v.code,
+              v.status,
+              v.location,
+              v.client,
+              v.project && data.projects.find((p) => p.id === v.project)?.name,
+            ].some((value) => value?.toLowerCase().includes(term)),
           )
         : rows
     const label =
@@ -1234,8 +1313,16 @@ export default function Details() {
         {k === 'users' && (
           <header>
             <h2>
-              {label} <small>{filtered.length}</small>
+              {key === 'tasks' ? (
+                <ListChecks />
+              ) : key === 'schedules' ? (
+                <CalendarDays />
+              ) : (
+                <FolderKanban />
+              )}
+              {label} <span className="sectionCount">{filtered.length}</span>
             </h2>
+            {filter}
             <Input
               allowClear
               prefix={<Search />}
@@ -1257,13 +1344,25 @@ export default function Details() {
             )}
           </div>
         ) : (
-          <GridTable kind={key} rows={filtered} />
+          <GridTable kind={key} rows={filtered} profileWork={k === 'users' && key !== 'projects'} />
         )}
       </div>
     )
   }
   const work = k === 'projects' || k === 'tasks'
   const profile = k === 'users'
+  const mascot = {
+    projects: r.deliveryModel === 'Recurring service' ? 'service' : 'survey',
+    tasks: 'logbook',
+    schedules: 'clock',
+    milestones: 'clock',
+    availability: 'pilot',
+    standby: 'pilot',
+    users: 'directory',
+    clients: 'directory',
+    upstreams: 'directory',
+    teams: 'directory',
+  }[k]
   const items: Record<string, React.ReactNode> = {
     Overview:
       k === 'schedules' ? (
@@ -1346,21 +1445,50 @@ export default function Details() {
       items.Overview = <Profile row={r} work={member} />
       items.Projects = personal('projects', projects)
       items.Tasks = personal('tasks', tasks)
-      items.Schedule = (
-        <div className="page">
-          {(visitsOnly || (visits.length > 0 && visits.length < events.length)) && (
-            <Checkbox
-              checked={visitsOnly}
-              onChange={(e) => url.update({ visits: e.target.checked ? 1 : '', page: '' })}
-            >
-              Onsite visits only ({countText(visits.length)})
-            </Checkbox>
-          )}
-          {personal('schedules', visitsOnly ? visits : events)}
-        </div>
+      items.Schedule = personal(
+        'schedules',
+        visitsOnly ? visits : events,
+        (visitsOnly || (visits.length > 0 && visits.length < events.length)) && (
+          <Checkbox
+            checked={visitsOnly}
+            onChange={(e) => url.update({ visits: e.target.checked ? 1 : '', page: '' })}
+          >
+            Onsite visits only ({countText(visits.length)})
+          </Checkbox>
+        ),
       )
     }
   }
+  if (relatedMinutes)
+    items.MoM = (
+      <section className="surface minutesList">
+        {documents.error ? (
+          <Retry error={documents.error} retry={documents.refetch} />
+        ) : documents.isPending ? (
+          <Loading compact />
+        ) : meetings.length ? (
+          meetings.map((e) => (
+            <Link
+              className="briefTask"
+              key={e.id}
+              to={`/schedules/${e.id}/minutes`}
+              state={{ minutesFrom: 'list' }}
+            >
+              <NotebookPen />
+              <span>{e.title}</span>
+              <small>{fmt(e.start, 'date')}</small>
+              <ChevronRight />
+            </Link>
+          ))
+        ) : (
+          <div className="libraryEmpty">
+            <img src="/orbi-logbook.svg" alt="" />
+            <h2>No meeting minutes yet</h2>
+            <p>Open a linked event to create minutes.</p>
+          </div>
+        )}
+      </section>
+    )
   if (k === 'tasks' || k === 'projects' || k === 'schedules') {
     items[k === 'schedules' ? 'Discussion' : 'Comments'] = <Thread kind={k} row={r} />
     if (k === 'projects') items.Documents = <Documents project={r} />
@@ -1403,12 +1531,17 @@ export default function Details() {
         <TaskStatus row={r} />
         <Priority row={r} />
       </>
-    ) : (
+    ) : mobile ? (
       <>
         {r.logo && <CompanyLogo logo={r.logo} size={44} />}
         <span className="muted">{r.status === 'Onsite' ? 'Onsite duty' : labels[k]}</span>
         <h1>{titleOf(r)}</h1>
       </>
+    ) : (
+      <div className="workTitle">
+        <h1>{titleOf(r)}</h1>
+        <small>{r.status === 'Onsite' ? 'Onsite duty' : labels[k]}</small>
+      </div>
     )
   const actions = (
     <>
@@ -1446,6 +1579,7 @@ export default function Details() {
           {r.id === me.id ? 'Change password' : 'Reset password'}
         </Button>
       )}
+      {k === 'tasks' && live(r) && can(k, r) && <TeamLog task={r} />}
       {!mobile && k === 'tasks' && live(r) && (
         <Button
           icon={<CalendarDays />}
@@ -1511,21 +1645,21 @@ export default function Details() {
                     : 'Add activity'}
             </Button>
           )}
-      <LabShortcut href={`/${k}/${r.id}`} />
-      <Actions kind={k} row={r} />
+      {mobile && <LabShortcut href={`/${k}/${r.id}`} />}
+      <Actions kind={k} row={r} menu={!mobile} />
     </>
   )
   return (
     <div
-      className={
-        profile
-          ? 'page workDetail profileDetail'
-          : k === 'projects' && !mobile
-            ? 'page workDetail projectDetail'
-            : work
-              ? 'page workDetail'
-              : 'page'
-      }
+      className={[
+        'page',
+        (work || profile || !mobile) && 'workDetail',
+        profile && 'profileDetail',
+        !mobile && 'recordDesk',
+        k === 'projects' && !mobile && 'projectDetail',
+      ]
+        .filter(Boolean)
+        .join(' ')}
     >
       {profile ? (
         <MemberHeader row={r}>
@@ -1546,7 +1680,7 @@ export default function Details() {
           <div className="phoneActions">{actions}</div>
         </header>
       ) : (
-        <div className="toolbar">
+        <div className="workOrbit deskBanner recordBanner">
           <Button
             icon={<ArrowLeft />}
             aria-label="Back"
@@ -1562,14 +1696,9 @@ export default function Details() {
               )
             }
           />
-          {k === 'projects' && (
-            <span className="projectEmblem" data-service={r.deliveryModel === 'Recurring service'}>
-              {r.deliveryModel === 'Recurring service' ? <Repeat2 /> : <FolderKanban />}
-            </span>
-          )}
+          {r.logo ? <CompanyLogo logo={r.logo} size={44} /> : <img src={`/orbi-${mascot}.svg`} alt="" />}
           {heading}
-          <div className="spacer" />
-          {k === 'projects' ? <div className="row projectTools">{actions}</div> : actions}
+          <div className="row projectTools">{actions}</div>
         </div>
       )}
       {mobile && k === 'projects' && !r.archived && tabs.activeKey === 'Activities' && (
@@ -1589,7 +1718,7 @@ export default function Details() {
           key={r.id}
           {...tabs}
           className="detailTabs"
-          tabBarGutter={k === 'projects' || profile ? 4 : undefined}
+          tabBarGutter={4}
           items={Object.entries(items).map(([label, children]) => {
             const Icon = tabIcons[label]
             return {
@@ -1602,16 +1731,15 @@ export default function Details() {
         />
       )}
       {!phone && projectTab === 'change log' && (
-        <Modal
+        <Drawer
           open
-          centered
-          width={720}
+          className="projectHistory"
+          size={drawerSize.preview}
           title="Project change log"
-          footer={null}
-          onCancel={() => navigate('?tab=overview', { replace: true })}
+          onClose={() => navigate('?tab=overview', { replace: true })}
         >
           <Feed entity={r.id} audit={admin} />
-        </Modal>
+        </Drawer>
       )}
       {reset && <Password user={r.id} close={() => show(false)} />}
       {profile && url.params.has('photo') && (

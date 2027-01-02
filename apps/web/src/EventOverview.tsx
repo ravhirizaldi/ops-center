@@ -1,14 +1,12 @@
 import { countText } from './Count'
-import { useEffect, useRef, useState } from 'react'
-import { useLocation } from 'react-router'
+import { useNavigate } from 'react-router'
 import { PreviewLink as Link } from './PreviewLink'
-import { discardChanges } from './Feedback'
-import { App, Button, Tag } from 'antd'
-import { Clock, MapPin, NotebookPen, Pencil, Plus, Users } from 'lucide-react'
+import { Button, Tag } from 'antd'
+import { Clock, MapPin, NotebookPen, Users } from 'lucide-react'
 import { conflicts, people, type Entity, type Row } from '@ops/shared'
-import { api, dayjs, useGuard, useOps } from './store'
+import { dayjs, useOps } from './store'
 import { Person, Status } from './Collection'
-import { Notes, TextBox } from './Notes'
+import { Notes } from './Notes'
 import { MeetingRooms } from './MeetingRooms'
 import './event.css'
 
@@ -50,46 +48,12 @@ export function EventWhen({ event: e }: { event: Row }) {
 }
 
 export function EventOverview({ event: e }: { event: Event }) {
-  const { data, can, run } = useOps()
-  const { modal } = App.useApp()
-  const editable = !e.archived && can('schedules', e)
-  const minutes = useRef<HTMLElement>(null)
-  const direct = useLocation().hash === '#minutes'
-  const [draft, setDraft] = useState(() =>
-    direct && editable ? { original: e, text: e.minutes } : undefined,
-  )
-  useEffect(() => {
-    if (!direct) return
-    const frame = requestAnimationFrame(() => minutes.current?.scrollIntoView({ block: 'center' }))
-    return () => cancelAnimationFrame(frame)
-  }, [direct])
-  const [busy, setBusy] = useState(false)
-  const dirty = !!draft && draft.text !== draft.original.minutes
-  useGuard(dirty)
+  const { data } = useOps()
+  const navigate = useNavigate()
   const project = data.projects.find((p) => p.id === e.project)
   const task = data.tasks.find((t) => t.id === e.task)
   const attendees = people(e)
   const others = data.schedules.filter((other) => conflicts(e, other))
-  async function save() {
-    if (!draft || busy || !editable) return
-    setBusy(true)
-    try {
-      const result = await run(
-        () =>
-          api('schedules/' + e.id, 'PUT', {
-            ...(e.minutes === draft.original.minutes ? e : draft.original),
-            minutes: draft.text,
-          }),
-        'Meeting minutes saved',
-      ).catch(() => null)
-      if (result) setDraft(undefined)
-    } finally {
-      setBusy(false)
-    }
-  }
-  async function cancel() {
-    if (!dirty || (await modal.confirm(discardChanges))) setDraft(undefined)
-  }
   return (
     <div className="eventLayout">
       <section className="surface eventMain">
@@ -111,53 +75,13 @@ export function EventOverview({ event: e }: { event: Event }) {
             <Notes text={e.description} />
           </div>
         )}
-        <section className="eventMinutes" id="minutes" ref={minutes}>
-          <div className="eventLine">
-            <NotebookPen />
-            <h2>Minutes of meeting</h2>
-            {!draft && editable && (
-              <Button
-                size="small"
-                type={e.minutes ? 'default' : 'primary'}
-                icon={e.minutes ? <Pencil /> : <Plus />}
-                onClick={() => setDraft({ original: e, text: e.minutes })}
-              >
-                {e.minutes ? 'Edit minutes' : 'Add minutes'}
-              </Button>
-            )}
-          </div>
-          {draft ? (
-            <>
-              <TextBox
-                label="Minutes of meeting"
-                autoFocus
-                showCount={false}
-                disabled={busy}
-                value={draft.text}
-                onChange={(text) => setDraft({ ...draft, text })}
-              />
-              <div className="eventLine">
-                <div className="spacer" />
-                <Button disabled={busy} onClick={cancel}>
-                  Cancel
-                </Button>
-                <Button type="primary" loading={busy} disabled={!dirty || !editable} onClick={save}>
-                  Save minutes
-                </Button>
-              </div>
-            </>
-          ) : e.minutes ? (
-            <Notes
-              text={e.minutes}
-              members={new Map(data.users.map((u) => [u.username.toLowerCase(), u.id]))}
-            />
-          ) : (
-            <p className="muted">
-              {editable
-                ? 'Capture decisions, action items and who will follow up.'
-                : 'No minutes have been added.'}
-            </p>
-          )}
+        <section className="eventMinutes">
+          <Button
+            icon={<NotebookPen />}
+            onClick={() => navigate(`/schedules/${e.id}/minutes`, { state: { minutesFrom: 'event' } })}
+          >
+            Minutes of Meeting
+          </Button>
         </section>
       </section>
       <aside className="surface eventPeople">

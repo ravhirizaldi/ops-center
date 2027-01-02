@@ -1,6 +1,5 @@
 import './zodConfig'
 import { workspaceTitle } from '@ops/shared'
-import { PoweredBy } from './PoweredBy'
 import { StrictMode, lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, RouterProvider, useRouteError } from 'react-router'
@@ -8,9 +7,10 @@ import { Alert, App, Button, ConfigProvider, Form, Input, Result, theme } from '
 import { PageLoader, Retry, useFeedback } from './Feedback'
 import en from 'antd/locale/en_US'
 import id from 'antd/locale/id_ID'
-import { ArrowRight, LockKeyhole, UserRound, X } from 'lucide-react'
+import { ArrowRight, LockKeyhole, Moon, ShieldCheck, Sun, UserRound, X } from 'lucide-react'
 import { QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { Turnstile } from './Turnstile'
+import { LoginScene } from './LoginScene'
 import { PushGate, requiresPush } from './PushPreference'
 import { api, client, drafts, useSession, useUI, workspaceQuery } from './store'
 import './login.css'
@@ -39,10 +39,15 @@ function useBrand(brand?: { appName: string; logo: string }) {
 
 function Login() {
   const [busy, set] = useState(false)
+  const [look, setLook] = useState(0)
+  const [rejections, setRejections] = useState(0)
+  const [signInError, setSignInError] = useState('')
+  const shake = () => setRejections((count) => count + 1)
   const [token, setToken] = useState('')
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const dark = useUI((s) => s.dark)
+  const setUI = useUI((s) => s.set)
   const config = useQuery<{ sitekey: string; appName: string; logo: string }>({
     queryKey: ['login-config'],
     queryFn: () => api('login/config'),
@@ -69,7 +74,8 @@ function Login() {
       await client.invalidateQueries({ queryKey: ['me'] })
       message.success('Signed in', 'session')
     } catch (e) {
-      message.error((e as Error).message, 'Sign-in failed')
+      shake()
+      setSignInError((e as Error).message || 'Sign-in failed')
     } finally {
       retry()
       set(false)
@@ -77,22 +83,39 @@ function Login() {
   }
   return (
     <main className="login">
-      <div className="loginScene" aria-hidden="true">
-        <img src="/orbi.svg" alt="" />
-      </div>
-      <section className="signin">
-        <Form layout="vertical" onFinish={submit} requiredMark={false}>
-          <div className="loginBrand">
-            <img
-              src={config.data?.logo ? `/api/brand/icon.png?v=${config.data.logo}` : '/mark.svg'}
-              alt=""
-              width="34"
-              height="34"
+      <LoginScene look={look} rejections={rejections} />
+      <section className="signin" aria-labelledby="signin-heading">
+        <Form
+          layout="vertical"
+          onFinish={submit}
+          onFinishFailed={shake}
+          onValuesChange={() => setSignInError('')}
+          requiredMark={false}
+        >
+          <div className="loginConsole">
+            <div className="loginBrand">
+              <img
+                src={
+                  config.data?.logo
+                    ? `/api/brand/icon.png?v=${encodeURIComponent(config.data.logo)}`
+                    : '/mark.svg'
+                }
+                alt=""
+                width="32"
+                height="32"
+              />
+              {config.data?.appName || 'Workspace'}
+            </div>
+            <Button
+              type="text"
+              aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+              icon={dark ? <Sun aria-hidden /> : <Moon aria-hidden />}
+              onClick={() => setUI({ dark: !dark })}
             />
-            {config.data?.appName}
           </div>
-          <h1>Sign in</h1>
-          <p>Check your schedule, tasks and daily log.</p>
+          <h1 id="signin-heading">Sign in</h1>
+          <p className="loginIntro">Your schedule, tasks and daily log.</p>
           <Form.Item
             label="Username"
             name="username"
@@ -102,6 +125,7 @@ function Login() {
               size="large"
               prefix={<UserRound />}
               autoComplete="username"
+              onChange={(event) => setLook(Math.min(13, event.target.value.length))}
               autoCapitalize="none"
               spellCheck={false}
               enterKeyHint="next"
@@ -120,7 +144,11 @@ function Login() {
               enterKeyHint="go"
             />
           </Form.Item>
-          {config.isPending && <div className="loginChallenge" aria-hidden="true" />}
+          {signInError && (
+            <div className="loginError" role="alert" key={rejections}>
+              {signInError}
+            </div>
+          )}
           {config.isError && (
             <Alert
               type="error"
@@ -128,36 +156,47 @@ function Login() {
               action={<Button onClick={() => void config.refetch()}>Retry</Button>}
             />
           )}
-          {config.data?.sitekey &&
-            (failed ? (
-              <Alert
-                type="error"
-                title="Security check unavailable"
-                action={<Button onClick={retry}>Retry</Button>}
-              />
-            ) : (
-              <Turnstile
-                key={attempt}
-                sitekey={config.data.sitekey}
-                dark={dark}
-                onToken={setToken}
-                onError={checkFailed}
-              />
-            ))}
+          {(config.isPending || config.data?.sitekey) && (
+            <div className="loginChallenge">
+              {failed ? (
+                <Alert
+                  type="error"
+                  title="Security check unavailable"
+                  action={<Button onClick={retry}>Retry</Button>}
+                />
+              ) : (
+                <>
+                  {config.data?.sitekey && (
+                    <Turnstile
+                      key={attempt}
+                      sitekey={config.data.sitekey}
+                      dark={dark}
+                      onToken={setToken}
+                      onError={checkFailed}
+                    />
+                  )}
+                  <span className="loginCheckPending" role="status">
+                    <ShieldCheck aria-hidden /> Loading security check…
+                  </span>
+                </>
+              )}
+            </div>
+          )}
           <Button
+            className="loginSubmit"
             block
             type="primary"
             htmlType="submit"
             size="large"
             loading={busy}
+            aria-busy={busy}
             disabled={!config.data || (!!config.data.sitekey && !token)}
-            icon={<ArrowRight />}
+            icon={<ArrowRight aria-hidden />}
             iconPlacement="end"
           >
             Sign in
           </Button>
         </Form>
-        <PoweredBy />
       </section>
     </main>
   )
@@ -246,26 +285,28 @@ function Root() {
           },
           Popover: { borderRadiusLG: 16 },
           DatePicker: { borderRadiusLG: 16 },
-          Skeleton: {
-            gradientFromColor: dark ? '#352d4b' : '#f2effa',
-            gradientToColor: dark ? '#4c4068' : '#e5def7',
-          },
           Notification: { width: 352, marginLG: 16, margin: 10 },
           Table: {
+            headerBorderRadius: 0,
             cellPaddingBlockMD: 15,
             cellPaddingInlineMD: 16,
             headerSplitColor: 'transparent',
             rowHoverBg: dark ? '#403561' : '#f2efff',
             headerBg: dark ? '#31294c' : '#f6f4fc',
           },
-          Menu: {
-            itemHeight: 39,
-            darkItemBg: '#241c43',
-            darkItemSelectedBg: '#6048b5',
-            darkItemHoverBg: '#3b2d64',
-          },
+          Menu: { itemHeight: 39 },
           Segmented: { itemSelectedColor: dark ? '#cfc4ff' : '#5941b1' },
-          Button: { primaryShadow: 'none', fontWeight: 550 },
+          Button: {
+            primaryShadow: 'none',
+            defaultShadow: 'none',
+            dangerShadow: 'none',
+            fontWeight: 550,
+            borderRadius: mobile ? 12 : 9,
+            borderRadiusSM: 6,
+            borderRadiusLG: 12,
+            controlHeight: mobile ? 44 : 36,
+            iconGap: 6,
+          },
           ...(dark && {
             Tabs: { itemSelectedColor: '#cfc4ff', inkBarColor: '#b6a0ff', itemHoverColor: '#e7deff' },
           }),

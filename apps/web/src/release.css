@@ -1,0 +1,94 @@
+.body:has(> .releaseNotice) {
+  --header-height: var(--nav-height);
+}
+.releaseNotice + .main {
+  --nav-height: calc(var(--header-height) + 64px);
+}
+.releaseNotice {
+  position: sticky;
+  top: calc(var(--nav-height) + 6px);
+  z-index: 100;
+  align-self: center;
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: 52px;
+  max-width: calc(100% - 12px);
+  margin-block: 6px;
+  padding-right: 8px;
+  gap: 12px;
+  border-radius: 28px;
+  background: #342a61;
+  color: white;
+  box-shadow:
+    0 4px 12px #20164124,
+    inset 0 0 0 1px #c9baff55;
+  font-size: 13px;
+  line-height: 17px;
+}
+.releaseNotice small {
+  display: block;
+  color: #e0d9ff;
+  font-size: 11px;
+}
+.releaseNotice .ant-btn {
+  background: #eeeaff;
+  color: #422d87;
+  border: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.releaseNotice .ant-btn:disabled {
+  color: #dfd9f7;
+  background: #514477;
+}
+.releasePlanet {
+  position: relative;
+  width: 64px;
+  height: 100%;
+  border-radius: 28px 0 0 28px;
+  background:
+    radial-gradient(circle at 94% 20%, white 1px, transparent 2px),
+    radial-gradient(circle at 10% 47%, #ffa44e 1px, transparent 2px),
+    radial-gradient(ellipse 59px 26px at 25% 125%, #ffa44e 96%, transparent 100%);
+}
+.releasePlanet img {
+  position: absolute;
+  left: 10px;
+  bottom: 3px;
+  width: 58px;
+  transform: rotate(-12deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .releasePlanet img {
+    animation: releaseArrival 650ms ease-out;
+  }
+  @keyframes releaseArrival {
+    from {
+      transform: translate(-12px, 6px) rotate(-38deg) scale(0.7);
+    }
+    65% {
+      transform: translateY(-3px) rotate(-6deg);
+    }
+  }
+}
+@media (max-width: 400px) {
+  .releaseNotice {
+    gap: 6px;
+    font-size: 12px;
+  }
+  .releasePlanet {
+    width: 46px;
+  }
+  .releasePlanet img {
+    left: 3px;
+    width: 46px;
+  }
+  .releaseNotice .ant-btn {
+    padding-inline: 10px;
+    font-size: 12px;
+  }
+  .releaseNotice .ant-btn-icon {
+    display: none;
+  }
+}
