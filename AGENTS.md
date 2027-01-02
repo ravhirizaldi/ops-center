@@ -1,9 +1,20 @@
-# OPS CENTER contributor guide
+# Orbitail contributor guide
 
-- Use Node 22.23+ and pnpm 10.30.3 from the root. Start both local processes with `pnpm dev`. Vite uses 5174, Wrangler 8787. Keep local-only data in `apps/api/.wrangler`.
-- `packages/shared/src/index.ts` owns the public record contracts, pure business rules and settings defaults. Change those alongside the Drizzle schema, handlers, UI and relevant tests. Keep authentication material out of record projections, settings, logs and socket messages.
-- Validate untrusted input in the Worker. Check the **existing** owner and version before changing a record. Batch the write, normalized children, notifications and audit entry. Never concatenate request-controlled identifiers into SQL.
-- Preserve history: archive, cancel or deactivate. Never rewrite applied migrations. Run `pnpm db:generate` for schema changes and review the SQL. Use custom Drizzle migrations for SQLite triggers. Regenerate `apps/api/worker-configuration.d.ts` with `pnpm --filter api bindings` after binding changes.
-- Use Ant Design tokens, existing work-queue components and relative `/api` URLs. Keep page actions outside scroll regions. Check light/dark themes and tablet widths. Keep scheduling, chart and Gantt dependencies lazy.
-- Before handing off, run `pnpm format:check`, `pnpm lint`, `pnpm test`, `pnpm build` (includes typecheck and local packaging), and `pnpm e2e` against a seeded development database for UI changes. Maintain architecture, database and operations docs alongside significant changes.
-- Never seed remote data, commit credentials or deploy without explicit authorization.
+## Start here
+
+- Use Node 22.23+ and pnpm 10.30.3 from the root. `pnpm dev` starts Vite on 5174 and Wrangler on 8787. Keep local data under `apps/api/.wrangler`. See [local development](docs/DEVELOPMENT.md).
+- Keep [README.md](README.md) focused on the product and quick start. Put detailed workflows and technical references under [docs/](docs/README.md); keep signing and device procedures with the [Android app](apps/mobile/README.md).
+
+## Implementation
+
+- `packages/shared/src/index.ts` owns the core record contracts, pure business rules, and settings defaults. Update affected contracts, schema, handlers, clients, and relevant checks together. See [architecture](docs/ARCHITECTURE.md).
+- Validate inputs in the Worker. Check the **stored** record's authorization and observed version before writing. Batch the record, normalized children, notifications, and audit entry. Never interpolate request-controlled identifiers into SQL.
+- Preserve history by archiving, cancelling, or deactivating. Never rewrite applied migrations. Generate and review SQL with `pnpm db:generate`; use custom Drizzle migrations for SQLite triggers. Regenerate `apps/api/worker-configuration.d.ts` with `pnpm --filter api bindings` after binding changes. See [database](docs/DATABASE.md).
+- Use Ant Design tokens, existing work-queue components, and relative `/api` URLs. Keep page actions outside scroll regions. Preserve keyboard access and local scrolling; account for light/dark themes, reduced motion, and tablet widths. Keep calendar, chart, and Gantt dependencies lazy. See [design](docs/DESIGN.md).
+
+## Verification and releases
+
+- Use the [verification commands](docs/DEVELOPMENT.md#verification-and-maintenance) appropriate to the change and the requested scope. When the task is coding-only, do not run builds, login tests, full suites, or E2E. Report any verification you did not run.
+- Run signed Android builds sequentially on the signing host with the [sideload wrapper](apps/mobile/README.md#build-on-the-signing-host). It limits the build to four CPUs and 2.5 GiB of RAM.
+- Update the relevant architecture, database, design, or operations docs with significant changes.
+- Keep authentication material out of record projections, settings, logs, socket payloads, and commits. Keep local, demo, and production data and credentials separate. Remote seeding, migrations, deployments, and signed releases require explicit authorization; follow the [deployment guide](docs/DEPLOYMENT.md).

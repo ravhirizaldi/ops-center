@@ -1,4 +1,4 @@
-# Engineering Labs → Engineering Reports
+# Engineering Reports
 
 **Product decision record · 26 December 2026 · Planned, not implemented**
 

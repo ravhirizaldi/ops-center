@@ -1,4 +1,4 @@
-# Orbitail web: shift desk
+# Orbitail design guide
 
 Orbitail Enterprise is the product. Workspace settings control the application name, company and logo, including navigation and installed app icons. Keep the original product mark on sign-in, the sidebar and About, and retain Orbitail attribution in browser titles, report exports and alert email. About credits [Ravhi Rizaldi](https://github.com/ravhirizaldi).
 

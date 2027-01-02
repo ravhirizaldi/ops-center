@@ -1,5 +1,41 @@
 # Architecture
 
+Orbitail is a single-organization workspace. The React web app and the Flutter/Kotlin Android app use one Hono API on Cloudflare Workers. D1 holds records and access metadata; private file bytes live in R2. The desktop SSH console uses a separate, Access-protected gateway.
+
+```mermaid
+flowchart LR
+    Web["Web · React and Ant Design"]
+    Android["Android · Flutter and Kotlin"]
+    Worker["Cloudflare Worker · Hono API and web assets"]
+    D1[("D1 · workspace records and audit")]
+    R2[("R2 · private files")]
+    KV[("KV · caches and job state")]
+    Room["Workspace Durable Object · live updates"]
+    Gateway["Access-protected SSH gateway"]
+    Hosts["Authorized SSH hosts"]
+
+    Web -- "Same-origin HTTPS and terminal WebSocket" --> Worker
+    Android -- "Signed HTTPS" --> Worker
+    Worker --> D1
+    Worker --> R2
+    Worker --> KV
+    Worker --> Room
+    Room -- "Live updates" --> Web
+    Room -- "Live updates" --> Android
+    Worker -- "Signed prepare and terminal proxy" --> Gateway
+    Gateway -- "SSH" --> Hosts
+```
+
+| Code                                           | Responsibility                                                            |
+| ---------------------------------------------- | ------------------------------------------------------------------------- |
+| [`apps/web`](../apps/web/)                     | Workspace UI, activity reports, document previews and desktop SSH console |
+| [`apps/api`](../apps/api/)                     | Sessions, authorization, versioned writes, file access and scheduled jobs |
+| [`apps/mobile`](../apps/mobile/)               | Android field workflow, device enrollment, pager and signed updates       |
+| [`packages/shared`](../packages/shared/)       | Zod contracts and business rules shared by the web app and Worker         |
+| [`deploy/ssh-gateway`](../deploy/ssh-gateway/) | SSH connections, host-key checks and terminal lifecycle                   |
+
+## Workspace workflows
+
 Below 700px, shared pickers use bottom sheets. Parent drawers disable push so nested choices leave the editor in place. Record details use up to four visible navigation buttons, with extra sections in More. Project links, including desktop view URLs, use mobile cards and a chronological agenda. Both timelines use `timelineEntries.ts` for contract periods, related tasks, milestones and events in workspace time.
 
 `AssignmentPicker` expands Directory teams into active user IDs in the editor. The Worker validates new assignments and stores the same project members, task collaborators and event participants as individual selection. The first task selection is the primary assignee for reminders; `people()` includes collaborators in queues and workload counts.
@@ -98,9 +134,29 @@ Authenticated writes batch recipient rows in `notifications` with their records 
 
 `PushGate` requires browser notification permission, a local Web Push subscription and session registration before opening the workspace below 700px and on phones in landscape. With permission already granted, the gate reconnects the browser subscription to the new session at sign-in and rechecks it when returning to the app. This is a client-side requirement; server authorization is session-based. Desktop prompts are dismissible. Only an explicit user action requests permission. `/api/push` manages the signed-in browser's subscription. D1 queues pushes with the notification insert. The Worker claims unread alerts for active sessions after writes and on the hourly job, sends encrypted VAPID-authenticated alerts to approved push hosts, and removes expired endpoints. The service worker opens `/notifications` through the SPA router or a new window and does not cache authenticated pages or API responses.
 
-OPS CENTER is a single-organization modular monolith. In production, the Worker routes `/api` and `/api/*` to Hono and serves the SPA through the `ASSETS` binding. HTML receives a fresh CSP nonce for Cloudflare JavaScript Detections and is never cached. The Worker passes through immutable hashed `/assets/*` files but returns a non-cacheable 404 for missing chunks so they cannot cache the SPA fallback. Development replaces the asset handler with Vite on 5174. No CORS or third-party authentication is needed.
-
 ## Request flow
+
+In production, the Worker routes `/api` and `/api/*` to Hono and serves the SPA through the `ASSETS` binding. HTML receives a fresh CSP nonce for Cloudflare JavaScript Detections and is never cached. Existing hashed `/assets/*` files are immutable; missing chunks return a non-cacheable 404. In [local development](DEVELOPMENT.md), Vite serves the SPA and proxies `/api` to Wrangler.
+
+```mermaid
+sequenceDiagram
+    participant Client as Editing session
+    participant API as Worker API
+    participant DB as D1
+    participant Room as Workspace room
+    participant Peers as Other sessions
+
+    Client->>API: Submit task edit with observed version
+    API->>DB: Load existing task and check access
+    alt Unauthorized or stale version
+        API-->>Client: Authorization error or conflict
+    else Authorized with current version
+        API->>DB: Commit edit, children, notifications and audit together
+        API-->>Client: Return updated record
+        API-->>Room: Publish change
+        Room-->>Peers: Reconcile affected data
+    end
+```
 
 - `reports.ts` handles `GET /api/day-reports?date=YYYY-MM-DD` and signed `POST` actions (`member`, `version`, `action`: `submit` or `review`). It joins active members with sign-offs, tests absence across configured working hours, and merges overlapping primary coverage clipped to workspace midnight. The hourly timer examines the most recently due date. A follow-up task can carry `followUpOf` (activity ID and version); the task, activity link and sign-off invalidation are atomic.
 - The `IMAGES` binding decodes each new image and writes a still WebP thumbnail up to 384 × 384 in private R2. Wrangler's offline Images emulator uses Sharp. Authenticated `GET /api/files/:key?thumbnail=1` resolves through live attachment metadata, with fallback to the original for older uploads. Full previews and downloads use the original.

@@ -1,5 +1,7 @@
 # D1 data model
 
+See the [architecture overview](ARCHITECTURE.md) for how D1, R2 and the Worker fit together.
+
 The Drizzle schema lives in `apps/api/src/db/schema.ts`. SQL migrations and Drizzle snapshots are committed under `migrations/`. Generate with `pnpm db:generate`, inspect, then apply locally with `pnpm db:migrate:local`. Use `pnpm --filter api exec drizzle-kit generate --custom --name <name>` for SQLite-specific invariants. Test from both empty and previously migrated databases before an authorized remote migration.
 
 ## Relations

@@ -13,7 +13,7 @@ The local web dashboard uses `GET /api/alerts?view=overview` with optional custo
 | Monitoring     | PRTG, JSON webhooks, HTTP checks, deduplication, maintenance mutes and recovery history                   | Each integration belongs to one project or service.                                                                                   |
 | Routing        | Project settings, office hours, standby lookup, backup, final contact and **Who gets paged now?** preview | Office hours can page multiple people. After hours, routing selects **one** eligible standby assignment, not every overlapping shift. |
 | Escalation     | Severity-based acknowledgement targets, backup and final escalation                                       | Fixed stages, not independently scheduled levels.                                                                                     |
-| Delivery       | Telegram, email, Web Push and the [Android pager](apps/mobile/README.md)                                  | Registration alone does not prove that a phone received or sounded an alarm.                                                          |
+| Delivery       | Telegram, email, Web Push and the [Android pager](../apps/mobile/README.md)                               | Registration alone does not prove that a phone received or sounded an alarm.                                                          |
 | Standby drills | Administrator-triggered drills, cancellation, response times and the latest 50 records                    | One registered engineer per drill, one pending drill per engineer, fixed five-minute window.                                          |
 
 ### Standby drills today

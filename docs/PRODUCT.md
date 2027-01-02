@@ -1,4 +1,4 @@
-# OPS CENTER
+# Orbitail product brief
 
 Internal desktop and tablet workspace for 15–30 colleagues coordinating projects, field visits, coverage and deadlines. Members need to see the same operational facts and act on their own assignments quickly. Administrators manage access, configuration, restoration and sensitive audits. No attendance tracking. The supplied brief specifies keyboard access, readable compact enterprise UI, light/dark modes, bounded independent scroll regions and Jakarta defaults.
 
