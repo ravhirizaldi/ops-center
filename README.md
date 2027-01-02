@@ -3,34 +3,25 @@
 </p>
 
 <h1 align="center">Orbitail Enterprise</h1>
-<p align="center"><strong>One workspace for IT operations, from project kickoff to on-call handover.</strong></p>
+<p align="center"><strong>Run IT projects, field work, and on-call from one workspace.</strong></p>
 <p align="center">
   <a href="https://office.codifiedtech.id/">Open workspace</a> ·
   <a href="docs/USER_GUIDE.md">User guide</a> ·
   <a href="docs/README.md">Documentation</a>
 </p>
 
-## Orbitail at a glance
+Orbitail gives engineers, project leads, and on-call teams a shared view of who owns the work, what’s due, and what happened last. Assign a task, schedule a visit, and log the outcome with evidence so the next person can pick it up without chasing context.
 
-| Question  | Orbitail                                                                                                                                                     |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **What**  | An internal workspace for projects, field work, incidents, and service renewals.                                                                             |
-| **Who**   | Engineers, project leads, on-call responders, and workspace administrators.                                                                                  |
-| **Why**   | Keep the owner, deadline, discussion, and evidence together so the next person can pick up the work.                                                         |
-| **When**  | Plan a shift, coordinate a visit, respond to an alert, submit a daily report, or renew a service.                                                            |
-| **Where** | Desktop and mobile web, plus a [native Android app](apps/mobile/README.md) for field work and paging. SSH Console is desktop-only.                           |
-| **How**   | Start in **My Workspace**. Assign work in **Tasks** or **Calendar**, record the outcome in **Daily activities**, then hand it off with its history attached. |
+Open **My Workspace** in your browser to see what’s next. In the field, use mobile web or the [Android app](apps/mobile/README.md), which includes the on-call pager.
 
-## What’s inside
+## Inside the workspace
 
-| Area                           | Use it for                                                                           |
-| ------------------------------ | ------------------------------------------------------------------------------------ |
-| **Projects & Services**        | Delivery plans, recurring contracts, tasks, versioned documents, and meeting minutes |
-| **Field Operations**           | Calendar, onsite visits, standby coverage, daily submissions, and activity reports   |
-| **Alert Center**               | Endpoint monitoring, incident acknowledgement, and on-call escalation                |
-| **Renewal Tracker**            | Expiry reminders, service costs, and renewal history                                 |
-| **Engineering Labs**           | Calculators, reusable command runbooks, and the SSH Console                          |
-| **Directory & Administration** | People, teams, clients, upstream companies, permissions, and audit history           |
+- **Projects & Services** — Plan delivery and manage recurring contracts, tasks, documents, and meeting minutes.
+- **Daily Operations** — Schedule visits and standby coverage, log work, and submit activity reports.
+- **Alert Center** — Monitor endpoints, acknowledge incidents, and escalate to the next responder.
+- **Renewal Tracker** — Track expiries, costs, and renewal history.
+- **Engineering Labs** — Run calculators, reuse command runbooks, and connect through the desktop SSH Console.
+- **Directory & Administration** — Manage people, teams, clients, upstream companies, and access; review the audit history.
 
 ## Run locally
 
