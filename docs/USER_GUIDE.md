@@ -1,6 +1,6 @@
 # Orbitail user guide
 
-Use the [workspace](https://office.codifiedtech.id/) with an account from your administrator. See the [documentation index](README.md) for local setup and reference material.
+Explore the [demo workspace](https://orbitail.codifiedtech.id/) with fictional data, or sign in to your team's workspace with an account from your administrator. See the [documentation index](README.md) for local setup and reference material.
 
 [Daily use](#daily-use) · [Projects and services](#it-projects-and-services) · [Field work](#onsite-duty-and-calendar) · [Alerts](#alert-center) · [Engineering Labs](#engineering-labs)
 
